@@ -1,7 +1,6 @@
 /** 설비 시간축: 한 설비에서 찾은 변화, 그때의 운전 상태을 같은 가로축에 모은다.
  * 시간이 겹치는 변화는 한 시기로 묶어, 무엇이 먼저였고 무엇이 함께 변했는지 그래프에서 보이게 한다.
  * 새 계산은 하지 않는다. 서버가 준 변화 구간·운전 수준 시간표를 배치만 한다. */
-import type {LevelNames} from "./record-findings.ts";
 
 export type Span = {from: number; to: number};
 export type TimelinePoint = {x: number; value: number; join?: boolean};
@@ -19,8 +18,9 @@ export type TimelineLane = {
   values?: {before:number|null;after:number|null;latest:{value:number;at:number;ratioLabel?:string}|null};
   /** 진동 변화 구간의 앞 절반·뒤 절반에 움직인 양: 빨라지는지 느려지는지 그래프에 그대로 적는다. */
   halves?: {from:number;to:number;change:number}[] | null;
+  /** 운전 방식 변화: 운전 수준별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
+  shares?: {name:string;before:number;after:number}[] | null;
 };
-export type TimelineOperation = {names: LevelNames; columns: (Span & {shares: number[]})[]};
 /** 시간이 겹치는 변화를 한 시기로 묶는다. 시기는 시작 순서이고, 시기 안의 변화도 시작 순서다. */
 export function episodes<T>(items: T[], span: (item: T) => Span): (Span & {members: T[]})[] {
   const sorted = [...items].sort((a, b) => span(a).from - span(b).from || span(a).to - span(b).to);
@@ -44,14 +44,6 @@ export function startsZoomed(record: Span, episode: Span): boolean {
   return episode.to - episode.from < (record.to - record.from) / 60;
 }
 
-/** 운전 수준 시간표(칸마다 수준별 측정 수)를 칸마다 비율로. 측정이 없는 칸은 뺀다. */
-export function operationColumns(timeline: {at: string; counts: number[]}[], bucketSeconds: number): (Span & {shares: number[]})[] {
-  return timeline.flatMap(row => {
-    const total = row.counts.reduce((sum, count) => sum + count, 0);
-    const from = Date.parse(row.at);
-    return total ? [{from, to: from + bucketSeconds * 1000, shares: row.counts.map(count => count / total)}] : [];
-  });
-}
 
 /** 확대했을 때 쓰는 값: 변화 앞뒤를 촘촘히 읽은 값이 있는 범위는 그것으로, 나머지는 기록 전체 값으로. */
 export function visiblePoints(lane: Pick<TimelineLane, "points" | "detail">, range: Span, zoomed: boolean): TimelinePoint[] {

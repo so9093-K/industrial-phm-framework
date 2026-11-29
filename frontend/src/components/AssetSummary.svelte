@@ -10,7 +10,7 @@
   import ChangeInvestigation from "./ChangeInvestigation.svelte";
   import OperationLevels from "./OperationLevels.svelte";
   import AssetTimeline from "./AssetTimeline.svelte";
-  import {episodes, operationColumns, type Span, type TimelineLane, type TimelineOperation, type TimelinePoint} from "../asset-timeline";
+  import {episodes, type Span, type TimelineLane, type TimelinePoint} from "../asset-timeline";
   import {readAcquisitionTrend} from "../acquisition-trend";
   import {readTrends, trendRange} from "../history";
   import {readChangeReviews} from "../change-reviews";
@@ -27,7 +27,7 @@
   import {assetTabUrl, summarySelectionUrl} from "../routes";
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
-  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, unjudgedText, type CheckedSignal, type FoundInterval, type RecordFindings} from "../record-findings";
+  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
   import {CHANGE_WHY, plainLabel, versusStart, changeEnded} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
@@ -237,6 +237,7 @@
       matched:kind!=="all"?(item.overview??[]).flatMap(row=>row.judged!==null?[{x:Date.parse(row.at),value:row.judged,join:row.join}]:[]):[],
       usual: item.usual, interval: {from: Date.parse(item.start), to: Date.parse(item.end)},
       values:{before:item.reference,after:item.typical,latest:own_?.latest?{value:own_.latest.value,at:Date.parse(own_.latest.at)}:null},
+      shares: item.kind === "operation" && own && item.operation ? shareChanges(own, item.operation) : null,
       numbers: magnitude(item.reference, item.typical, item.unit) + latest, focus: focused, up: item.direction === "up"};
   }
   function vibrationLane(measured: VibrationRecord, change: VibrationRecord["intervals"][number], focused: boolean): TimelineLane {
@@ -291,7 +292,8 @@
   /** 부하 신호(운전 수준을 나눈 전류): 조사 화면이 고른 변화 아래 같은 시간축에 그 실제 추이를 그린다. */
   const timelineLoad = $derived.by(() => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
-    if (shown?.kind !== "history" || !history || !shown.item.operation) return null;
+    // 운전 방식 변화는 그 전류 자체가 위 그래프다. 아래에는 같은 전류 대신 운전 수준 띠를 그린다.
+    if (shown?.kind !== "history" || !history || !shown.item.operation || shown.item.kind === "operation") return null;
     const own = history.operation.find(entry => entry.key === shown.item.operation?.key);
     if (!own?.context || !own.channel) return null;
     const {sourceId, interpretationId} = own.context, channel = own.channel;
@@ -307,11 +309,10 @@
     }};
   });
   /** 고른 변화가 판단된 출처의 운전 수준 시간표. */
-  const timelineOperation = $derived.by((): TimelineOperation | null => {
+  const timelineOperation = $derived.by((): Operation | null => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
     if (shown?.kind !== "history" || !history || !shown.item.operation) return null;
-    const own = history.operation.find(entry => entry.key === shown.item.operation?.key);
-    return own ? {names: own, columns: operationColumns(own.timeline, own.bucketSeconds)} : null;
+    return history.operation.find(entry => entry.key === shown.item.operation?.key) ?? null;
   });
   const recordSpan = $derived.by((): Span | null => {
     const shown = focus, history: RecordFindings | null = findings, measured: VibrationRecord | null = vibration;
@@ -418,7 +419,7 @@
   <details class="context small"><summary>누적 기록의 분석 방식</summary><p>누적값은 처음 값과 마지막 값을 표시하며, 초기와 견주는 특이사항 판단에서는 제외합니다.</p></details>
 {/snippet}
 
-{#snippet context()}{#if evidenceFocus}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
+{#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
 
 {#snippet assistant({colorOf, labelOf, close}: {colorOf: (reviewKey: string) => string | null; labelOf: (reviewKey: string) => string | null;
   close: () => void})}
@@ -525,7 +526,7 @@
       </section>
     {/if}
     {#if findingState === "ready" && findings?.operation.length}
-      <details class="operation-details"><summary>운전 수준의 전체 분포·시간별 변화</summary>
+      <details class="operation-details"><summary>운전 수준의 전체 분포</summary>
         {#each findings.operation as operation (operation.key)}<OperationLevels {operation} />{/each}
       </details>
     {/if}

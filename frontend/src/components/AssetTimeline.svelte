@@ -8,17 +8,20 @@
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
   import {measurementScale} from "../time-axis";
-  import {bandName} from "../record-findings";
+  import {bandName, levelColors, type Operation} from "../record-findings";
+  import OperationLane from "./OperationLane.svelte";
+  import {dayText} from "../date-format";
   import {versusStart} from "../change-story";
+  import {shareText} from "../monitor-activity";
   import {SERIES_COLORS, type FleetChange, type FleetGroup} from "../fleet-observation";
-  import {focusWindow, startsZoomed, valueAt, visiblePoints, type Span, type TimelineLane, type TimelineOperation} from "../asset-timeline";
+  import {focusWindow, startsZoomed, valueAt, visiblePoints, type Span, type TimelineLane} from "../asset-timeline";
   import {clockText, spanText} from "../date-format";
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
    * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 운전 수준의 값은 고른 신호에만 그린다. */
   let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
-    episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:TimelineOperation|null;
+    episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
     /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 운전 수준 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
@@ -54,6 +57,8 @@
   const lo=$derived(range.from),hi=$derived(Math.max(range.to,range.from+1));
   const place=(at:number)=>axis==="time"?clockText(at):at+"번째 측정";
   const span=(r:Span)=>axis==="time"?spanText(r.from,r.to):r.from+"–"+r.to+"번째 측정";
+  // 운전 방식은 하루씩 견주었으므로 날짜와 날 수로 적는다.
+  const days=(r:Span)=>dayText(r.from,true)+" ~ "+dayText(r.to-1,true)+" · "+Math.round((r.to-r.from)/86_400_000)+"일";
   const scale=$derived(axis==="time"?{kind:"clock" as const}:measurementScale(periodSeconds));
   // 'R상전압' → 'R상': 같은 그래프에 상이 여럿일 때만 줄여 쓴다.
   const short=(lane:TimelineLane,many:boolean)=>many&&/^[RST]상/.test(lane.label)?lane.label.slice(0,2):lane.label;
@@ -101,7 +106,6 @@
   // 보이는 범위 밖의 자리(재생으로 범위가 바뀐 뒤의 이전 선택 등)는 읽지 않는다.
   const inside=(at:number|null)=>at!==null&&at>=lo&&at<=hi?at:null;
   const readAt=$derived(inside(cursor)??inside(selected)??shownLast);
-  const shade=(level:number,count:number)=>.18+.72*level/Math.max(1,count);
   // 보이는 구간(기록 전체·확대)이 바뀔 때마다 그 구간의 부하 추이를 다시 읽는다.
   // 운전 수준 띠는 전류 추이를 읽지 못했을 때 표시한다.
   let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false);
@@ -121,11 +125,11 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="선택한 변화">
-  <header class="headline"><div><h2>{focused.label} · {now?.ratioLabel?"초기의 약 "+now.ratioLabel:focused.values&&focused.values.after!==null?versusStart(focused.values.after,focused.values.before,focused.unit):"초기보다 "+(focused.up?"높음":"낮음")}</h2>
-    <p>{span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
+  <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식 · {shareText(focused.shares[0])}{:else}{focused.label} · {now?.ratioLabel?"초기의 약 "+now.ratioLabel:focused.values&&focused.values.after!==null?versusStart(focused.values.after,focused.values.before,focused.unit):"초기보다 "+(focused.up?"높음":"낮음")}{/if}</h2>
+    <p>{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     {#if measurementMap}<MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/>{/if}
     <div class="head-tools">
-      <label class="signal-choice">조사할 신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.label}</option>{/each}</select></label>
+      <label class="signal-choice">조사할 신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
       {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
       {#if decisionAction}{@render decisionAction()}{/if}
@@ -164,12 +168,10 @@
     {:else if load&&axis==="time"&&loadPoints===null&&!loadFailed}
       <p class="load-pending" role="status">{load.label} 추이 불러오는 중</p>
     {:else if operation}
-      <div class="lane-heading"><strong>운전 수준</strong><span class="levels">{#each operation.names.levels as _,i(i)}<span><i class="level-key" style:opacity={shade(i+1,operation.names.levels.length)}></i>{bandName(operation.names,i+1)}</span>{/each}<span><i class="level-key stop"></i>정지</span></span></div>
-      <!-- 칸마다 가장 오래 운전한 수준 하나를 진하기로 칠한다(진할수록 높은 전류). 부하가 바뀐 때가 띠에서 바로 보인다. -->
-      <div class="strip"><span></span><svg viewBox="0 0 1000 20" preserveAspectRatio="none" role="img" aria-label="같은 시각에 가장 오래 운전한 수준">
-        {#each operation.columns.filter(c=>c.to>=lo&&c.from<=hi) as col(col.from)}{@const x0=Math.max(0,(col.from-lo)/(hi-lo)*1000)}{@const width=Math.max(1,Math.min(1000,(col.to-lo)/(hi-lo)*1000)-x0)}{@const top=col.shares.indexOf(Math.max(...col.shares))}
-          <rect x={x0} {width} height="20" class="level" class:stop={top===0} style:opacity={top===0?1:shade(top,operation.names.levels.length)}/>{/each}
-      </svg></div>
+      <!-- 관제 화면과 같은 운전 수준 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 고르면 그 날들을 띠 위에 표시한다. -->
+      <div class="lane-heading"><strong>운전 수준</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
+      <OperationLane {operation} {lo} {hi} height={28} axis={false} guide={cursor} picked={selected}
+        marks={focused.shares?[focused.interval]:[]} onHover={at=>cursor=at} onPick={at=>onSelect?.(at)}/>
     {:else if load&&axis==="time"}
       <p class="load-pending">{loadFailed ? load.label+" 추이를 읽지 못했습니다." : "선택한 기간에 "+load.label+" 측정값이 없습니다."}</p>
     {/if}
@@ -182,7 +184,11 @@
     </aside>
   {:else}
     <div class="related-context">
-      {#if focused.values}<div class="focus-values" aria-label={"고른 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
+      {#if focused.shares?.length}<div class="focus-values" aria-label="운전 수준별 측정 비율의 초기와 특이사항 구간">
+        <span class="name">운전 수준별 측정 비율 · 초기 → 특이사항 구간</span>
+        <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
+      </div>
+      {:else if focused.values}<div class="focus-values" aria-label={"고른 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
         <span class="name">{focused.label}</span>
         <div class="pair"><span><small>초기</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"특이사항 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
       </div>{/if}
@@ -208,9 +214,9 @@
   .band-key{display:inline-block;width:14px;height:10px;background:var(--color-reference-line);opacity:.2}.dash{display:inline-block;width:18px;border-top:1.5px dashed var(--color-reference-line)}.change-key{display:inline-block;width:14px;height:12px;background:var(--color-change-fill);border-left:1.5px solid var(--color-change-line)}.half-key{display:inline-block;width:0;height:12px;border-left:1.5px dotted var(--color-change-line)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;opacity:.6}
   .reading-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.plots{min-width:0;display:grid;gap:4px}
   /* 그래프·운전 수준·가로축의 왼쪽 눈금 칸을 같은 폭으로 맞춘다. */
-  .plots :global(.plotted){grid-template-columns:56px minmax(0,1fr)}.strip{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--space-2)}.strip svg{display:block;width:100%;height:20px}.level{fill:var(--color-ink)}.level.stop{fill:none}
+  .plots :global(.plotted){grid-template-columns:56px minmax(0,1fr)}.strip{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--space-2)}
   .mean-key{display:inline-block;width:12px;height:2px;border-radius:1px;background:var(--color-ink-muted)}.spread-key{display:inline-block;width:12px;height:10px;background:var(--color-ink-muted);opacity:.25}
-  .levels{display:inline-flex;flex-wrap:wrap;gap:4px 12px}.levels span{display:inline-flex;align-items:center;gap:5px}.level-key{display:inline-block;width:12px;height:10px;background:var(--color-ink)}.level-key.stop{background:none;border:1px solid var(--color-border);opacity:1}
+  .levels{display:inline-flex;flex-wrap:wrap;gap:4px 12px}.levels span{display:inline-flex;align-items:center;gap:5px}.level-key{display:inline-block;width:12px;height:10px;border-radius:2px}
   .lane-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:8px;padding-left:64px;font-size:var(--font-small)}.lane-heading.main{margin-top:0}.lane-heading .levels{color:var(--color-ink-muted);font-size:var(--font-label)}
   .readout{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}.readout span{display:inline-flex;align-items:center;gap:5px;color:var(--color-ink-muted)}.readout i{display:inline-block;width:12px;height:3px;border-radius:2px}.readout b{color:var(--color-ink);font-weight:650}.readout small{color:var(--color-ink-muted);font-size:var(--font-label)}
   .related-context{display:grid;gap:14px;align-content:start;border-left:1px solid var(--color-border);padding-left:20px;min-width:0}
@@ -218,5 +224,6 @@
   .focus-values{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}.focus-values .name{font-size:var(--font-small);font-weight:650}
   .pair{display:flex;align-items:end;gap:14px;font-variant-numeric:tabular-nums}.pair span{display:grid;gap:2px;font-size:1.35rem;font-weight:650;color:var(--color-ink-muted)}.pair small{font-size:var(--font-label);font-weight:400}.pair strong{color:var(--color-ink)}.pair b{padding-bottom:4px;color:var(--color-ink-muted);font-weight:400}.actions{border-top:1px solid var(--color-border);padding-top:12px}
   .decision{margin:0;font-size:var(--font-small);color:var(--color-action)}
+  .shares{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}.shares li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-small)}.shares b{font-weight:650}
   @media(max-width:1000px){.reading-layout{grid-template-columns:1fr}.related-context{border-left:0;padding-left:0;border-top:1px solid var(--color-border);padding-top:12px}}
 </style>
