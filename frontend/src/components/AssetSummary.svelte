@@ -28,7 +28,7 @@
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
   import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
-  import {CHANGE_WHY, plainLabel, versusStart, changeEnded} from "../change-story";
+  import {plainLabel, versusStart, changeEnded} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
     asset: Asset;
@@ -181,17 +181,24 @@
     if(current&&ready&&seedContext&&!seeded)untrack(()=>{seeded=true;selectChange(current,false);});
   });
   // 설비 시간축: 고른 변화와 시간이 겹치는 변화를 한 시기로 묶어 같은 가로축에 쌓는다.
-  type Item = {key: string; pick: Pick; span: Span};
+  type Item = {key: string; pick: Pick; span: Span; operation?: boolean};
   const items = $derived.by((): Item[] => {
     const history: RecordFindings | null = findings, measured: VibrationRecord | null = vibration;
     return [
+      // 같은 시기(하루 안에 이어진 변화)끼리 묶는다. 운전 방식 변화는 여러 날에 걸쳐 다른 시기를 붙이므로 따로 둔다.
       ...(history?.intervals.map((item, index) => ({key: historyKey(item), pick: {kind: "history" as const, index},
-        span: {from: Date.parse(item.start), to: Date.parse(item.end)}})) ?? []),
+        operation: item.kind === "operation",
+        span: item.period ? {from: Date.parse(item.period.from), to: Date.parse(item.period.to)} : {from: Date.parse(item.start), to: Date.parse(item.end)}})) ?? []),
       ...(measured?.intervals.map((change, index) => ({key: vibrationKey(change), pick: {kind: "vibration" as const, index},
         span: {from: change.from, to: change.to}})) ?? []),
     ];
   });
-  const grouped = $derived(focus ? episodes(items.filter(item => item.pick.kind === focus!.kind), item => item.span) : []);
+  const grouped = $derived.by(() => {
+    if (!focus) return [];
+    const own = items.filter(item => item.pick.kind === focus!.kind);
+    return [...episodes(own.filter(item => !item.operation), item => item.span),
+      ...own.filter(item => item.operation).map(item => ({...item.span, members: [item]}))].sort((a, b) => a.from - b.from);
+  });
   const current = $derived(grouped.find(group => group.members.some(member => member.pick.index === focus?.index)) ?? null);
   // 진동 특징은 기록 전체 값을 따로 읽는다(변화 응답에는 일부만 실린다).
   let traces: Record<string, TimelinePoint[]> = $state({});
@@ -381,11 +388,6 @@
     const key=shown?.kind==="history"?shown.item.reviewKey:shown?.change.reviewKey;
     return key?{reviewKey:key}:null;
   });
-  const focusReason = $derived.by(() => {
-    const shown = evidenceFocus;
-    const reason = shown?.kind === "history" ? shown.item.reason : shown?.kind === "vibration" ? shown.change.reason : null;
-    return reason ? CHANGE_WHY[reason] : null;
-  });
   const endedText = (history: RecordFindings, item: FoundInterval): string | null =>
     changeEnded(item.end, item.context?.record.to ?? history.record?.to, item.bucketSeconds ?? history.bucketSeconds);
   // Vibration deliveries carry an order, not always a clock; say which one is last.
@@ -493,7 +495,6 @@
 </div>
 
 <details class="ui-panel provenance"><summary>측정 현황·데이터 출처·계산 범위</summary>
-  {#if focusReason}<p class="context small">{focusReason}</p>{/if}
   <dl class="facts">
     <div><dt>마지막 측정</dt><dd>{lastMeasured}</dd></div>
     <div><dt>수신 상태</dt><dd>{flowLabel(asset.flow)}{#if asset.flow !== "stored-history" && asset.lastReceivedAt}

@@ -299,3 +299,28 @@ def test_fixed_reference_does_not_grow_when_later_measurements_arrive() -> None:
     assert initial["baseline"] == later["baseline"]
     assert initial["channels"][0]["median"] == later["channels"][0]["median"] == 10.0
     assert initial["intervals"][0]["start"] == later["intervals"][0]["start"] == reference[1]
+
+
+def test_every_period_of_change_is_kept_and_a_signal_may_change_again_later() -> None:
+    # 한 시간 간격 열흘: 기준(처음 30%) 뒤 사흘째와 여드레째에 같은 신호가 다시 벗어난다.
+    def hourly(values: list[float]) -> list[tuple[datetime, datetime, float]]:
+        return [
+            (T0 + timedelta(hours=i), T0 + timedelta(hours=i, minutes=59), value)
+            for i, value in enumerate(values)
+        ]
+
+    base = [10 + (i % 5) * 0.1 for i in range(240)]
+    twice = base[:100] + [20.0] * 8 + base[108:200] + [20.0] * 8 + base[208:]
+    once = base[:100] + [30.0] * 6 + base[106:]
+    signals = {"voltage": hourly(twice), "power": hourly(once), "quiet": hourly(base)}
+    found = record_changes(signals, per_period=3)
+    kept = [(item["channel"], item["start"]) for item in found["intervals"]]
+    # 기록 전체에서 셋만 고르면 같은 신호의 두 번째 변화가 빠졌다. 이제 시기마다 남는다.
+    assert ("voltage", T0 + timedelta(hours=100)) in kept
+    assert ("voltage", T0 + timedelta(hours=200)) in kept
+    assert ("power", T0 + timedelta(hours=100)) in kept
+    assert all(item["channel"] != "quiet" for item in found["intervals"])
+    periods = {item["start"]: item["period"] for item in found["intervals"]}
+    assert periods[T0 + timedelta(hours=100)] != periods[T0 + timedelta(hours=200)]
+    # 첫 변화는 여전히 기록을 대표한다: 가장 오래 이어진 변화가 앞이다.
+    assert found["intervals"][0]["channel"] == "voltage"

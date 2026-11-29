@@ -14,7 +14,7 @@
    * spread는 첫 계열의 칸마다 최저~최고: 두 수준을 오가는 값은 평균선만으로는 실제로 없던 값처럼 보인다. */
   let {group, series, lo, hi, changes, reference = null, band = null, marks = [], spread = [], live = false, height = 150, axis = true,
     colors = SERIES_COLORS, guide = null, endLabel = false, selectedRange = false, halves = null, picked = $bindable(null), cursor = $bindable(null),
-    guideSamples = false, distinctLines = false, onsetLink, formatValue, onPick, onHover}: {
+    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], onPick, onHover}: {
     group: FleetGroup; series: FleetSeries[]; lo: number; hi: number; changes: FleetChange[]; reference?: number | null;
     band?: {low: number; high: number} | null; marks?: {x: number; value: number}[]; colors?: string[];
     spread?: {x: number; low: number; high: number; join: boolean}[];
@@ -24,6 +24,8 @@
     guideSamples?: boolean;
     distinctLines?: boolean;
     onsetLink?: {href: string; label: string; title: string; onOpen: () => void};
+    /** 고른 변화 밖의 다른 변화 시기: 옅게만 칠한다(시작선·표시 없음). */
+    others?: {from: number; to: number}[];
     formatValue?: (at: number) => string;
     endLabel?: boolean;
     selectedRange?: boolean;
@@ -86,6 +88,10 @@
         <svg viewBox={"0 0 " + W + " " + height} preserveAspectRatio="none" role="img" style:height={height + "px"}
           aria-label={series.map(row => row.label).join(" · ") + " 실측 추이" + (shown.length ? " · 특이사항 " + shown.length + "곳" : "")}>
           {#each ticks as tick (tick.value)}<line x1="0" x2={W} y1={tick.y} y2={tick.y} class="grid"/>{/each}
+          {#each others.filter(other => other.from <= lo + span && other.to >= lo) as other (other.from + ":" + other.to)}
+            {@const start = Math.max(0, x(other.from))}
+            <rect class="change other" x={start} width={Math.max(3, Math.min(W, x(other.to)) - start)} {height}/>
+          {/each}
           {#each shown as change (change.key + change.from)}
             {@const start = Math.max(0, x(change.from))}
             <rect class="change" class:pinned={selectedRange} x={start} width={Math.max(3, Math.min(W, x(change.to)) - start)} {height}/>
@@ -141,6 +147,7 @@
   svg{display:block;width:100%;overflow:hidden}
   .grid{stroke:#e3eaee;stroke-width:1}
   .change{fill:var(--color-change-fill)}
+  .change.other{fill:none;stroke:var(--color-change-mark);stroke-width:1;stroke-dasharray:3 2;vector-effect:non-scaling-stroke}
   .change.pinned{stroke:var(--color-change-line);stroke-width:1.5;vector-effect:non-scaling-stroke;fill:color-mix(in srgb,var(--color-change-fill) 86%,var(--color-change-line))}
   .onset{stroke:var(--color-change-line);stroke-width:1.5}
   .reference{stroke:var(--color-reference-line);stroke-width:1;stroke-dasharray:5 4}

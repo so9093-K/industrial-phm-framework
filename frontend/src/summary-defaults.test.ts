@@ -11,7 +11,7 @@ const context = (key: string, source = "plc"): RecordContext =>
   ({key, sourceId: source, pointId: "motor", interpretationId: key + "-meaning", record});
 const change = (channel: string, label: string, extra: Partial<FoundInterval> = {}): FoundInterval => ({
   start: "2020-10-04T00:00:00Z", end: "2020-10-04T22:00:00Z", channel, label, unit: "V", direction: "up", value: 226,
-  usual: {low: 220, high: 224}, within: [], reason: "sustained", reference: 222, typical: 226, related: [],
+  usual: {low: 220, high: 224}, within: [], reference: 222, typical: 226, related: [],
   baseline: {from: record.from, to: "2020-10-03T15:00:00Z"}, bucketSeconds: 3180, context: context(channel), ...extra,
 });
 const findings = (intervals: FoundInterval[], withCurrent = true): RecordFindings => ({

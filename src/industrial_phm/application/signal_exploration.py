@@ -119,6 +119,17 @@ def display_unit(channel_id: str, interpretation_json: str) -> str | None:
     return None
 
 
+def interpretation_scope(interpretation_json: str) -> str | None:
+    """The scope the stored interpretation declares, e.g. ``phase R`` or ``three-phase``."""
+    data = json.loads(interpretation_json)
+    for part in ("binding", "semantics"):
+        item = data.get(part) if isinstance(data, dict) else None
+        definition = item.get("definition", item) if isinstance(item, dict) else None
+        if isinstance(definition, dict) and isinstance(definition.get("scope"), str):
+            return str(definition["scope"])
+    return None
+
+
 def interpretation_unit(interpretation_json: str) -> str | None:
     data = json.loads(interpretation_json)
     for part in ("binding", "semantics"):

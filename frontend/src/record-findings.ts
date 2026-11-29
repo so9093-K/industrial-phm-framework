@@ -27,8 +27,9 @@ export type FoundInterval = {
   usual: {low: number; high: number};
   /** Other signals with a representative shift in this interval. */
   within: string[];
-  reason: "sustained" | "record-end" | "largest" | null;
   baseline: {from: string; to: string} | null;
+  /** 하루 안에 이어진 변화의 묶음(시기). 관제·조사 화면이 이 시기로 변화를 묶는다. */
+  period?: {from: string; to: string} | null;
   reference: number | null; typical: number | null;
   referenceSpread?: number | null; effectDistance?: number | null;
   related: {context?: RecordContext|null; channel: string; label: string; unit: string | null; reference: number; current: number; state: "higher" | "lower" | "within"}[];
@@ -95,8 +96,8 @@ export function parseFindingInterval(item: unknown): FoundInterval {
     bucketSeconds: typeof row.bucket_seconds === "number" ? finite(row.bucket_seconds) : null, start: instant(row.start), end: instant(row.end), channel: text(row.channel), label: text(row.label),
     unit: typeof row.unit === "string" && row.unit.trim() ? row.unit : null, direction: row.direction,
     value: finite(row.value), usual: {low, high}, within: row.within.map(text),
-    reason: ["sustained", "record-end", "largest"].includes(String(row.reason)) ? row.reason as FoundInterval["reason"] : null,
     baseline: row.baseline == null ? null : period(row.baseline),
+    period: row.period == null ? null : period(row.period),
     reference: row.reference_value === undefined || row.reference_value === null ? null : finite(row.reference_value),
     referenceSpread: row.reference_spread == null ? null : finite(row.reference_spread),
     effectDistance: row.change_distance == null ? null : finite(row.change_distance),
@@ -261,7 +262,6 @@ const clock = (iso: string) => clockText(iso);
 const value = (number: number, unit: string | null) =>
   number.toLocaleString("ko-KR", {maximumSignificantDigits: 3}) + (unit ? " " + unit : "");
 
-export const CHANGE_REASON = {sustained: "오래 이어진 변화", "record-end": "기록 끝까지 이어진 변화", largest: "변화 폭이 큰 구간"};
 export const changeValue = value;
 
 /** When, for how long, and what was observed; a value is a bucket mean, so it says so. */

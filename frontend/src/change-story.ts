@@ -95,9 +95,3 @@ export function changeEnded(end: string, recordTo: string | null | undefined, bu
   return "변화 종료 " + shortTime(end) + " · 기록 마지막 " + shortTime(recordTo!);
 }
 
-/** 주요 변화로 고른 이유를 꼬리표가 아니라 설명으로 말한다. */
-export const CHANGE_WHY = {
-  sustained: "선정 기준 · 오래 이어진 변화",
-  "record-end": "선정 기준 · 기록 끝까지 이어진 변화",
-  largest: "선정 기준 · 변화 폭이 큰 구간",
-} as const;

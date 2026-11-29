@@ -55,7 +55,6 @@ test("representative changes keep their reference and preceding-period navigatio
     related:[{channel:"R상전류",label:"R상전류",unit:"A",reference:60,current:60,state:"within"}]};
   const found=parseRecordFindings({...original,intervals:[interval]},"comp");
   const item=found.intervals[0];
-  assert.equal(item.reason,"sustained");
   assert.equal(findingText(item,found.bucketSeconds).what,"대표값 60 → 0 A");
   assert.equal(item.related[0].state,"within");
   const links=findingLinks("comp",item,null,found.bucketSeconds,found.record);

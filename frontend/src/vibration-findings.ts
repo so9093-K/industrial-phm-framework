@@ -9,7 +9,7 @@ import {lastJump} from "./change-story.ts";
 export type VibrationChange = {
   reviewKey?:string;
   feature: string; label: string; unit: string | null; direction: "up" | "down";
-  reason: "sustained" | "record-end" | "largest" | null; kind: "departure" | "level-change";
+  kind: "departure" | "level-change";
   from: number; to: number; baseline: {from: number; to: number};
   reference: number | null; typical: number | null; value: number;
   referenceSpread?: number | null; effectDistance?: number | null;
@@ -62,7 +62,6 @@ export function parseVibrationChange(entry: unknown): VibrationChange {
   if (to < from) invalid();
   return {reviewKey:typeof row.review_key==="string"?row.review_key:undefined,feature: text(row.feature), label: text(row.label), unit: typeof row.unit === "string" && row.unit ? row.unit : null,
     direction: row.direction, kind: row.kind === "level-change" ? "level-change" : "departure",
-    reason: ["sustained", "record-end", "largest"].includes(String(row.reason)) ? row.reason as VibrationChange["reason"] : null,
     from, to, baseline: {from: whole(baseline.from), to: whole(baseline.to)},
     referenceSpread: optional(row.reference_spread), effectDistance: optional(row.change_distance),
     reference: optional(row.reference_value), typical: optional(row.typical_value), value: finite(row.value),
