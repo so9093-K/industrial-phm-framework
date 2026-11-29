@@ -22,6 +22,24 @@ export function changeScores(points: TrendPoint[], change: ChangeRef): TrendPoin
   });
 }
 
+/** 판정한 점수의 중앙값(없으면 null). */
+export function scoreMedian(points: readonly TrendPoint[]): number | null {
+  const values = points.flatMap(point => point.score === null ? [] : [point.score]).sort((a, b) => a - b);
+  if (!values.length) return null;
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+/** 기록 처음 30%(다른 화면의 '초기')의 점수 중앙값. 변화 구간에 든 점수는 빼서, 같은 모델이
+ * 평소에 매기던 수준과 변화 구간의 점수를 견줄 수 있게 한다. */
+export function initialScore(points: readonly TrendPoint[], change: readonly TrendPoint[]): number | null {
+  const scored = points.filter(point => point.score !== null);
+  if (scored.length < 2) return null;
+  const first = scored[0].pointer.position, last = scored.at(-1)!.pointer.position;
+  const start = change.length ? Math.min(...change.map(point => point.pointer.position)) : Infinity;
+  return scoreMedian(scored.filter(point => point.pointer.position <= first + (last - first) * 0.3 && point.pointer.position < start));
+}
+
 /** Reduce dense drawing without averaging away a peak or joining across skipped input.
  * Each horizontal bin retains its first, last, minimum and maximum actual measurement. */
 export function drawTrend(points: TrendPoint[], bins: number): TrendPoint[] {

@@ -83,7 +83,11 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     compared = next(key for key in card if key.startswith("초기 → 특이사항 구간"))
     assert compared.endswith("운전 중인 측정끼리)") and card[compared] == "220 → 230 V"
     start = datetime.fromisoformat(chosen["start"]).astimezone(ZoneInfo("Asia/Seoul"))
-    assert card["언제"].startswith(f"{start.month}월 {start.day}일 {start:%H:%M}부터")
+    weekday = "월화수목금토일"[start.weekday()]
+    assert card["언제"].startswith(f"{start.month}월 {start.day}일({weekday}) {start:%H:%M}부터")
+    # 특이사항 구간에 운전 방식이 달라졌는지: 운전 수준별 측정 비율을 초기와 나란히 준다.
+    levels = screen["운전 수준별 측정 비율 (초기 → 특이사항 구간)"]
+    assert levels and all(" → " in share and share.endswith("%") for share in levels.values())
     # '지금은 괜찮아?'에 답할 사실: 지금까지 이어지는 특이사항이 어느 신호인지와 살펴본 신호 수.
     assert screen["초기 범위를 벗어나 지금까지 이어지는 신호"] == (
         f"1개({chosen['label']}), 살펴본 신호 {before['judged']}개 중"
