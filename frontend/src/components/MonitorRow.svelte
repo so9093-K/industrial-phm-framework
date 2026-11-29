@@ -1,19 +1,22 @@
 <script lang="ts">
   import {untrack} from "svelte";
   import {clockText} from "../date-format";
-  import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetGroup, type FleetRead} from "../fleet-observation";
+  import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
   import {plainLabel} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
   import {elapsedText} from "../time-axis";
+  import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
 
-  let {name, flow, role = null, read, group, href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause, onSignal}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause, onSignal}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
+    /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
+    found?: FleetChange[];
     /** 설비가 하는 일(한 줄): '압축공기 공급', '회전축 지지'. 모르면 null. */
     role?: string | null;
     /** 재생 중이면 위치(시각 또는 측정 번호, 기록 시작 전이면 null)와 그 위치까지 판정한 변화. */
@@ -31,6 +34,13 @@
   });
   const series = $derived(!replaying ? group.series : until === null ? group.series.map(row => ({...row, points: []})) : visibleSeries(group, until));
   const lead = $derived(activity?.change ?? null);
+  // 대표 변화 밖의 다른 시기(같은 그래프의 신호): 그래프에 옅게 칠해 이 기록에서 변화가 몇 번 있었는지 보인다.
+  const keys = $derived(new Set(group.series.map(row => row.key)));
+  const elsewhere = $derived(found.filter(change => change.kind !== "operation" && keys.has(change.key) && change.from <= (until ?? Infinity)
+    && !(lead && (lead.period && change.period ? change.period.from === lead.period.from : change.from <= lead.to && change.to >= lead.from))));
+  // 시기마다 이 그래프 신호의 변화가 걸친 구간 하나(시기 전체가 아니라 그려진 신호가 달라진 때).
+  const otherPeriods = $derived(episodes(elsewhere, change => change.period ?? change)
+    .map(period => ({from: Math.min(...period.members.map(change => change.from)), to: Math.max(...period.members.map(change => change.to))})));
   const changeName = $derived(lead ? plainLabel(lead.label, lead.channel) : null);
   // 변화 구간이 기록 끝(재생 중이면 판정한 위치)에 닿는지에 따라 강조를 조절한다.
   const judgedUntil = $derived(replaying ? analyzed ?? until ?? group.record.to : group.record.to);
@@ -137,7 +147,9 @@
           {:else}<span>표시할 측정 없음</span>{/if}
           {#if picked !== null}<button type="button" class="clear-pick" onclick={() => pick(null)}>선택 해제</button>{/if}
         </div>
-        {#if lead && shownBefore !== null}<span class="reference-key"><i></i>초기 수준</span>{/if}
+        {#if (lead && shownBefore !== null) || otherPeriods.length}<span class="reference-key">
+          {#if lead && shownBefore !== null}<span><i></i>초기 수준</span>{/if}
+          {#if otherPeriods.length}<span><i class="other-key"></i>다른 변화 시기 {otherPeriods.length}곳</span>{/if}</span>{/if}
       </div>
       <div class="chart-readings">
         <dl class="values">
@@ -152,7 +164,7 @@
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
-      <TrendChart {group} {series} {lo} {hi} changes={lead ? [lead] : []} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+      <TrendChart {group} {series} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation}
@@ -228,6 +240,9 @@
   .plot-title h2 { margin:0; font-size:var(--font-small); }
   .reference-key { display:flex; align-items:center; gap:5px; margin-inline-start:auto; font-size:var(--font-label); color:var(--color-ink-muted); }
   .reference-key i { width:14px; border-top:1px dashed var(--color-reference-line); }
+  .reference-key > span { display:flex; align-items:center; gap:5px; }
+  .reference-key { gap:12px; }
+  .reference-key i.other-key { height:9px; border:1px dashed var(--color-change-mark); }
   .load-label { margin:5px 0 4px 52px; font-size:var(--font-label); color:var(--color-ink-muted); }
   .lane-label { display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; }
   .lane-label span { display:inline-flex; align-items:center; gap:4px; }

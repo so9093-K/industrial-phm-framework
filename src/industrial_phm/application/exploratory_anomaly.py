@@ -12,7 +12,7 @@ against.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from itertools import combinations, pairwise
 from typing import Any
@@ -349,6 +349,7 @@ def record_changes(
     priority: Mapping[str, int] | None = None,
     min_ratio: float | None = None,
     latest_at: datetime | None = None,
+    per_period: int | None = None,
 ) -> dict[str, Any]:
     """Select distinct sustained, end-of-record and large changes across every signal.
 
@@ -369,6 +370,9 @@ def record_changes(
             or at most its inverse.
         latest_at: Compare amplitude channels at the same observation and promote the strongest
             ongoing relative change. Previously selected intervals stay available for review.
+        per_period: Instead of ``limit`` changes over the whole record, every period of change:
+            changes that overlap in time form one period, and each period keeps at most this
+            many, best-ranked and largest first. A signal changes again in a later period.
 
     Returns:
         Per-signal baseline states, the threshold, the selected intervals and their count.
@@ -436,6 +440,22 @@ def record_changes(
             if union and intersection / union >= 0.6:
                 return False
         return True
+
+    if per_period is not None:
+        return {
+            "channels": [row for read in analyses.values() for row in read["channels"]],
+            "current_axes": [],
+            "threshold": THRESHOLD,
+            "intervals": _periods(candidates, series, streams, rank, per_period),
+            "interval_count": len(candidates),
+            "baselines": {name: read["baseline"] for name, read in analyses.items()},
+            "baseline": next(iter(analyses.values()))["baseline"]
+            if all(
+                read["baseline"] == next(iter(analyses.values()))["baseline"]
+                for read in analyses.values()
+            )
+            else None,
+        }
 
     def take(items: list[dict[str, Any]], reason: str) -> None:
         item = next((item for item in items if distinct(item)), None)
@@ -554,6 +574,77 @@ def record_changes(
         )
         else None,
     }
+
+
+# 이보다 가까이 이어진 변화는 한 시기로 본다: 하루 안에 다시 나타난 변화는 같은 일의 이어짐이다.
+_PERIOD_GAP = timedelta(days=1)
+
+
+def _periods(
+    candidates: list[dict[str, Any]],
+    series: Mapping[str, Sequence[tuple[datetime, datetime, float]]],
+    streams: Mapping[str, tuple[str, str | None] | tuple[str, str | None, str, str]] | None,
+    rank: Callable[[dict[str, Any]], int],
+    per_period: int,
+) -> list[dict[str, Any]]:
+    """Every period of change, each with its best-ranked and largest changes of different records.
+
+    Changes less than ``_PERIOD_GAP`` apart form one period; each kept change carries its period.
+    A record (its operating levels are one record) keeps one change per period. The result runs
+    from the most telling change down, so the first one still stands for the record.
+    """
+
+    def same(item: dict[str, Any], other: dict[str, Any]) -> bool:
+        if item["channel"] == other["channel"]:
+            return True
+        if streams is None:
+            return False
+        own, theirs = streams[item["channel"]], streams[other["channel"]]
+        return len(own) == len(theirs) == 4 and own == theirs
+
+    # 고르는 순서는 기록 전체에서 하나를 고를 때와 같다: 신호 순위, 오래 이어진 변화, 벗어난 정도.
+    order = sorted(
+        candidates,
+        key=lambda item: (
+            rank(item),
+            -(item["end"] - item["start"]).total_seconds(),
+            -item["points"],
+            -(item["distance"] or 0),
+            item["channel"],
+            item["start"],
+        ),
+    )
+    position = {id(item): index for index, item in enumerate(order)}
+    periods: list[list[dict[str, Any]]] = []
+    end: datetime | None = None
+    for item in sorted(candidates, key=lambda item: (item["start"], item["end"])):
+        if periods and end is not None and item["start"] - end < _PERIOD_GAP:
+            periods[-1].append(item)
+            end = max(end, item["end"])
+        else:
+            periods.append([item])
+            end = item["end"]
+    ends = {name: max(point[1] for point in points) for name, points in series.items() if points}
+    spacing = {
+        name: max(point[1] - point[0] for point in points)
+        for name, points in series.items()
+        if points
+    }
+    selected: list[tuple[int, dict[str, Any]]] = []
+    for period in periods:
+        span = {
+            "from": min(item["start"] for item in period),
+            "to": max(item["end"] for item in period),
+        }
+        kept: list[dict[str, Any]] = []
+        for item in sorted(period, key=lambda item: position[id(item)]):
+            if len(kept) < per_period and not any(same(item, other) for other in kept):
+                kept.append(item)
+        for item in kept:
+            at_end = ends[item["channel"]] - item["end"] <= spacing[item["channel"]] * 1.5
+            reason = "record-end" if at_end else "sustained"
+            selected.append((position[id(item)], {**item, "reason": reason, "period": span}))
+    return [item for _, item in sorted(selected, key=lambda pair: pair[0])]
 
 
 def interval_comparison(

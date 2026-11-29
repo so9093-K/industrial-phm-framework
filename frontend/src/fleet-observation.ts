@@ -38,6 +38,8 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
   shares?: {name: string; before: number; after: number}[];
   /** 이 변화가 들어 있는 운전 방식 변화(관제 카드가 그 사실을 함께 적는다). */
   during?: FleetChange | null;
+  /** 하루 안에 이어진 변화의 묶음(시기). 같은 시기의 변화는 한 번의 일로 묶는다. */
+  period?: {from: number; to: number};
   /** 판단·메모가 이 특이사항을 가리키는 열쇠(기간·기준이 같아야 같다). */
   reviewKey?: string;
   compareLoad?: boolean;
@@ -109,9 +111,9 @@ export function positionAt(group: FleetGroup, fraction: number): number {
   return group.axis === "acquisition" ? Math.max(group.record.from, Math.floor(at)) : at;
 }
 
-/** 가장 늦게 시작한 시기의 변화들: 시간이 겹치는 변화를 한 시기로 묶고(설비 시간축과 같은 규칙) 마지막 시기를 고른다. */
+/** 가장 늦게 시작한 시기의 변화들: 같은 시기(없으면 시간이 겹치는 변화)를 묶고 마지막 시기를 고른다. */
 export function latestEpisode(changes: FleetChange[]): FleetChange[] {
-  return episodes(changes, change => change).at(-1)?.members ?? [];
+  return episodes(changes, change => change.period ?? change).at(-1)?.members ?? [];
 }
 
 /** 일시적으로 읽지 못한 응답(503, 연결 끊김)은 잠시 뒤 다시 읽는다. 스택을 막 띄웠을 때 저장소가 아직 열리지 않은 경우다. */
@@ -156,6 +158,7 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
         followup: changeFollowup(assetId, {kind: "history", item, record, condition: null}),
         analyses: changeAnalyses(assetId, {kind: "history", item, record, condition: null}),
         ...(levels && item.operation ? {kind: "operation" as const, shares: shareChanges(levels, item.operation)} : {}),
+        ...(item.period ? {period: {from: Date.parse(item.period.from), to: Date.parse(item.period.to)}} : {}),
         from: Date.parse(item.start), to: Date.parse(item.end), before: item.reference ?? null, after: item.typical ?? null};
     });
     // 띠로 그릴 운전 수준: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).

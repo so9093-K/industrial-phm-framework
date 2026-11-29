@@ -47,6 +47,7 @@ from industrial_phm.application.signal_exploration import (
     history_relation,
     history_series,
     interpretation_property,
+    interpretation_scope,
     is_current_in_amperes,
     property_rank,
     signal_rank,
@@ -95,7 +96,8 @@ _ATTENTION_CHANNELS = 6
 _ATTENTION_REUSE_SECONDS = 30.0
 # What a record held: all stored signals, read in the same buckets as the departure screen.
 # Show distinct sustained, end-of-record and large changes, with simultaneous comparisons.
-_FINDINGS_SHOWN = 3
+# 변화 시기마다 보이는 변화 수. 시기는 모두 보이고, 한 시기 안에서는 대표 신호만 고른다.
+_CHANGES_PER_PERIOD = 3
 # 운전 방식은 화면의 날짜(한국 시간)로 하루씩 견준다.
 _OPERATION_DAYS = ZoneInfo("Asia/Seoul")
 _findings_cache: dict[
@@ -1079,10 +1081,14 @@ def _record_findings(
 
     def rank(name: str) -> int:
         record_key, band = part(name)
-        order = signal_rank(by_key[record_key]["interpretation"])
+        interpretation = by_key[record_key]["interpretation"]
+        order = signal_rank(interpretation)
         # Within one operating level the current already fixes the load, so the supply and the
         # other measurements tell more about the equipment than the current's smaller swings.
-        return {0: 1, 1: 0}.get(order, order) if band is not None else order
+        order = {0: 1, 1: 0}.get(order, order) if band is not None else order
+        # 같은 의미라면 한 상의 측정이 세 상을 묶은 평균보다 먼저다. 관제 그래프는 R·S·T상을 그린다.
+        phase = (interpretation_scope(interpretation) or "").startswith("phase ")
+        return order * 2 + (0 if phase else 1)
 
     # A declared running total always leaves its early range; it is stated, not judged.
     cumulative = {channel: values for channel, values in points.items() if running_total(channel)}
@@ -1110,7 +1116,7 @@ def _record_findings(
                 for name, values in judged.items()
                 if part(name)[0] not in cumulative and part(name)[0] not in copies
             },
-            limit=_FINDINGS_SHOWN,
+            per_period=_CHANGES_PER_PERIOD,
             streams={
                 name: (
                     by_key[part(name)[0]]["source_id"],
@@ -1321,6 +1327,10 @@ def _record_findings(
                 "kind": item["kind"],
                 "bucket_seconds": record["bucket_seconds"],
                 "baseline": {"from": iso(reference[0]), "to": iso(reference[1])},
+                # 하루 안에 이어진 변화의 묶음: 관제·조사 화면이 이 시기로 변화를 묶는다.
+                "period": {key: iso(value) for key, value in item["period"].items()}
+                if item.get("period")
+                else None,
                 "reference_value": own["reference"] if own else None,
                 "typical_value": own["current"] if own else None,
                 "reference_spread": spread,
@@ -1471,6 +1481,7 @@ def _operation_intervals(
                     "days": change.days,
                     "bucket_seconds": record["bucket_seconds"],
                     "baseline": {"from": iso(reference[0]), "to": iso(reference[1])},
+                    "period": {"from": iso(change.start), "to": iso(change.end)},
                     "reference_value": before,
                     "typical_value": after,
                     "reference_spread": None,

@@ -349,7 +349,7 @@
           {@const group = card.read.group}
           {@const until = untilOf(card)}
           {@const pinned = selected?.assetId === asset.assetId && until !== null && selected.change.to <= until && selected.change.to >= group.record.from ? selected : null}
-          <MonitorRow {name} flow={asset.flow} read={card.read} {group}
+          <MonitorRow {name} flow={asset.flow} read={card.read} {group} found={replay(card) ? card.found : card.read.changes}
             href={card.read.live ? card.read.href : investigationHref(asset.assetId, group, replay(card) ? until : null)}
             activity={pinned ?? changes.get(asset.assetId) ?? null} selected={pinned !== null}
             replaying={replay(card)} {until} analyzed={card.analyzed} readingChanges={card.busy}

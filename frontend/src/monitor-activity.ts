@@ -24,12 +24,16 @@ export type MonitorActivity = ChangeActivity | (Activity & {kind: "alert" | "ana
 export function monitorLead(group: FleetGroup, changes: FleetChange[], until: number | null): FleetChange | null {
   if (until === null) return null;
   const visible = changes.filter(change => change.from <= until);
-  const episode = group.axis === "time" ? latestEpisode(visible) : [];
-  const signals = episode.filter(change => change.kind !== "operation");
-  const lead = group.axis === "time" ? signals.find(change => change.key === group.focus) ?? signals[0] ?? episode[0] : visible[0];
+  // 운전 방식 변화는 여러 날에 걸쳐 다른 시기와 겹친다. 시기를 묶을 때 넣으면 그 시기들을 하나로 붙인다.
+  const operations = visible.filter(change => change.kind === "operation");
+  const episode = group.axis === "time" ? latestEpisode(visible.filter(change => change.kind !== "operation")) : [];
+  const latestOperation = operations.at(-1);
+  const signal = episode.find(change => change.key === group.focus) ?? episode[0];
+  const lead = group.axis !== "time" ? visible[0]
+    : latestOperation && (!signal || latestOperation.from > Math.max(...episode.map(change => change.from))) ? latestOperation : signal;
   if (!lead) return null;
   const during = lead.kind === "operation" ? null
-    : episode.find(change => change.kind === "operation" && change.from <= lead.to && change.to >= lead.from) ?? null;
+    : operations.find(change => change.from <= lead.to && change.to >= lead.from) ?? null;
   return {...lead, to: Math.min(lead.to, until), during: during && {...during, to: Math.min(during.to, until)}};
 }
 
