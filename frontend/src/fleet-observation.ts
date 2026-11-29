@@ -50,8 +50,6 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
 export type Judgment = {decision: ReviewDecision | null; closed: boolean; at: string; note: string | null};
 /** 한 설비 칸이 읽은 것. `live`는 실제로 수신 중인 출처의 최근 관측이다(저장 기록 모니터링이 아니다). */
 export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live: boolean; href: string;
-  /** 보는 신호 묶음 밖에서 찾은 변화(예: 상전류를 보는 동안 상전압의 변화). */
-  others: FleetChange[];
   /** 묶음 아래 같은 시간축에 그리는 부하 신호(전류). 전압이 오른 때 부하가 어땠는지 함께 보인다. */
   companion: FleetGroup | null;
   /** 이 설비의 특이사항에 남긴 판단(reviewKey별). 읽지 못하면 비어 있다. */
@@ -143,7 +141,7 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
     if (until !== null) {
       query.set("record_until", new Date(until).toISOString());
       // 재생 중인 카드는 자기 그래프의 신호 특이사항만 쓴다. 그 신호만 물어야 재생 위치마다 한 달 기록의
-      // 모든 신호를 다시 읽지 않는다(위치 하나에 약 12초 → 2초). 전체 기록에서는 '다른 특이사항'도 쓴다.
+      // 모든 신호를 다시 읽지 않는다(위치 하나에 약 12초 → 2초). 전체 기록은 설비 화면과 같은 결과를 읽는다.
       for (const channel of new Set(group.series.map(row => row.channel))) query.append("channel_id", channel);
     }
     const body = await json("/api/v1/explore/findings?" + query, signal);
@@ -175,11 +173,11 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
     current: change.to === record.last ? record.currentAxes?.[change.feature] ?? null : null}))};
 }
 
-/** 보는 묶음 안의 변화와 밖의 변화. 운전 방식 변화는 묶음 아래 운전 수준 띠에 그리므로 안에 든다. */
-export function splitChanges(group: FleetGroup, found: FleetChange[]): {changes: FleetChange[]; others: FleetChange[]} {
+/** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 운전 수준 띠에 그리므로 든다.
+ * 다른 신호의 변화는 설비 화면이 시기별로 모두 보여 준다. */
+export function groupChanges(group: FleetGroup, found: FleetChange[]): FleetChange[] {
   const keys = new Set(group.series.map(row => row.key));
-  const inside = (row: FleetChange) => keys.has(row.key) || row.kind === "operation";
-  return {changes: found.filter(inside), others: found.filter(row => !inside(row))};
+  return found.filter(row => keys.has(row.key) || row.kind === "operation");
 }
 
 /** 설비 조사 화면 주소. 재생 중이면 그 위치까지의 기록으로 연다. */
@@ -236,7 +234,8 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
         group: {label: channel, unit: group?.unit ?? null, axis: "time", focus: channel, bucketMs: step, periodSeconds: null,
           record,
           series: [{key: channel, channel, label: channel, short: channel, points}]},
-        changes, others: [], companion: null};
+        // 대표는 찾은 순서의 첫 변화다. 최근 1시간 관측에서는 가장 늦게 시작한 변화가 지금의 일이다.
+        changes: changes.sort((a, b) => b.from - a.from), companion: null};
     }
   }
   const query = new URLSearchParams({asset_id: asset.assetId});
@@ -244,14 +243,14 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
   const body = await json("/api/v1/explore/overview?" + query, signal);
   if (body.asset_id !== asset.assetId) invalid();
   const group = parseGroup(body.group);
-  const measured: FleetRead = {group, changes: [], others: [], live: false,
+  const measured: FleetRead = {group, changes: [], live: false,
     href: investigationHref(asset.assetId, group, null), companion: parseGroup(body.companion)};
   if (group) onMeasured?.(measured);
   const [found, judgments] = await Promise.all([
     group ? readFindings(asset.assetId, group, null, signal) : {changes: [], operation: null},
     readJudgments(asset.assetId, signal),
   ]);
-  return {...measured, ...(group ? splitChanges(group, found.changes) : {}), judgments, operation: found.operation};
+  return {...measured, changes: group ? groupChanges(group, found.changes) : [], judgments, operation: found.operation};
 }
 
 /** 저장한 검토를 특이사항 열쇠별 판단으로: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모. */

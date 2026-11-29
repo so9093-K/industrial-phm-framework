@@ -13,7 +13,7 @@
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
 
-  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause, onSignal}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
     /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
     found?: FleetChange[];
@@ -24,7 +24,7 @@
     lo: number; hi: number; height: number; playing: boolean;
     onQuestion: (activity: ChangeActivity, point: MonitorChatPoint | null) => void;
     onPoint: (point: MonitorChatPoint | null) => void;
-    onPause: () => void; onSignal: (channel: string) => void} = $props();
+    onPause: () => void} = $props();
   let picked = $state<number | null>(null);
   let hovered = $state<number | null>(null);
   const cursor = $derived(hovered ?? picked);
@@ -56,7 +56,6 @@
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
   const stamp = $derived(cursor === null && lastFocus && group.axis === "time"
     ? Math.min(until ?? group.record.to, lastFocus.x + (group.bucketMs ?? 0)) : readAt);
-  const other = $derived([...read.others].sort((a, b) => b.from - a.from)[0]);
 
   const short = (at: number) => group.axis === "time" ? clockText(at)
     : Math.floor(at) + "번째" + (group.periodSeconds ? " · " + elapsedText((Math.floor(at) - 1) * group.periodSeconds) : "");
@@ -126,14 +125,11 @@
           </div>
         </section>
       {/if}
-      {#if analysisFailed || !lead || (!replaying && other)}<footer class="row-footer">
+      {#if analysisFailed || !lead}<footer class="row-footer">
         {#if analysisFailed}<span role="status">이 모니터링 시점의 특이사항을 읽지 못했습니다</span>
         {:else if !lead}<span>{readingChanges || (replaying && (analyzed === null || lagging)) ? "특이사항을 찾고 있습니다"
           : replaying ? "지금까지 특이사항 없음" : "이 기록에는 특이사항이 없습니다"}</span>
           <a class="secondary-action" {href} onclick={onPause}>기록 살펴보기 →</a>{/if}
-        {#if !replaying && other}
-          <button type="button" class="secondary-action" onclick={() => onSignal(other.channel)}>다른 특이사항 {read.others.length}개</button>
-        {/if}
       </footer>{/if}
     </div>
     <div class="plot-area">
@@ -149,7 +145,7 @@
         </div>
         {#if (lead && shownBefore !== null) || otherPeriods.length}<span class="reference-key">
           {#if lead && shownBefore !== null}<span><i></i>초기 수준</span>{/if}
-          {#if otherPeriods.length}<span><i class="other-key"></i>다른 변화 시기 {otherPeriods.length}곳</span>{/if}</span>{/if}
+          {#if otherPeriods.length}<span><i class="other-key"></i>다른 변화 시기</span>{/if}</span>{/if}
       </div>
       <div class="chart-readings">
         <dl class="values">

@@ -3,7 +3,7 @@ import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
 import {plainLabel} from "./change-story.ts";
 import {clockText, dayText, spanText} from "./date-format.ts";
-import {investigationHref, latestEpisode, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
+import {investigationHref, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
 import {assetOptionLabel, attentionLabel, type Asset, type Snapshot} from "./monitor.ts";
 import type {PlaybackScope} from "./record-playback.ts";
 import {DECISION_LABEL} from "./review-writes.ts";
@@ -19,18 +19,15 @@ type Activity = {id: string; name: string; title: string; detail: string; href: 
 export type ChangeActivity = Activity & {kind: "change"; assetId: string; change: FleetChange; question: MonitorQuestion | null};
 export type MonitorActivity = ChangeActivity | (Activity & {kind: "alert" | "analysis"});
 
-/** The activity and the graph use the same visible representative change. A signal change leads its
- * episode; the change of operation it falls in goes with it (`during`), so the card states both. */
-export function monitorLead(group: FleetGroup, changes: FleetChange[], until: number | null): FleetChange | null {
+/** The activity and the graph use the same visible representative change: the first signal change
+ * in the order the findings come in, which is the change every screen of the asset starts from (a
+ * change still going comes first). The change of operation it falls in goes with it (`during`), so
+ * the card states both; a change of operation leads only when no signal changed. */
+export function monitorLead(changes: FleetChange[], until: number | null): FleetChange | null {
   if (until === null) return null;
   const visible = changes.filter(change => change.from <= until);
-  // 운전 방식 변화는 여러 날에 걸쳐 다른 시기와 겹친다. 시기를 묶을 때 넣으면 그 시기들을 하나로 붙인다.
   const operations = visible.filter(change => change.kind === "operation");
-  const episode = group.axis === "time" ? latestEpisode(visible.filter(change => change.kind !== "operation")) : [];
-  const latestOperation = operations.at(-1);
-  const signal = episode.find(change => change.key === group.focus) ?? episode[0];
-  const lead = group.axis !== "time" ? visible[0]
-    : latestOperation && (!signal || latestOperation.from > Math.max(...episode.map(change => change.from))) ? latestOperation : signal;
+  const lead = visible.find(change => change.kind !== "operation") ?? operations.at(-1);
   if (!lead) return null;
   const during = lead.kind === "operation" ? null
     : operations.find(change => change.from <= lead.to && change.to >= lead.from) ?? null;

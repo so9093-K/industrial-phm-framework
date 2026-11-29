@@ -82,7 +82,7 @@ test("a 특이사항's judgment is its latest decision, last record time and lat
     {decision: "inspect", closed: false, at: "2026-11-22T04:00:00Z", note: "부하가 줄 때 전압 상승"});
 });
 
-test("a replayed card asks only for the signals it draws; the whole record also reads the others", async () => {
+test("a replayed card asks only for the signals it draws; the whole record reads what the asset screen shows", async () => {
   const original = globalThis.fetch, asked: string[] = [];
   globalThis.fetch = async (url) => {
     asked.push(String(url));
