@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type {AnalysisRecord} from "./analysis-records.ts";
 import type {FleetChange, FleetGroup, FleetRead} from "./fleet-observation.ts";
-import {changeActivity, monitorActivities, monitorLead} from "./monitor-activity.ts";
+import {caughtUp, changeActivity, monitorActivities, monitorLead} from "./monitor-activity.ts";
 import type {Asset, OperationAttention, Snapshot} from "./monitor.ts";
 
 const group: FleetGroup = {axis: "acquisition", focus: "rms", label: "진동", unit: "g", record: {from: 1, to: 123},
@@ -57,4 +57,19 @@ test("only active receiving alerts and recent stored analyses appear beside reco
   assert.deepEqual(normal.map(item => item.kind), ["alert", "change", "analysis"]);
   assert.match(normal[2].href, /#record-latest$/);
   assert.deepEqual(monitorActivities(snapshot, assets, [entry], true).map(item => item.kind), ["alert", "change"]);
+});
+
+test("while the judgment of a replay lags, a continuing vibration change reads on to the drawn measurement", () => {
+  const points = Array.from({length: 123}, (_, index) => ({x: index + 1, value: index < 75 ? 0.7 : 0.7 + (index - 74) * 0.13, join: true}));
+  const drawn: FleetGroup = {...group, series: [{key: "rms", channel: "rms", label: "수평", short: "수평", points}]};
+  // 105번째까지 판정했고, 그래프는 123번째까지 그렸다.
+  const judged: FleetChange = {...change, from: 75, to: 105, current: {value: 4.6, reference: 0.709, ratioLabel: "6.5배"}};
+  const read = caughtUp(judged, drawn, 123, 105);
+  assert.equal(read.to, 123);
+  assert.equal(read.from, 75);
+  assert.equal(read.current?.value, points[122].value);
+  assert.equal(read.current?.ratioLabel, (points[122].value / 0.709).toFixed(1) + "배");
+  // 판정한 위치에서 이미 끝난 변화(지금 값이 없는 변화)와 따라잡은 판정은 그대로 둔다.
+  assert.equal(caughtUp({...judged, current: null}, drawn, 123, 105).to, 105);
+  assert.equal(caughtUp(judged, drawn, 105, 105), judged);
 });

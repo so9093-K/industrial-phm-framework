@@ -10,7 +10,7 @@
   import AssetName from "./AssetName.svelte";
   import MonitorRow from "./MonitorRow.svelte";
   import MonitorActivityPanel from "./MonitorActivityPanel.svelte";
-  import {changeActivity, monitorActivities, monitorLead, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
+  import {caughtUp, changeActivity, monitorActivities, monitorLead, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import TaskDialog from "./TaskDialog.svelte";
   import {systemUrl} from "../routes";
 
@@ -196,7 +196,8 @@
       const group = card?.read?.group;
       if (!card?.read || !group || card.error || (card.busy && card.like !== (desired.get(asset.assetId) ?? null))) continue;
       const replaying = replay(card);
-      const lead = monitorLead(replaying ? card.found : card.read.changes, untilOf(card));
+      const picked = monitorLead(replaying ? card.found : card.read.changes, untilOf(card));
+      const lead = picked && replaying ? caughtUp(picked, group, untilOf(card)!, card.analyzed) : picked;
       if (!lead) continue;
       const scope = replaying && card.analyzed !== null
         ? {kind: group.axis === "time" ? "history" as const : "vibration" as const, until: card.analyzed} : null;

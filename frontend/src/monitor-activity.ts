@@ -3,7 +3,7 @@ import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
 import {plainLabel} from "./change-story.ts";
 import {clockText, dayText, spanText} from "./date-format.ts";
-import {investigationHref, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
+import {investigationHref, visibleSeries, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
 import {assetOptionLabel, attentionLabel, type Asset, type Snapshot} from "./monitor.ts";
 import type {PlaybackScope} from "./record-playback.ts";
 import {DECISION_LABEL} from "./review-writes.ts";
@@ -32,6 +32,17 @@ export function monitorLead(changes: FleetChange[], until: number | null): Fleet
   const during = lead.kind === "operation" ? null
     : operations.find(change => change.from <= lead.to && change.to >= lead.from) ?? null;
   return {...lead, to: Math.min(lead.to, until), during: during && {...during, to: Math.min(during.to, until)}};
+}
+
+/** 재생 중 판정은 위치보다 늦게 도착한다. 판정한 위치까지 이어지던 진동 변화는 그 뒤에 그래프가 그린
+ * 측정까지 카드에 적는다: 마지막 값과 초기 대비 배수, 범위의 끝. 시작과 초기 값은 판정한 그대로다. */
+export function caughtUp(lead: FleetChange, group: FleetGroup, until: number, analyzed: number | null): FleetChange {
+  if (group.axis !== "acquisition" || analyzed === null || analyzed >= until || !lead.current) return lead;
+  const last = visibleSeries(group, until).find(row => row.key === lead.key || row.channel === lead.channel)?.points.at(-1);
+  if (!last || last.x <= lead.to) return lead;
+  const ratio = last.value / lead.current.reference;
+  const ratioLabel = ratio >= 1 ? ratio.toFixed(1) + "배" : (ratio * 100).toFixed(1) + "%";
+  return {...lead, to: last.x, current: {...lead.current, value: last.value, ratioLabel}};
 }
 
 /** '약 62 A 운전 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
