@@ -34,8 +34,9 @@
   <ReviewActions id={capture?.id ?? finding.reviewKey!} status={capture?.review.status ?? "open"} events={capture?.review.events ?? []}
     {writable} {draftNote} confirmLabel="판단 저장" closeQuestion="이 특이사항의 검토를 종료할까요? 종료하면 기록을 더 남길 수 없습니다." {reload}
     submit={async(action,note,eventId,signal,decision)=>{
-      if(!capture){const id=await captureChange(assetId,finding,signal);const page=await readChangeReviews(assetId,signal,{capture_id:id});capture=page.captures[0];}
-      await reviewChange(assetId,capture,action,note,eventId,signal,decision);
+      if(capture){await reviewChange(assetId,capture,action,note,eventId,signal,decision);return;}
+      const id=await captureChange(assetId,finding,signal,{action,note,eventId,decision});
+      capture=(await readChangeReviews(assetId,signal,{capture_id:id})).captures[0];
     }} />
 {/if}
 

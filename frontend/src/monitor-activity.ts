@@ -12,7 +12,7 @@ import {investigationOriginUrl, routeUrl, systemUrl} from "./routes.ts";
 export type MonitorQuestion = {
   assetId: string; name: string; signal: string; range: string; origin: string; reviewKey: string; scope: PlaybackScope | null;
   followup: ChangeFollowup | null; analyses: Record<string, ChangeFollowup>;
-  savedJudgment: {label: string; note: string | null} | null; compareLoad?: boolean;
+  savedJudgment: {label: string; note: string | null; at: string} | null; compareLoad?: boolean;
 };
 export type MonitorChatPoint = {point: Pointed; clear: () => void};
 type Activity = {id: string; name: string; title: string; detail: string; href: string};
@@ -64,7 +64,7 @@ export function changeActivity(assetId: string, name: string, read: FleetRead, g
       assetId, name, signal: title, range, origin: href, reviewKey: change.reviewKey, scope,
       followup: change.followup ? withOrigin(change.followup) : null,
       analyses: Object.fromEntries(Object.entries(change.analyses ?? {}).map(([key, link]) => [key, withOrigin(link)])),
-      savedJudgment: judged ? {label: judged.closed ? "검토 종료" : judged.decision ? DECISION_LABEL[judged.decision] : "확인함", note: judged.note} : null,
+      savedJudgment: judged ? {label: judged.closed ? "검토 종료" : judged.decision ? DECISION_LABEL[judged.decision] : "확인함", note: judged.note, at: judged.at} : null,
       compareLoad: change.compareLoad,
     } : null};
 }

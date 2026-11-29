@@ -1,6 +1,6 @@
 <script lang="ts">
   import {untrack} from "svelte";
-  import {clockText} from "../date-format";
+  import {clockText, dayText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
   import {plainLabel} from "../change-story";
@@ -34,6 +34,7 @@
   });
   const series = $derived(!replaying ? group.series : until === null ? group.series.map(row => ({...row, points: []})) : visibleSeries(group, until));
   const lead = $derived(activity?.change ?? null);
+  const judged = $derived(activity?.question?.savedJudgment ?? null);
   // 대표 변화 밖의 다른 시기(같은 그래프의 신호): 그래프에 옅게 칠해 이 기록에서 변화가 몇 번 있었는지 보인다.
   const keys = $derived(new Set(group.series.map(row => row.key)));
   const elsewhere = $derived(found.filter(change => change.kind !== "operation" && keys.has(change.key) && change.from <= (until ?? Infinity)
@@ -115,6 +116,8 @@
             </span>
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
             {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
+            <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
+            {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
           </div>
           <div class="finding-actions">
             {#if activity?.question}
@@ -222,6 +225,8 @@
   /* 사실을 담은 글씨는 13px 아래로 내리지 않는다(한글은 11~12px에서 읽기 힘들다). */
   .change-values small { color:var(--color-ink-muted); font-size:var(--font-label); }
   .change-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .judged { margin-top:4px; color:var(--color-ink-muted); font-size:var(--font-label); }
+  .judged b { color:var(--color-ink); font-weight:650; }
   .keep { white-space:nowrap; }
   .state { flex:none; padding:1px 8px; border-radius:999px; font-size:var(--font-label); font-weight:650;
     color:var(--color-ink-muted); background:var(--color-surface); border:1px solid var(--color-border); }

@@ -253,9 +253,10 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
   return {...measured, changes: group ? groupChanges(group, found.changes) : [], judgments, operation: found.operation};
 }
 
-/** 저장한 검토를 특이사항 열쇠별 판단으로: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모. */
+/** 저장한 검토를 특이사항 열쇠별 판단으로: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모.
+ * 아무 기록도 남지 않은 검토(판단을 저장하다 끊긴 것)는 판단이 아니다. */
 export function judgmentsOf(captures: ChangeCapture[]): Record<string, Judgment> {
-  return Object.fromEntries(captures.filter(capture => capture.finding.reviewKey).map(capture => {
+  return Object.fromEntries(captures.filter(capture => capture.finding.reviewKey && capture.review.events.length).map(capture => {
     const events = capture.review.events;
     return [capture.finding.reviewKey!, {decision: latestDecision(events), closed: capture.review.status === "closed",
       at: events.at(-1)?.recordedAt ?? capture.capturedAt, note: [...events].reverse().find(event => event.note.trim())?.note.trim() ?? null}];
