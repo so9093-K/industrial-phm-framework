@@ -5,10 +5,12 @@
   import {measure} from "../chart-axis";
   import {plainLabel} from "../change-story";
   import {flowLabel} from "../monitor";
-  import {changeRange, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
+  import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
+  import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
   import {elapsedText} from "../time-axis";
   import AssetName from "./AssetName.svelte";
   import TrendChart from "./TrendChart.svelte";
+  import OperationLane from "./OperationLane.svelte";
 
   let {name, flow, role = null, read, group, href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause, onSignal}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
@@ -49,7 +51,14 @@
   const short = (at: number) => group.axis === "time" ? clockText(at)
     : Math.floor(at) + "번째" + (group.periodSeconds ? " · " + elapsedText((Math.floor(at) - 1) * group.periodSeconds) : "");
   // 부하 신호(전류): 전압 그래프 바로 아래 같은 시간축에. 모니터링 중이면 같은 시점까지만 그린다.
+  // 운전 수준을 알면 전류 평균선 대신 운전 수준 띠를 그린다. 두 수준을 오가는 칸의 평균은 실제로 돌지 않은 값이다.
   const companion = $derived(read.companion);
+  const operation = $derived(read.operation ?? null);
+  const operated = $derived(lead?.kind === "operation" ? lead : lead?.during ?? null);
+  // 띠 위에 표시하는 운전 방식 변화: 기록 전체를 볼 때는 모두, 재생 중에는 지금 카드의 것만.
+  const operationMarks = $derived(replaying ? (operated ? [operated] : [])
+    : read.changes.filter(change => change.kind === "operation"));
+  const readShares = $derived(operation && readAt !== null ? sharesAt(operation, readAt) : null);
   const load = $derived(!companion ? [] : !replaying ? companion.series : until === null ? companion.series.map(row => ({...row, points: []})) : visibleSeries(companion, until));
   const compact = $derived(lead && !continuing && !replaying && !read.live);
   const plotHeight = $derived(compact ? Math.min(height, 168) : height);
@@ -83,17 +92,20 @@
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
             <!-- 지금도 이어지는지는 제목 줄에 둔다. 범위만 적으면 베어링이 지금도 오르는 중이라는 것이 그래프로만 읽혔다. -->
-            <span class="change-head"><strong>{changeName} <span class="keep">{now ? "초기의 약 " + now.ratioLabel : lead.up ? "초기보다 높아짐" : "초기보다 낮아짐"}</span></strong>
+            <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식" : changeName} <span class="keep">{lead.kind === "operation" ? "초기와 다름" : now ? "초기의 약 " + now.ratioLabel : lead.up ? "초기보다 높아짐" : "초기보다 낮아짐"}</span></strong>
               <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
             <span class="change-values">
-              {#if shownBefore !== null && shownAfter !== null}
+              {#if lead.kind === "operation"}
+                {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
+              {:else if shownBefore !== null && shownAfter !== null}
                 <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
               {/if}
               <small>
-                {changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
+                {changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
               </small>
             </span>
-            {#if lead.load}<small class="change-values">같은 기간 {lead.load.label} {measure(lead.load.before, null, 3)} → {measure(lead.load.after, lead.load.unit, 3)}</small>{/if}
+            {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
+            {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
           </div>
           <div class="finding-actions">
             {#if activity?.question}
@@ -135,14 +147,21 @@
               class:dashed={distinctLines && index === 1} class:dotted={distinctLines && index === 2}></i>{series.length>1?row.short:group.label}</dt>
               <dd title={point?"":"해당 구간에 측정값 없음"}>{point?measure(point.value,group.unit,group.unit==="V"?4:3):"—"}</dd></div>
           {/each}
-          {#if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{companion.label}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
+          {#if operation}<div class="load"><dt>운전</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
+          {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{companion.label}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
       <TrendChart {group} {series} {lo} {hi} changes={lead ? [lead] : []} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
-      {#if companion}
+      {#if operation}
+        <p class="load-label lane-label"><span>운전 수준</span>
+          {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{bandName(operation, band)}</span>{/if}{/each}
+          {#if operationMarks.length}<span><i class="mark-key"></i>운전 방식이 초기와 다른 날</span>{/if}</p>
+        <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
+          marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
+      {:else if companion}
         <p class="load-label">{companion.label}</p>
         <TrendChart group={companion} series={load} {lo} {hi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
@@ -210,6 +229,11 @@
   .reference-key { display:flex; align-items:center; gap:5px; margin-inline-start:auto; font-size:var(--font-label); color:var(--color-ink-muted); }
   .reference-key i { width:14px; border-top:1px dashed var(--color-reference-line); }
   .load-label { margin:5px 0 4px 52px; font-size:var(--font-label); color:var(--color-ink-muted); }
+  .lane-label { display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; }
+  .lane-label span { display:inline-flex; align-items:center; gap:4px; }
+  .lane-label span:first-child { color:var(--color-ink); font-weight:600; }
+  .lane-label i { display:inline-block; width:10px; height:10px; border-radius:2px; }
+  .lane-label i.mark-key { height:4px; background:var(--color-change-mark); }
   .row-footer { display:flex; align-items:center; flex-wrap:wrap; min-height:20px; gap:6px 16px; font-size:var(--font-label); color:var(--color-ink-muted); }
   @media(max-width:1000px) { .card-main { grid-template-columns:minmax(0,1fr); } }
   @media(max-width:500px) { .row { padding:14px; } }

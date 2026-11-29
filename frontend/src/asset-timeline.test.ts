@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {episodes, focusWindow, operationColumns, visiblePoints} from "./asset-timeline.ts";
+import {episodes, focusWindow, visiblePoints} from "./asset-timeline.ts";
 
 test("changes that overlap in time form one episode, in start order", () => {
   // Bearing1_1: 첨도 69–78, RMS 72–123, 왜도 79–82 → 한 시기. 떨어진 변화는 따로.
@@ -12,13 +12,6 @@ test("changes that overlap in time form one episode, in start order", () => {
 test("the zoomed window keeps context on both sides but stays inside the record", () => {
   assert.deepEqual(focusWindow({from: 0, to: 1000}, {from: 500, to: 510}), {from: 480, to: 530});
   assert.deepEqual(focusWindow({from: 0, to: 1000}, {from: 5, to: 105}), {from: 0, to: 305});
-});
-
-test("operating-level counts become shares per bucket and empty buckets are left out", () => {
-  const columns = operationColumns([{at: "2020-10-04T00:00:00Z", counts: [0, 3, 1, 0]}, {at: "2020-10-04T01:00:00Z", counts: [0, 0, 0, 0]}], 3600);
-  assert.equal(columns.length, 1);
-  assert.deepEqual(columns[0].shares, [0, 0.75, 0.25, 0]);
-  assert.equal(columns[0].to - columns[0].from, 3600 * 1000);
 });
 
 test("zoomed points use the finer reading where it exists and the record elsewhere", () => {

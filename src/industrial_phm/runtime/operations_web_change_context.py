@@ -407,8 +407,25 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         else f"{end - start + 1}회 측정"
     )
     card["언제"] = f"{when(start)}부터 {lasted}"
+    if change.get("kind") == "operation":
+        # 운전 방식은 하루씩 견주었다. 화면처럼 날짜와 날 수로 준다.
+        first_day = datetime.fromisoformat(start).astimezone(_KST)
+        last_day = (datetime.fromisoformat(end) - timedelta(microseconds=1)).astimezone(_KST)
+        card["언제"] = (
+            f"{first_day.month}월 {first_day.day}일({_WEEKDAYS[first_day.weekday()]})부터 "
+            f"{last_day.month}월 {last_day.day}일({_WEEKDAYS[last_day.weekday()]})까지 "
+            f"{change.get('days')}일"
+        )
+        # 값이 아니라 운전 방식이 달라진 날들이다. 비율은 '운전 수준별 측정 비율'로 함께 준다.
+        card["무엇이 달라졌나"] = (
+            "하루의 운전 수준별 측정 비율이 초기 날들의 범위를 벗어난 날이 이어짐"
+        )
     before, after = change["reference_value"], change["typical_value"]
-    compared = "초기 → 특이사항 구간"
+    compared = (
+        "초기 → 특이사항 구간 (모든 운전 수준의 평균)"
+        if change.get("kind") == "operation"
+        else "초기 → 특이사항 구간"
+    )
     if before is not None and after is not None:
         band = change.get("band")
         if operation and band is not None and 0 < band <= len(operation["levels"]):

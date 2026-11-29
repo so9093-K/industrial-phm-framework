@@ -7,7 +7,9 @@
   const links = $derived.by(() => {
     if (focus.kind === "history") {
       const own = findingLinks(assetId, focus.item, focus.record.baseline, focus.record.bucketSeconds, focus.record.record);
-      return {compare: own.compare ?? own.previous, signal: own.signal?relatedSignalHref(own.signal,focus.item,focus.record.signals):null, spectrum: null, outlook: own.outlook};
+      return {compare: own.compare ?? own.previous, signal: own.signal?relatedSignalHref(own.signal,focus.item,focus.record.signals):null, spectrum: null,
+        // 운전 방식 변화는 전류의 추세가 아니라 운전 수준별 비율이 달라진 것이다. 추세 전망으로 잇지 않는다.
+        outlook: focus.item.kind === "operation" ? null : own.outlook};
     }
     const own = vibrationLinks(assetId, focus.change);
     return {compare: own.compare, signal: own.signal, spectrum: own.spectrum, outlook: own.outlook,

@@ -16,7 +16,9 @@ export type FoundInterval = {
   trace?:{at:string;value:number;join?:boolean}[];
   /** 기록 전체의 표시용 계열과, 판단한 값이 기록 전체와 어떻게 다른지. */
   overview?: OverviewRow[]; overviewKind?: OverviewKind;
-  reviewKey?: string; context?: RecordContext | null; kind?: "departure" | "level-change"; bucketSeconds?: number | null;
+  reviewKey?: string; context?: RecordContext | null; bucketSeconds?: number | null;
+  /** operation: 하루의 운전 수준별 비율이 초기 날들의 범위를 벗어난 날들(값은 전류의 모든 수준 평균). */
+  kind?: "departure" | "level-change" | "operation";
   /** The operating level the change was judged within, when the source's levels are known. */
   band?: number | null;
   start: string; end: string; channel: string; label: string; unit: string | null;
@@ -89,7 +91,7 @@ export function parseFindingInterval(item: unknown): FoundInterval {
   const low = finite(usual.low), high = finite(usual.high);
   if (low > high) invalid();
   return {overview: parseOverview(row.overview), overviewKind: overviewKind(row.overview_kind),
-    trace:Array.isArray(row.trace)?row.trace.map((v:unknown,i:number)=>{if(!Array.isArray(v)||v.length!==2)invalid();return {at:instant(v[0]),value:finite(v[1]),join:joins[i] as boolean|undefined};}):[],reviewKey: typeof row.review_key === "string" ? row.review_key : undefined, context: recordContext(row), kind: row.kind === "level-change" ? "level-change" : "departure",
+    trace:Array.isArray(row.trace)?row.trace.map((v:unknown,i:number)=>{if(!Array.isArray(v)||v.length!==2)invalid();return {at:instant(v[0]),value:finite(v[1]),join:joins[i] as boolean|undefined};}):[],reviewKey: typeof row.review_key === "string" ? row.review_key : undefined, context: recordContext(row), kind: row.kind === "level-change" || row.kind === "operation" ? row.kind : "departure",
     bucketSeconds: typeof row.bucket_seconds === "number" ? finite(row.bucket_seconds) : null, start: instant(row.start), end: instant(row.end), channel: text(row.channel), label: text(row.label),
     unit: typeof row.unit === "string" && row.unit.trim() ? row.unit : null, direction: row.direction,
     value: finite(row.value), usual: {low, high}, within: row.within.map(text),
@@ -208,6 +210,19 @@ export function bandRange(operation: LevelNames, band: number): string {
   const level = operation.levels[band - 1];
   return level.high === null ? about(level.low) + unit + " 이상" : about(level.low) + "~" + about(level.high) + unit;
 }
+/** 운전 수준의 색: 정지는 회색, 운전은 한 색의 옅음(낮은 전류)~짙음(높은 전류). */
+export function levelColors(levels: number): string[] {
+  const ramp = ["#b3dbe5", "#7cbccd", "#4a9bb3", "#1f7690", "#0b5068"];
+  return ["#c3ccd2", ...Array.from({length: levels}, (_, index) =>
+    ramp[levels === 1 ? 2 : Math.round(index * (ramp.length - 1) / (levels - 1))] ?? ramp[ramp.length - 1])];
+}
+/** 한 시각이 든 시간 칸의 운전 수준별 비율(그 칸에 측정이 없으면 null). */
+export function sharesAt(operation: Pick<Operation, "timeline" | "bucketSeconds">, at: number): number[] | null {
+  const width = operation.bucketSeconds * 1000;
+  const bucket = operation.timeline.find(row => { const start = Date.parse(row.at); return start <= at && at < start + width; });
+  const total = bucket ? bucket.counts.reduce((a, b) => a + b, 0) : 0;
+  return bucket && total ? bucket.counts.map(count => count / total) : null;
+}
 /** Shares as a percentage people read; a band held for under half a percent reads as 0%. */
 export const percent = (share: number) => Math.round(share * 100) + "%";
 /** How the equipment mostly ran in a change, beside the share the same state had in the first 30%. */
@@ -216,6 +231,14 @@ export function shiftText(operation: Operation, shift: NonNullable<FoundInterval
   const band = shift.interval.indexOf(Math.max(...shift.interval));
   return "이 구간은 " + bandName(operation, band) + " " + percent(shift.interval[band])
     + (shift.baseline ? " · 처음 30%에는 " + percent(shift.baseline[band]) : "");
+}
+/** 운전 수준별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
+export function shareChanges(operation: LevelNames, shift: NonNullable<FoundInterval["operation"]>): {name: string; before: number; after: number}[] {
+  const before = shift.baseline, after = shift.interval;
+  if (!before || !after || before.length !== after.length) return [];
+  return after.map((share, band) => ({name: bandName(operation, band), before: before[band], after: share}))
+    .filter(row => Math.round(row.before * 100) !== Math.round(row.after * 100))
+    .sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before));
 }
 /** The bands a period spent time in, most first, as "약 62 A 운전 73% · 정지 5%". */
 export function sharesText(operation: Operation, shares: number[] | null): string {

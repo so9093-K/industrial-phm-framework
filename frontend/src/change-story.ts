@@ -30,7 +30,7 @@ export function toward(word: string): string {
 export function topic(word: string): string { return word + (closed(word) ? "은" : "는"); }
 
 export type ChangeFacts = {
-  label: string; unit: string | null; direction: "up" | "down"; kind?: "departure" | "level-change";
+  label: string; unit: string | null; direction: "up" | "down"; kind?: "departure" | "level-change" | "operation";
   reference: number | null; typical: number | null; referenceSpread?: number | null;
 };
 

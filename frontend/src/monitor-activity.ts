@@ -2,7 +2,7 @@ import {measure} from "./chart-axis.ts";
 import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
 import {plainLabel} from "./change-story.ts";
-import {clockText, spanText} from "./date-format.ts";
+import {clockText, dayText, spanText} from "./date-format.ts";
 import {investigationHref, latestEpisode, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
 import {assetOptionLabel, attentionLabel, type Asset, type Snapshot} from "./monitor.ts";
 import type {PlaybackScope} from "./record-playback.ts";
@@ -19,16 +19,28 @@ type Activity = {id: string; name: string; title: string; detail: string; href: 
 export type ChangeActivity = Activity & {kind: "change"; assetId: string; change: FleetChange; question: MonitorQuestion | null};
 export type MonitorActivity = ChangeActivity | (Activity & {kind: "alert" | "analysis"});
 
-/** The activity and the graph use the same visible representative change. */
+/** The activity and the graph use the same visible representative change. A signal change leads its
+ * episode; the change of operation it falls in goes with it (`during`), so the card states both. */
 export function monitorLead(group: FleetGroup, changes: FleetChange[], until: number | null): FleetChange | null {
   if (until === null) return null;
   const visible = changes.filter(change => change.from <= until);
   const episode = group.axis === "time" ? latestEpisode(visible) : [];
-  const lead = group.axis === "time" ? episode.find(change => change.key === group.focus) ?? episode[0] : visible[0];
-  return lead ? {...lead, to: Math.min(lead.to, until)} : null;
+  const signals = episode.filter(change => change.kind !== "operation");
+  const lead = group.axis === "time" ? signals.find(change => change.key === group.focus) ?? signals[0] ?? episode[0] : visible[0];
+  if (!lead) return null;
+  const during = lead.kind === "operation" ? null
+    : episode.find(change => change.kind === "operation" && change.from <= lead.to && change.to >= lead.from) ?? null;
+  return {...lead, to: Math.min(lead.to, until), during: during && {...during, to: Math.min(during.to, until)}};
 }
 
+/** '약 62 A 운전 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
+export const shareText = (row: {name: string; before: number; after: number}) =>
+  row.name + " " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
+
 export function changeRange(change: FleetChange, axis: FleetGroup["axis"]): string {
+  // 운전 방식은 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').
+  if (change.kind === "operation") return dayText(change.from, true) + " ~ " + dayText(change.to - 1, true)
+    + " · " + Math.round((change.to - change.from) / 86_400_000) + "일";
   if (axis === "time") return change.from === change.to ? clockText(change.from) : spanText(change.from, change.to);
   return (change.from === change.to ? change.from : `${change.from}–${change.to}`) + "번째 측정";
 }
@@ -36,10 +48,12 @@ export function changeRange(change: FleetChange, axis: FleetGroup["axis"]): stri
 export function changeActivity(assetId: string, name: string, read: FleetRead, group: FleetGroup, change: FleetChange,
   scope: PlaybackScope | null, origin: string): ChangeActivity {
   const href = read.live ? change.href ?? read.href : investigationHref(assetId, group, scope?.until ?? null, change);
-  const title = plainLabel(change.label, change.channel);
+  const operation = change.kind === "operation";
+  const title = operation ? "운전 방식" : plainLabel(change.label, change.channel);
   const range = changeRange(change, group.axis);
   const before = change.current?.reference ?? change.before, after = change.current?.value ?? change.after;
-  const value = before !== null && after !== null ? `${measure(before, group.unit, 3)} → ${measure(after, group.unit, 3)}` : "";
+  const value = operation ? (change.shares?.[0] ? shareText(change.shares[0]) : "")
+    : before !== null && after !== null ? `${measure(before, group.unit, 3)} → ${measure(after, group.unit, 3)}` : "";
   const withOrigin = (link: ChangeFollowup) => ({...link, href: investigationOriginUrl(link.href, new URL(href, origin).href)});
   const judged = change.reviewKey ? read.judgments?.[change.reviewKey] : null;
   return {kind: "change", assetId, name, id: JSON.stringify([assetId, change.ref ?? change.key, change.from, change.to]),

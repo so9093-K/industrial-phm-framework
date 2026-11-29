@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from itertools import pairwise
 from typing import Any
 from urllib.parse import parse_qs
+from zoneinfo import ZoneInfo
 
 from industrial_phm.application.acquisition_snapshot import (
     AcquisitionSnapshotError,
@@ -30,6 +32,7 @@ from industrial_phm.application.exploratory_anomaly import (
     record_changes,
 )
 from industrial_phm.application.measurement_history import HistoryAssetSummary
+from industrial_phm.application.operation_change import operation_changes
 from industrial_phm.application.phm_analysis import PhmAnalysisError, SqlitePhmAnalysisStore
 from industrial_phm.application.phm_signal_comparison import feature_unit, stream_amplitude_unit
 from industrial_phm.application.signal_exploration import (
@@ -93,6 +96,8 @@ _ATTENTION_REUSE_SECONDS = 30.0
 # What a record held: all stored signals, read in the same buckets as the departure screen.
 # Show distinct sustained, end-of-record and large changes, with simultaneous comparisons.
 _FINDINGS_SHOWN = 3
+# 운전 방식은 화면의 날짜(한국 시간)로 하루씩 견준다.
+_OPERATION_DAYS = ZoneInfo("Asia/Seoul")
 _findings_cache: dict[
     tuple[str, str, datetime | None, tuple[str, ...] | None],
     tuple[HistoryAssetSummary, dict[str, Any]],
@@ -1363,6 +1368,7 @@ def _record_findings(
                 else None,
             }
         )
+    shown += _operation_intervals(operations, by_key, named)
     for item in shown:
         owned = {
             key: item[key]
@@ -1397,7 +1403,8 @@ def _record_findings(
             if records and len({r["bucket_seconds"] for r in records}) == 1
             else None,
             "intervals": shown,
-            "interval_count": found["interval_count"],
+            "interval_count": found["interval_count"]
+            + sum(item["kind"] == "operation" for item in shown),
         }
     )
     if len(_findings_cache) > 4 * MAX_ATTENTION_ASSETS:
@@ -1410,6 +1417,85 @@ def _record_findings(
                 _findings_cache.pop(previous, None)
     _findings_cache[key] = (summary, body)
     return body
+
+
+def _operation_intervals(
+    operations: dict[tuple[str, str | None], StreamOperation],
+    by_key: dict[str, dict[str, Any]],
+    named: Callable[[str], tuple[str, str | None]],
+) -> list[dict[str, Any]]:
+    """Each run of days a source ran unlike its first days, as a finding of its current.
+
+    The values are the current's mean over all levels (a load that moved between levels shows
+    in the mean, not in any one level's median), and ``operation`` holds the level shares.
+    """
+    found = []
+    for operation in operations.values():
+        record = by_key.get(operation.key)
+        reference = _first_part(record["points"]) if record else None
+        if record is None or reference is None:
+            continue
+        occupancy = operation.occupancy
+        for change in operation_changes(
+            operation.counts,
+            occupancy.start_at,
+            occupancy.end_at,
+            reference[1],
+            _OPERATION_DAYS,
+        ):
+
+            def mean(since: datetime, until: datetime, points: Any = record["points"]) -> float:
+                values = [value for start, end, value in points if start < until and end > since]
+                return sum(values) / len(values) if values else float("nan")
+
+            before, after = mean(*reference), mean(change.start, change.end)
+            usual = sorted(value for start, _, value in record["points"] if start < reference[1])
+            if not usual or not math.isfinite(before) or not math.isfinite(after):
+                continue
+            label, unit = named(operation.key)
+            trace = change_trace(
+                record["points"], record["bucket_seconds"], change.start, change.end
+            )
+            found.append(
+                {
+                    "start": iso(change.start),
+                    "end": iso(change.end),
+                    **record_context(record),
+                    "label": label,
+                    "unit": unit,
+                    "band": None,
+                    "direction": "down" if after < before else "up",
+                    "value": after,
+                    "reason": "sustained",
+                    "kind": "operation",
+                    "days": change.days,
+                    "bucket_seconds": record["bucket_seconds"],
+                    "baseline": {"from": iso(reference[0]), "to": iso(reference[1])},
+                    "reference_value": before,
+                    "typical_value": after,
+                    "reference_spread": None,
+                    "change_distance": None,
+                    "trace": [row[:2] for row in trace],
+                    "trace_join": [row[2] for row in trace],
+                    "overview": record_overview(
+                        record["points"], record["points"], record["bucket_seconds"]
+                    ),
+                    "overview_kind": "all",
+                    "related": [],
+                    "usual": {
+                        "low": usual[round(0.05 * (len(usual) - 1))],
+                        "high": usual[round(0.95 * (len(usual) - 1))],
+                    },
+                    "within": [],
+                    "load": None,
+                    "operation": {
+                        "key": operation.key,
+                        "interval": operation.shares(change.start, change.end),
+                        "baseline": operation.shares(*reference),
+                    },
+                }
+            )
+    return found
 
 
 def related(changed: list[dict[str, Any]], similar: list[dict[str, Any]]) -> list[dict[str, Any]]:
