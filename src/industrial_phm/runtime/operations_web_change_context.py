@@ -17,6 +17,7 @@ from industrial_phm.runtime.operations_workspace import OperationsWorkspace
 _KST = ZoneInfo("Asia/Seoul")
 _TRACE_SEGMENTS = 5
 _PHASES = ("R상", "S상", "T상")
+_WEEKDAYS = "월화수목금토일"
 
 
 def selected_change(
@@ -206,6 +207,46 @@ def _about(number: float) -> str:
     return f"{value:,.0f}" if abs(value) >= 10 else f"{value:g}"
 
 
+def _level_shares(operation: dict[str, Any], start: datetime, end: datetime) -> list[float] | None:
+    """Share of observations per operating band (stopped first) between two times.
+
+    Read from the record's operation timeline, a partly covered bucket counting in part, as
+    ``StreamOperation.counts`` does for the summary's shares.
+    """
+    width = timedelta(seconds=float(operation.get("bucket_seconds") or 0))
+    totals: list[float] = []
+    for at, counts in operation.get("timeline") or []:
+        since = datetime.fromisoformat(at)
+        covered = (min(end, since + width) - max(start, since)).total_seconds()
+        if width.total_seconds() <= 0 or covered <= 0:
+            continue
+        totals = totals or [0.0] * len(counts)
+        for band, count in enumerate(counts):
+            totals[band] += count * covered / width.total_seconds()
+    whole = sum(totals)
+    return [count / whole for count in totals] if whole else None
+
+
+def _level_story(operation: dict[str, Any], start: str, end: str) -> dict[str, str] | None:
+    """Each operating level's share of observations, at first and in the change.
+
+    The summary's level-share table for this change: a change that came with a different way
+    of running (a day spent at the light load the first part hardly held) reads from this.
+    """
+    before = (operation.get("shares") or {}).get("baseline")
+    during = _level_shares(operation, datetime.fromisoformat(start), datetime.fromisoformat(end))
+    levels = operation.get("levels") or []
+    if not before or not during or len(before) != len(during) or len(during) != len(levels) + 1:
+        return None
+    unit = f" {operation['unit']}" if operation.get("unit") else ""
+    names = ["정지", *(f"약 {_about(level['typical'])}{unit} 운전" for level in levels)]
+    return {
+        name: f"{a * 100:.0f}% → {b * 100:.0f}%"
+        for name, a, b in zip(names, before, during, strict=True)
+        if a >= 0.005 or b >= 0.005
+    }
+
+
 def asset_label(workspace: OperationsWorkspace, asset_id: str) -> str:
     """The equipment's name as the monitor shows it: a declared name, '베어링 1-1', or its ID."""
     from industrial_phm.application import JsonSourceRepository
@@ -319,7 +360,8 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         if not history:
             return f"{value}번째 측정"
         moment = datetime.fromisoformat(str(value)).astimezone(_KST)
-        return f"{moment.month}월 {moment.day}일 {moment:%H:%M}"
+        # 화면처럼 요일을 붙인다('10월 4일(일) 09:19'): 날짜만으로는 쉬는 날의 운전인지 모른다.
+        return f"{moment.month}월 {moment.day}일({_WEEKDAYS[moment.weekday()]}) {moment:%H:%M}"
 
     def tick(value: str | int) -> str | int:
         # 그래프의 가로축은 짧게 적고, 카드의 변화 시점과 짚은 점은 원래 시각으로 읽는다.
@@ -412,6 +454,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             common_shift = "세 상 전압의 대표값이 모두 높아짐"
         elif all(b < a for a, b in phases.values()):
             common_shift = "세 상 전압의 대표값이 모두 낮아짐"
+    levels = _level_story(operation, start, end) if history and operation else None
     recent: dict[str, str] = {}
     if not history:
         from industrial_phm.runtime.operations_web_forecast import recent_feature_values
@@ -492,6 +535,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **pointed,
         "특이사항": card,
         **({"함께 관찰한 변화": f"{compared}: {common_shift}"} if common_shift else {}),
+        **({"운전 수준별 측정 비율 (초기 → 특이사항 구간)": levels} if levels else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
         **({"지금 초기 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),

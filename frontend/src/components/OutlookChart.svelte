@@ -85,7 +85,9 @@
           style:top={y(start.estimate) / height * 100 + "%"}>첫 예측 {measure(start.estimate, unit)}</span>
       {/if}
       {#each lines as line (line.key)}
-        <span class={"limit-label " + line.key} style:top={y(line.value) / height * 100 + "%"}>{line.name} {measure(line.value, unit)}</span>
+        <!-- 닿는 자리 글씨가 오른쪽 절반에 있으면 기준 이름은 왼쪽 끝에 적는다(두 글씨가 겹치지 않게). -->
+        <span class={"limit-label " + line.key} class:at-start={line.reach !== null && line.reach !== undefined && line.reach.x <= view.to && pct(line.reach.x) > 50}
+          style:top={y(line.value) / height * 100 + "%"}>{line.name} {measure(line.value, unit)}</span>
         {#if line.reach}
           {#if line.reach.x <= view.to}
             <span class={"reach " + line.key} class:maybe={!line.reach.sure} style:left={pct(line.reach.x) + "%"} style:top={y(line.value) / height * 100 + "%"}></span>
@@ -140,6 +142,7 @@
   .start-label{position:absolute;transform:translate(8px,6px);padding:1px 5px;border-radius:3px;background:var(--color-surface);color:var(--color-ink-muted);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
   .start-label.left{transform:translate(calc(-100% - 8px),6px)}
   .limit-label{position:absolute;right:4px;transform:translateY(-120%);padding:0 4px;border-radius:3px;background:rgb(255 255 255 / .85);font-size:var(--font-label);font-weight:650;pointer-events:none;white-space:nowrap}
+  .limit-label.at-start{right:auto;left:4px}
   .limit-label.management,.reach-label.management{color:var(--color-caution-ink)}.limit-label.end,.reach-label.end{color:var(--color-failure-ink)}
   .reach{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px var(--color-surface);pointer-events:none}
   .reach.management{color:var(--color-caution-ink)}.reach.end{color:var(--color-failure-ink)}

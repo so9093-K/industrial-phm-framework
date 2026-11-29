@@ -6,7 +6,7 @@
   import {num} from "../format";
   import {measure, yTicks} from "../chart-axis";
   import {isTimeWindow, type ModelBinding, type StepPointer} from "../model-evidence";
-  import {changeScores, drawTrend, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
+  import {changeScores, drawTrend, initialScore, scoreMedian, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
   import type {ChangeRef} from "../analysis-chat";
   import {scoreRaisers} from "../score-raisers";
   import type {ReasonRow} from "../score-reason";
@@ -16,7 +16,7 @@
   /** Every stored score of this model in input order, its threshold and the intervals the
    * model marked as over it. Choosing a point or an interval opens that measurement. */
   type Props = {binding: ModelBinding; selected: number | null; place: (position: number) => string;
-    onSelect: (step: StepPointer) => void; onLoaded?: (steps: StepPointer[], intervals: Interval[], inChange: TrendPoint[] | null, truncated: boolean) => void;
+    onSelect: (step: StepPointer) => void; onLoaded?: (steps: StepPointer[], intervals: Interval[], inChange: TrendPoint[] | null, truncated: boolean, usual: number | null) => void;
     period?: number | null; change?: ChangeRef | null;
     /** The signal that raised the selected result most, drawn under the scores. */
     signal?: ReasonRow | null};
@@ -29,6 +29,9 @@
   });
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
   const changeExceeded = $derived(changeJudged.filter(point=>point.exceeds).length);
+  // 같은 모델이 기록 처음 30%에 매긴 점수(중앙값)와 변화 구간의 점수: 기준을 넘지 않아도 모델이 반응했는지 보인다.
+  const usual = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? initialScore(current.points, inChange) : null; });
+  const changeLevel = $derived(scoreMedian(changeJudged));
   const eventStarts = $derived.by(() => {
     const read: ScoreTrend | null = trend;
     return new Map(read?.points.map(point => [point.pointer.position, point.eventStart]));
@@ -78,6 +81,7 @@
   const scale = $derived.by(() => {
     const values = scored.map((point) => point.score as number);
     if (threshold !== null) values.push(threshold);
+    if (usual !== null) values.push(usual);
     const focused = (inChange !== null && !showWhole) || focus !== null;
     const bottom = values.length && focused ? Math.min(...values) : Math.min(0, ...values);
     const top = Math.max(...values, bottom + 1e-9);
@@ -114,6 +118,9 @@
       : xTicks(scale.first,scale.last,measurementScale(period),count);
   });
   const chosen = $derived(scored.find(point=>point.pointer.position===selected) ?? null);
+  // 전체 기록을 볼 때 변화 구간을 칠해, 점수가 그 앞과 달라진 자리를 그래프에서 찾게 한다.
+  const wholeChange = $derived(inChange?.length && showWhole && !focus
+    ? {from: inChange[0].pointer.position, to: inChange.at(-1)!.pointer.position} : null);
   const inspected = $derived(hovered ?? chosen);
   const inspectedRaised = $derived(inspected?.exceeds ? scoreRaisers(inspected.contributions, 1)[0]?.signal ?? "" : "");
   // 점수를 가장 많이 올린 신호의 값: 판정한 구간만 잇고, 판정하지 않은 구간은 끊는다.
@@ -176,7 +183,8 @@
     void readScoreTrend(binding, request.signal).then((value) => {
       if (!request.signal.aborted) {
         trend = value; loadState = "ready";
-        onLoaded?.(value.points.map(point=>point.pointer),value.intervals,change ? changeScores(value.points,change) : null,value.truncated);
+        const own = change ? changeScores(value.points,change) : null;
+        onLoaded?.(value.points.map(point=>point.pointer),value.intervals,own,value.truncated,own ? initialScore(value.points,own) : null);
       }
     }).catch(() => { if (!request.signal.aborted) loadState = "failed"; });
     return () => request.abort();
@@ -193,10 +201,14 @@
     {#if inChange}
       <div class="change-score">
         <div>
-          <p class="result-statement">{changeJudged.length
-            ? (trend.truncated ? "읽은 " : "선택한 변화의 ")+(change?.kind==="history"?"입력 구간 ":"진동 측정 ")+changeJudged.length+"개 중 "+changeExceeded+"개가 모델 기준 초과"
-            : "선택한 변화에서 읽은 모델 점수가 없습니다."}</p>
-          <p class="context">실측 변화는 초기 기록과, 점수는 선택한 모델의 기준과 비교합니다.</p>
+          {#if changeJudged.length && usual !== null && changeLevel !== null}
+            <p class="result-statement">모델 점수 초기 {num(usual)} → 변화 구간 {num(changeLevel)}</p>
+            <p class="context">중앙값 · 모델 기준 {num(threshold)} 넘은 {change?.kind==="history"?"입력 구간":"측정"} {changeJudged.length}개 중 {changeExceeded}개{trend.truncated ? " · 읽은 점수만" : ""}</p>
+          {:else}
+            <p class="result-statement">{changeJudged.length
+              ? (trend.truncated ? "읽은 " : "선택한 변화의 ")+(change?.kind==="history"?"입력 구간 ":"진동 측정 ")+changeJudged.length+"개 중 "+changeExceeded+"개가 모델 기준 초과"
+              : "선택한 변화에서 읽은 모델 점수가 없습니다."}</p>
+          {/if}
           {#if inChange.length>changeJudged.length}<p class="context">판정 없이 기록된 입력 {inChange.length - changeJudged.length}개</p>{/if}
         </div>
         <div class="scope-toggle" role="group" aria-label="점수 그래프 표시 범위">
@@ -223,6 +235,8 @@
     <ul class="legend" aria-label="모델 점수 범례">
       <li><i class="key score-key"></i>모델 점수</li><li><i class="key over-key"></i>기준 초과</li>
       <li><i class="key threshold-key"></i>모델 기준 {num(threshold)}</li>
+      {#if usual !== null}<li><i class="key usual-key"></i>초기 점수 {num(usual)}</li>{/if}
+      {#if wholeChange}<li><i class="key change-key"></i>변화 구간</li>{/if}
       <li title="아래 띠 · 기준을 넘은 측정 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
     </ul>
     <div class="score-cursor" role="slider" tabindex="0" aria-label="모델 측정 선택" aria-valuemin={scored[0]?.pointer.position??0} aria-valuemax={scored.at(-1)?.pointer.position??1} aria-valuenow={selected??scored.at(-1)?.pointer.position??0} aria-valuetext={selected===null?"측정 선택":place(selected)} onkeydown={event=>{const at=movePosition(scored.map(p=>p.pointer.position),selected,event.key);if(at!==null){event.preventDefault();choose(at);}}}>
@@ -236,8 +250,14 @@
         <line x1={LEFT} x2={RIGHT} y1={tick.y} y2={tick.y} class="grid" />
         <text x={LEFT - 6} y={tick.y + 4} text-anchor="end" class="label">{measure(tick.value, null)}</text>
       {/each}
+      {#if wholeChange}
+        <rect x={scale.x(wholeChange.from)} y={TOP} width={Math.max(2, scale.x(wholeChange.to) - scale.x(wholeChange.from))} height={BOTTOM-TOP} class="change-band" />
+      {/if}
       {#if threshold !== null}
         <line x1={LEFT} x2={RIGHT} y1={scale.y(threshold)} y2={scale.y(threshold)} class="threshold" />
+      {/if}
+      {#if usual !== null}
+        <line x1={LEFT} x2={RIGHT} y1={scale.y(usual)} y2={scale.y(usual)} class="usual" />
       {/if}
       <path d={path} class="line" clip-path={"url(#"+clipId+")"} />
       <path d={overPath} class="over-line" clip-path={"url(#"+clipId+"-over)"} />
@@ -348,6 +368,8 @@
   .lane { fill: var(--color-surface-selected); }
   .lane-over { fill: var(--color-failure-ink); }
   .threshold { stroke: var(--color-failure-ink); stroke-dasharray: 5 4; }
+  .usual { stroke: var(--color-reference-line); stroke-dasharray: 3 3; }
+  .change-band { fill: var(--color-change-fill); }
   .line { fill: none; stroke: var(--color-action); stroke-width: 1.5; }
   .over-line { fill: none; stroke: var(--color-failure-ink); stroke-width: 1.5; }
   .chart { min-width: 0; }
@@ -356,6 +378,8 @@
   .legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
   .key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--color-action); }
   .over-key { border-color: var(--color-failure-ink); }.threshold-key { border-color: var(--color-failure-ink); border-top-style: dashed; }
+  .usual-key { border-color: var(--color-reference-line); border-top: 1px dashed var(--color-reference-line); }
+  .change-key { height: 10px; border: 0; background: var(--color-change-fill); }
   .interval-key { height: 10px; border: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--color-failure-ink) 25%, transparent), var(--color-failure-ink)); }
   .inspection-dot { fill: var(--color-action); stroke: var(--color-ink); stroke-width: 2; }
   .readout { padding: var(--space-2); background: var(--color-surface-selected); border-radius: var(--radius-control); font-size: var(--font-small); }

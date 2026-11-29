@@ -22,7 +22,7 @@
     loadModelBindings,loadModelTrace,loadModelRun,loadLatestScores,latestModel,loadModelPosition,modelNames,NoModelEvidence,scoreSummary,isTimeWindow,windowLabel,builtModelNote,skipReasonText,isUnjudged,
     type ModelBinding,type ModelRun,type ModelTrace,type StepPointer,
   } from "../model-evidence";
-  import {beforeInterval,type Interval,type TrendPoint} from "../model-trend";
+  import {beforeInterval,scoreMedian,type Interval,type TrendPoint} from "../model-trend";
   import {changeRef} from "../analysis-chat";
   import {scoreRaisers} from "../score-raisers";
   import {readScoreReason,type ScoreReason as Reason} from "../score-reason";
@@ -365,15 +365,17 @@
       ...(raised ? {"점수를 올린 신호": raised} : {})};
   });
 
-  function receiveTrend(steps:StepPointer[], found:Interval[], points:TrendPoint[]|null, truncated:boolean) {
+  function receiveTrend(steps:StepPointer[], found:Interval[], points:TrendPoint[]|null, truncated:boolean, usual:number|null) {
     trendSteps=steps;
     intervals=found;
     if (!points) {changeResponse=null;return;}
     const judged=points.filter(point=>point.score!==null&&point.exceeds!==null);
     const crossed=judged.filter(point=>point.exceeds);
     const counted=investigation?.kind==="history"?"입력 구간":"진동 측정";
+    const level=scoreMedian(judged);
     changeResponse=(truncated?"읽은 점수만 · ":"")+(judged.length
-      ? "같은 모델로 분석한 "+counted+" "+judged.length+"개 중 "+crossed.length+"개의 점수가 모델 기준을 넘음"
+      ? (usual!==null&&level!==null?"모델 점수 중앙값 기록 처음 30% "+num(usual)+" → 변화 구간 "+num(level)+" · ":"")
+        +"같은 모델로 분석한 "+counted+" "+judged.length+"개 중 "+crossed.length+"개의 점수가 모델 기준을 넘음"
       : "선택한 변화에 해당하는 모델 점수 없음");
     if (points.length>judged.length) changeResponse+=" · 판정하지 않은 입력 "+(points.length-judged.length)+"개";
     if (followLatest && overviewPosition===null) {

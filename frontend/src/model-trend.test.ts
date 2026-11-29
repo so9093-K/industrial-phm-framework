@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import type {ModelBinding} from "./model-evidence.ts";
-import {changeScores,drawTrend,exceedanceLane,priorityIntervals,beforeInterval,exceedanceStory,exceedanceText,firstExceedance,inputCheck,measurementTime,mergeSeries,overlayModels,parseWaveform,parseWindow,thresholdRatios,trendSummary,type TrendPoint} from "./model-trend.ts";
+import {changeScores,drawTrend,initialScore,scoreMedian,exceedanceLane,priorityIntervals,beforeInterval,exceedanceStory,exceedanceText,firstExceedance,inputCheck,measurementTime,mergeSeries,overlayModels,parseWaveform,parseWindow,thresholdRatios,trendSummary,type TrendPoint} from "./model-trend.ts";
 
 const binding={bindingId:"anomaly-a",stepKind:"acquisition-snapshot"} as ModelBinding;
 const step=(position:number,state:"analyzed"|"skipped",score?:number)=>({position,state,step_key:"k"+position,
@@ -175,3 +175,17 @@ test("a record crossing back and forth reads as the share over the threshold per
   assert.deepEqual(exceedanceLane([],4),[]);
 });
 
+
+test("the model's usual score is the median of the record's first 30%, before the change",()=>{
+  const point=(position:number,score:number|null):TrendPoint=>({pointer:{runId:"r"+position,position} as TrendPoint["pointer"],score,threshold:0.75,exceeds:score===null?null:score>0.75,eventStart:null});
+  const scores=[0.62,0.6,0.64,0.61,null,0.63,0.7,0.72,0.71,0.76,0.73];
+  const points=scores.map((score,index)=>point(index+1,score));
+  const change=points.slice(6);
+  assert.equal(scoreMedian(change),0.72);
+  // 1~4번째(처음 30%: 1+10×0.3=4까지)만 쓴다.
+  assert.equal(initialScore(points,change),0.615);
+  // 변화가 처음 30% 안에서 시작하면 그 앞의 점수만 쓴다.
+  assert.equal(initialScore(points,points.slice(2)),0.61);
+  assert.equal(initialScore(points,points),null);
+  assert.equal(scoreMedian([point(1,null)]),null);
+});
