@@ -104,3 +104,43 @@ def test_a_change_review_restores_its_judgment_and_accepts_follow_up_notes(tmp_p
         restored_capture["snapshot"] == original
         and restored_capture["review"]["status"] == "closed"
     )
+
+
+def test_the_first_judgment_is_kept_with_the_change_in_one_command(tmp_path: Path) -> None:
+    workspace = phm_workspace(tmp_path / "ws", bind=False)
+    history = DuckLakeAssetHistory(
+        DuckLakeAssetHistoryConfig(workspace.history_catalog_path, workspace.history_data_path)
+    )
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    history.append_file_batch(
+        tuple(
+            FileBackfillEvent(
+                raw_evidence_id=f"file:s:{'a' * 64}:{i}",
+                source_id="source",
+                measurement_point_id="bearing",
+                asset_id="motor",
+                channel_id="temperature",
+                source_file="s.csv",
+                source_sha256="a" * 64,
+                source_size_bytes=1,
+                sample_index=i,
+                event_at=base + timedelta(minutes=i),
+                value=0 if i < 60 else 1,
+            )
+            for i in range(120)
+        ),
+        batch_id="batch",
+    )
+    finding = record_findings(workspace, "motor")["intervals"][0]
+    selected = {"asset_id": "motor", "finding_id": finding["review_key"]}
+    first = {"action": "acknowledge", "note": "다음 정지 때 점검", "decision": "inspect"}
+    # 판단을 함께 보내면 검토를 만들고 판단을 남기는 것이 한 번이다. 다시 보내도 겹치지 않는다.
+    event = str(uuid4())
+    captured = capture_change(workspace.root, {**selected, **first, "event_id": event})
+    assert captured["event_id"] == event
+    again = capture_change(workspace.root, {**selected, **first, "event_id": event})
+    assert (again["capture_id"], again["event_id"]) == (captured["capture_id"], event)
+    saved = handle_change_reviews_read(workspace, urlencode(selected))[1]["captures"][0]
+    assert [row["decision"] for row in saved["review"]["events"]] == ["inspect"]
+    with pytest.raises(ValueError, match="incomplete"):
+        capture_change(workspace.root, {**selected, "decision": "inspect"})

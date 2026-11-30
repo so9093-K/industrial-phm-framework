@@ -7,7 +7,7 @@
   import {preferredFeature} from "../acquisition-profile";
   import ForecastFit from "./ForecastFit.svelte";
   import ForecastCaution from "./ForecastCaution.svelte";
-  import {worseThanPersistence} from "../forecast-fit";
+  import {forecastApart,worseThanPersistence} from "../forecast-fit";
   import ForecastSettings from "./ForecastSettings.svelte";
   import ForecastValidation from "./ForecastValidation.svelte";
   import AnalysisMessage from "./AnalysisMessage.svelte";
@@ -216,6 +216,11 @@
       {@const period=outlook.timeBasis==="ordinal"?null:outlook.effectivePeriod}
       {@const worse=worseThanPersistence(outlook.checks?.[0])}
       {@const ahead={management:reachReading(outlook.scenarios,"management",worse),end:reachReading(outlook.scenarios,"end",worse)}}
+      <!-- 최근 측정을 따라가지 못하는 예측은 그리지 않는다. 기준이 없으면 오른쪽 답(예시 기준까지 최근 속도)과 같은 선을 그린다. -->
+      {@const apart=forecastApart(outlook.fit??null,outlook.forecast[0],outlook.checks??[])}
+      {@const example=limited?undefined:suggestions.find(item=>item.label.startsWith("지금의 2배"))}
+      {@const lastValue=outlook.history.at(-1)?.value}
+      {@const examplePace=example&&outlook.evolution&&lastValue!==undefined?measuredPaceReach(lastValue,outlook.evolution.rate,example.value,example.direction):null}
       {@const told=outlookMessage({axis:"acquisition",period,unit:outlook.unit,conditions:outlook.conditions,
         scenarios:outlook.scenarios,checks:outlook.reachChecks??[]},
         [{label:"다음 측정이 기준에 다가가는지 특징 추이에서 보기",href:featureTrendHref(outlook.assetId,outlook.featureId)}]) ?? forecastMessage({last:outlook.history.at(-1)?.value??null,start:outlook.forecast[0].estimate,end:outlook.forecast.at(-1)!,unit:outlook.unit,
@@ -226,14 +231,16 @@
           <span class="context">마지막 측정 {place(outlook.record.last,period)} · {timeBasis(outlook)}</span>
         </div>
         <ForecastCaution fit={outlook.fit??null} start={outlook.forecast[0]} checks={outlook.checks} unit={outlook.unit} lastLabel="마지막 측정"
-          href={featureTrendHref(outlook.assetId,outlook.featureId)}/>
+          href={featureTrendHref(outlook.assetId,outlook.featureId)} omitted/>
         {#if chart}
           <OutlookChart history={outlook.history.map(row=>({x:row.ordinal,value:row.value}))}
             future={outlook.forecast.map(row=>({x:row.ordinal,estimate:row.estimate,lower:row.lower,upper:row.upper}))}
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
             reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
-            pace={outlook.evolution&&(ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
+            pace={outlook.evolution&&(ahead.management?.id==="linear"||ahead.end?.id==="linear"||examplePace)?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
+            example={example&&examplePace?{value:example.value,reach:reachAt(examplePace,outlook.record.last,"acquisition")?.x??null}:null}
+            drawForecast={!apart}
             unit={outlook.unit} scale={measurementScale(period)} place={at=>place(at,period)} unreliable={worse}/>
         {/if}
         {#if outlook.evolution}<SignalEvolution data={outlook.evolution} unit={outlook.unit}/>{/if}

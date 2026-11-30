@@ -2,7 +2,7 @@
   import {equipmentRole} from "../equipment-roles";
   import {onDestroy, onMount, tick, untrack} from "svelte";
   import {assetOptionLabel, type Snapshot} from "../monitor";
-  import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, splitChanges, untilAt,
+  import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, groupChanges, untilAt,
     type FleetChange, type FleetGroup, type FleetRead, type MonitorDataset} from "../fleet-observation";
   import {clockText} from "../date-format";
   import {elapsedText, measurementScale} from "../time-axis";
@@ -10,7 +10,7 @@
   import AssetName from "./AssetName.svelte";
   import MonitorRow from "./MonitorRow.svelte";
   import MonitorActivityPanel from "./MonitorActivityPanel.svelte";
-  import {changeActivity, monitorActivities, monitorLead, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
+  import {caughtUp, changeActivity, monitorActivities, monitorLead, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import TaskDialog from "./TaskDialog.svelte";
   import {systemUrl} from "../routes";
 
@@ -82,11 +82,6 @@
   // 데이터셋마다 보는 신호는 하나. 정하지 않았으면 가장 먼저 볼 설비(첫 줄)의 묶음을 따른다.
   let signals: Record<string, string> = $state(Object.fromEntries([...new URLSearchParams(location.search)].filter(([key]) => key === "signal")
     .map(([, value]) => [new URLSearchParams(location.search).get("dataset") ?? "", value])));
-  function showSignal(assetId:string,channel:string){
-    const category=datasets.find(row=>row.assetIds.includes(assetId));
-    if(dataset?.key==="all"&&category)choose(category.key);
-    pickSignal(channel);
-  }
   function pickSignal(like: string) {
     if (!dataset) return;
     playing = false;
@@ -201,7 +196,8 @@
       const group = card?.read?.group;
       if (!card?.read || !group || card.error || (card.busy && card.like !== (desired.get(asset.assetId) ?? null))) continue;
       const replaying = replay(card);
-      const lead = monitorLead(group, replaying ? card.found : card.read.changes, untilOf(card));
+      const picked = monitorLead(replaying ? card.found : card.read.changes, untilOf(card));
+      const lead = picked && replaying ? caughtUp(picked, group, untilOf(card)!, card.analyzed) : picked;
       if (!lead) continue;
       const scope = replaying && card.analyzed !== null
         ? {kind: group.axis === "time" ? "history" as const : "vibration" as const, until: card.analyzed} : null;
@@ -239,7 +235,7 @@
       void readFleetChanges(id, group, until, request.signal).then(found => {
         const now = cards[id] ? untilOf(cards[id]) : null;
         if (request.signal.aborted || cards[id]?.read?.group !== group || fraction === null || now === null || now < until) return;
-        cards[id].found = splitChanges(group, found).changes;
+        cards[id].found = groupChanges(group, found);
         cards[id].analyzed = until;
       }).catch(() => {
         if (!request.signal.aborted && cards[id]?.read?.group === group) cards[id].failedAt = until;
@@ -358,7 +354,7 @@
             role={equipmentRole(home?.key, home?.detail[asset.assetId])?.short ?? null}
             height={chartHeight} {playing}
             onQuestion={(item, point) => void selectActivity(item, point, true)} onPoint={point => chatPoint = point}
-            onPause={() => playing = false} onSignal={channel=>showSignal(asset.assetId,channel)}/>
+            onPause={() => playing = false}/>
         {:else}
           <!-- 읽는 동안에도 다 읽은 줄과 비슷한 높이로 두어, 아래 줄이 출렁이지 않게 한다. -->
           <li class="row" style:min-height={chartHeight + 80 + "px"}>

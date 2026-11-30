@@ -80,9 +80,11 @@ test("a 특이사항's judgment is its latest decision, last record time and lat
       event("2", "note", "", "2026-11-22T04:00:00Z", null)]}} as never;
   assert.deepEqual(judgmentsOf([capture])["k".repeat(64)],
     {decision: "inspect", closed: false, at: "2026-11-22T04:00:00Z", note: "부하가 줄 때 전압 상승"});
+  const unjudged = {...(capture as object), finding: {reviewKey: "u".repeat(64)}, review: {status: "open", events: []}} as never;
+  assert.equal(judgmentsOf([unjudged])["u".repeat(64)], undefined, "기록 없는 검토는 판단으로 보이지 않는다");
 });
 
-test("a replayed card asks only for the signals it draws; the whole record also reads the others", async () => {
+test("a replayed card asks only for the signals it draws; the whole record reads what the asset screen shows", async () => {
   const original = globalThis.fetch, asked: string[] = [];
   globalThis.fetch = async (url) => {
     asked.push(String(url));

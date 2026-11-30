@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {parseForecastFit,worseThanPersistence,outsideRecentRange} from "./forecast-fit.ts";
+import {forecastApart,parseForecastFit,worseThanPersistence,outsideRecentRange} from "./forecast-fit.ts";
 import {forecastMessage} from "./analysis-messages.ts";
 
 test("the model start gap remains an observed difference, without offsetting its forecast",()=>{
@@ -25,4 +25,13 @@ test("the fitted start gap is separate from movement during the forecast horizon
   const message=forecastMessage({last:42.96,start:50.99,end:{estimate:50.97,lower:37,upper:64},unit:null,horizon:"1시간 뒤",checks:[]});
   assert.match(message.meaning!,/예측값은 이 기간 동안 -0.02만큼 변합니다/);
   assert.match(message.meaning!,/모델 시작값의 차이는 8.03/);
+});
+
+test("a forecast that starts far from the last measurement and did worse than repeating it is not drawn", () => {
+  // 베어링 1-1: 마지막 측정 7.27 g, 예측 시작 4.49 g(범위 4.2~4.8 g), 과거 검증 오차가 단순 지속보다 컸다.
+  const fit = {observed: 7.27, modeled: 4.49, recentLow: null, recentHigh: null} as never;
+  const start = {estimate: 4.49, lower: 4.2, upper: 4.8};
+  assert.equal(forecastApart(fit, start, [{error: 1.2, naive: 0.4}]), true);
+  assert.equal(forecastApart(fit, start, [{error: 0.3, naive: 0.4}]), false, "과거에 단순 지속보다 나았던 예측은 그린다");
+  assert.equal(forecastApart(fit, {estimate: 7.1, lower: 6.8, upper: 7.6}, [{error: 1.2, naive: 0.4}]), false);
 });

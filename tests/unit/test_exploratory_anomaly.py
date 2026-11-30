@@ -324,3 +324,22 @@ def test_every_period_of_change_is_kept_and_a_signal_may_change_again_later() ->
     assert periods[T0 + timedelta(hours=100)] != periods[T0 + timedelta(hours=200)]
     # 첫 변화는 여전히 기록을 대표한다: 가장 오래 이어진 변화가 앞이다.
     assert found["intervals"][0]["channel"] == "voltage"
+
+
+def test_a_change_still_going_at_the_end_stands_for_the_record() -> None:
+    # 열흘 동안 한 시간 간격: 기준 뒤 닷새째에 열 시간 벗어났다 돌아오고,
+    # 마지막 여섯 시간은 지금도 벗어나 있다.
+    def hourly(values: list[float]) -> list[tuple[datetime, datetime, float]]:
+        return [
+            (T0 + timedelta(hours=i), T0 + timedelta(hours=i, minutes=59), value)
+            for i, value in enumerate(values)
+        ]
+
+    base = [10 + (i % 5) * 0.1 for i in range(240)]
+    values = base[:120] + [20.0] * 10 + base[130:234] + [20.0] * 6
+    found = record_changes({"voltage": hourly(values), "quiet": hourly(base)}, per_period=3)
+    # 더 오래 이어진 지난 변화보다 지금도 이어지는 변화가 앞이다.
+    # 관제 카드와 설비 화면이 이 변화로 시작한다.
+    first, second = found["intervals"]
+    assert (first["start"], first["reason"]) == (T0 + timedelta(hours=234), "record-end")
+    assert (second["start"], second["reason"]) == (T0 + timedelta(hours=120), "sustained")

@@ -60,11 +60,15 @@ export async function readChangeReviews(assetId:string, signal:AbortSignal, sele
   if (selection.capture_id && (page.captures.length !== 1 || page.captures[0].id !== selection.capture_id)) throw new Error("저장한 검토를 찾지 못했습니다.");
   return page;
 }
-export async function captureChange(assetId:string, finding:{reviewKey?:string}, signal:AbortSignal):Promise<string> {
+/** 변화를 판단 그대로 남긴다. 첫 판단·메모를 함께 보내 한 번에 저장한다(저장 중에 화면을 떠나도 판단 없는 검토가 남지 않는다). */
+export async function captureChange(assetId:string, finding:{reviewKey?:string}, signal:AbortSignal,
+  review:{action:ReviewAction;note:string;eventId:string;decision:ReviewDecision|null}|null=null):Promise<string> {
   if (!finding.reviewKey) throw new Error("저장할 변화의 분석 맥락을 확인할 수 없습니다.");
-  const result = await postReviewWrite(ROUTE+"/confirm", {asset_id:assetId,finding_id:finding.reviewKey,...scopeParams(currentPlayback())},signal,
+  const first = review ? {action:review.action,note:reviewNote(review.action,review.note),event_id:review.eventId,...(review.decision?{decision:review.decision}:{})} : {};
+  const result = await postReviewWrite(ROUTE+"/confirm", {asset_id:assetId,finding_id:finding.reviewKey,...scopeParams(currentPlayback()),...first},signal,
     (status) => {if(status===409) throw new Error("측정 기록이나 기준 기간이 바뀌었습니다. 화면을 새로고침해 확인하세요.");});
-  if (result.asset_id !== assetId || typeof result.capture_id !== "string" || !ID.test(result.capture_id)) throw new OutcomeUnknown("저장한 검토의 응답을 확인할 수 없습니다.");
+  if (result.asset_id !== assetId || typeof result.capture_id !== "string" || !ID.test(result.capture_id)
+    || (review && result.event_id !== review.eventId)) throw new OutcomeUnknown("저장한 검토의 응답을 확인할 수 없습니다.");
   return result.capture_id;
 }
 export async function reviewChange(assetId:string, capture:ChangeCapture, action:ReviewAction, note:string, eventId:string,

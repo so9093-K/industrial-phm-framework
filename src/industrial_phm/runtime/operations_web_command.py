@@ -294,6 +294,18 @@ def open_supervisor_web_command_broker(workspace: Path) -> Iterator[SupervisorWe
             os.chmod(path, 0o600)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
+            from industrial_phm.runtime.operations_web_change_review import (
+                prepare_change_reviews,
+            )
+
+            # 첫 판단 저장이 한 달 기록을 다시 읽느라 기다리지 않게,
+            # 저장 기록의 특이사항을 미리 읽어 둔다.
+            threading.Thread(
+                target=prepare_change_reviews,
+                args=(broker.workspace,),
+                daemon=True,
+                name="phm-change-review-prepare",
+            ).start()
             try:
                 yield broker
             finally:

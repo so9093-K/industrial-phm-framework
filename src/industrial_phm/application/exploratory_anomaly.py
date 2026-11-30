@@ -591,7 +591,8 @@ def _periods(
 
     Changes less than ``_PERIOD_GAP`` apart form one period; each kept change carries its period.
     A record (its operating levels are one record) keeps one change per period. The result runs
-    from the most telling change down, so the first one still stands for the record.
+    from the most telling change down, so the first one stands for the record on every screen:
+    among signals of one rank, a change still going at the end of the record comes first.
     """
 
     def same(item: dict[str, Any], other: dict[str, Any]) -> bool:
@@ -602,11 +603,24 @@ def _periods(
         own, theirs = streams[item["channel"]], streams[other["channel"]]
         return len(own) == len(theirs) == 4 and own == theirs
 
-    # 고르는 순서는 기록 전체에서 하나를 고를 때와 같다: 신호 순위, 오래 이어진 변화, 벗어난 정도.
+    ends = {name: max(point[1] for point in points) for name, points in series.items() if points}
+    spacing = {
+        name: max(point[1] - point[0] for point in points)
+        for name, points in series.items()
+        if points
+    }
+
+    def at_end(item: dict[str, Any]) -> bool:
+        return bool(ends[item["channel"]] - item["end"] <= spacing[item["channel"]] * 1.5)
+
+    # 고르는 순서: 신호 순위, 기록 끝까지 이어지는 변화, 오래 이어진 변화, 벗어난 정도.
+    # 지금도 이어지는 변화가 같은 순위의 지난 변화보다 앞서야
+    # 관제 카드와 설비 화면이 같은 변화로 시작한다.
     order = sorted(
         candidates,
         key=lambda item: (
             rank(item),
+            not at_end(item),
             -(item["end"] - item["start"]).total_seconds(),
             -item["points"],
             -(item["distance"] or 0),
@@ -624,12 +638,6 @@ def _periods(
         else:
             periods.append([item])
             end = item["end"]
-    ends = {name: max(point[1] for point in points) for name, points in series.items() if points}
-    spacing = {
-        name: max(point[1] - point[0] for point in points)
-        for name, points in series.items()
-        if points
-    }
     selected: list[tuple[int, dict[str, Any]]] = []
     for period in periods:
         span = {
@@ -641,8 +649,7 @@ def _periods(
             if len(kept) < per_period and not any(same(item, other) for other in kept):
                 kept.append(item)
         for item in kept:
-            at_end = ends[item["channel"]] - item["end"] <= spacing[item["channel"]] * 1.5
-            reason = "record-end" if at_end else "sustained"
+            reason = "record-end" if at_end(item) else "sustained"
             selected.append((position[id(item)], {**item, "reason": reason, "period": span}))
     return [item for _, item in sorted(selected, key=lambda pair: pair[0])]
 

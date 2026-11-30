@@ -28,6 +28,13 @@ export function apartFromStart(observed:number,start:{estimate:number;lower:numb
   return Math.abs(observed-start.estimate)>start.upper-start.lower;
 }
 
+/** The forecast cannot follow the record: it did worse than repeating the last value on the past,
+ * and its start lies farther from the last measurement than its own range there. */
+export function forecastApart(fit:ForecastFit|null,start:{estimate:number;lower:number|null;upper:number|null}|undefined,
+  checks:{error:number;naive:number}[]=[]):boolean {
+  return worseThanPersistence(checks[0])&&fit!==null&&apartFromStart(fit.observed,start);
+}
+
 /** This is a visible-range comparison, not a claim about future prediction error. */
 export function outsideRecentRange(fit:ForecastFit):boolean {
   const tolerance=1e-9*Math.max(1,Math.abs(fit.observed),Math.abs(fit.modeled));
