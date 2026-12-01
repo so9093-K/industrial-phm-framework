@@ -12,7 +12,7 @@ export const LOAD_QUESTION="같은 전류 범위에서 전압을 비교해 주�
 /** 분석 화면에서 여는 대화의 첫 추천 질문. */
 export const VIEW_QUESTION="이 화면의 결과를 정리해 주세요.";
 export type LoadComparison={status:"unavailable"|"failed"}|{
-  /** 견준 운전 수준을 기간 비교 화면·관제 카드와 같은 말로('약 11 A 운전'). */
+  /** 견준 부하를 기간 비교 화면·관제 카드와 같은 말로('약 11 A 운전'). */
   status:"ready"; series:ProfileSeries; periods:Periods; condition:string;
   level:number; snapshot:number; until:string|null;
 };

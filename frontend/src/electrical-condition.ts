@@ -48,7 +48,7 @@ export const STATE_TEXT:Record<string,string>={
   unavailable:"분석할 데이터를 읽지 못했습니다.",
 };
 
-function invalid():never{throw new Error("3상 전력·불평형 분석 결과의 형식이 올바르지 않습니다.");}
+function invalid():never{throw new Error("3상 전력 분석 결과의 형식이 올바르지 않습니다.");}
 function finite(raw:unknown):number|null{return typeof raw==="number"&&Number.isFinite(raw)?raw:null;}
 function text(raw:unknown):string|null{return typeof raw==="string"&&raw?raw:null;}
 function phases(raw:unknown):number[]|null{

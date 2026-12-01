@@ -46,7 +46,7 @@
   <h3>측정별 주파수 지도</h3>
   <div class="frequency-map" data-hz-from={domain.from} data-hz-to={domain.to}>
     <div class="rows" style:height={height+"px"} aria-hidden="true">
-      {#each ticks as row(row)}<span style:top={(100*(row+.5)/data.acquisitions.length)+"%"}>{data.acquisitions[row]}번째</span>{/each}
+      {#each ticks as row(row)}<span style:top={(100*(row+.5)/data.acquisitions.length)+"%"}>{place(data.acquisitions[row]).replace(/^기록 시작 후 /,"")}</span>{/each}
     </div>
     <div class="map">
       <canvas use:paint={{data,channel,cells}} style:height={height+"px"}
@@ -63,7 +63,7 @@
       <XAxis lo={domain.from} hi={domain.to} scale={{kind:"value"}} suffix="Hz"/>
     </div>
   </div>
-  <div class="legend"><span>측정 순서 ↓ · {data.acquisitions.length}회 표시</span><span>{data.floorDb} dB 이하<i style:background={GRADIENT}></i>0 dB</span></div>
+  <div class="legend"><span>위에서 아래로 시간 순서 · 측정 {data.acquisitions.length}회</span><span>{data.floorDb} dB 이하<i style:background={GRADIENT}></i>0 dB</span></div>
 </section>
 <style>
   .waterfall{min-width:0}h3{margin:0 0 var(--space-2);font-size:var(--font-small);font-weight:650}

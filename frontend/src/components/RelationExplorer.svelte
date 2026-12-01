@@ -38,7 +38,7 @@
   const spanNames=$derived(periodNames(handedOver));
   // Why the screen opened on its pair when the summary chose it; said until anything is edited.
   let summaryNote=$state("");
-  // 요약의 대표 변화가 판단된 운전 수준. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
+  // 요약의 대표 변화가 판단된 부하. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
   let summaryBand:{low:number;high:number|null}|null=$state(null);
   // Each source, point and meaning shows both periods side by side on one shared axis range.
   type Pair={key:string;source:string;point:string|null;xMeaning?:string|null;yMeaning?:string|null;a:PairedGroup|null;b:PairedGroup|null};
@@ -293,7 +293,7 @@
             {:else if common}
               <div class="same-range-result">
                 <p class="relationship-summary">{message?.headline ?? "두 기간의 측정이 겹칩니다."}</p>
-                <p class="context">공통 범위 {relationRange(common.low,common.high)}{xUnit?" "+xUnit:""}</p>
+                <p class="context">두 기간 모두 {signalName(names,x)}이 {relationRange(common.low,common.high)}{xUnit?" "+xUnit:""}일 때를 견줬습니다.</p>
               </div>
             {:else}<p class="relationship-summary">{explained.headline}</p>{/if}
           {:else}<StatusNotice kind="uncertain" title="관계를 해석할 측정값이 부족합니다"
@@ -325,7 +325,7 @@
           {#if ranges.length}
             {@const unit=(value:string,of:string|null)=>value+(of?" "+of:"")}
             <details class="same-x">
-              <summary>같은 {signalName(names,x)} 범위에서 {signalName(names,y)} 비교 ({ranges.length}개 범위)</summary>
+              <summary>같은 {signalName(names,x)}에서 {signalName(names,y)} 비교</summary>
               <p class="context">{sameX}</p>
               <div class="table-scroll"><table>
                 <caption>두 기간이 함께 지난 {signalName(names,x)} 범위를 같은 폭으로 나눠, 양쪽에 짝이 20개 이상인 범위만 견줍니다. 모든 짝으로 계산합니다.</caption>

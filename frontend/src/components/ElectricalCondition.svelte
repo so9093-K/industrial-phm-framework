@@ -241,14 +241,14 @@
 {/snippet}
 
 <section class="ui-panel condition" aria-labelledby="condition-title">
-  <h2 class="visually-hidden" id="condition-title">3상 전력·불평형</h2>
+  <h2 class="visually-hidden" id="condition-title">3상 전력</h2>
   <div class="analysis-workspace">
     <div class="analysis-body stack">
     {#if !analyzed}{@render settingsPanel()}{/if}
   {#if loadState === "loading"}
     <StatusNotice message="선택한 기간의 3상 측정값을 분석하고 있습니다." />
   {:else if loadState === "failed"}
-    <StatusNotice kind="failure" title="3상 전력·불평형을 분석하지 못했습니다" message={error}
+    <StatusNotice kind="failure" title="3상 전력을 분석하지 못했습니다" message={error}
       actionLabel="같은 조건으로 다시 분석하기" onAction={() => void analyze()} />
   {:else if condition && !condition.analyzed}
     <StatusNotice kind="uncertain" message={STATE_TEXT[condition.state] ?? "분석할 수 있는 관측이 없습니다."}
@@ -266,11 +266,13 @@
       {@const unscored = insights(analyzed).find(line => line.includes("비교하지 않은 관측"))}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
         <!-- 현상 한 문장(가장 크게) → 근거(몇 개 시점 중 몇 개). -->
-        <p class="result-statement">{coverage.different ? "세 상의 균형이 비교 기간과 다른 시점이 있습니다." : "세 상의 균형은 비교 기간과 같았습니다."}</p>
+        <p class="result-statement">{coverage.different
+          ? "세 상의 전류·전압 패턴이 비교 범위를 벗어난 때가 있었습니다."
+          : "비교할 수 있었던 전류·전압 패턴은 모두 비교 범위 안에 있었습니다."}</p>
         <p class="evidence">{#if coverage.different}
-          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : "(" + measured(analyzed.pattern.percent, "%") + ")"}에서 세 상의 전류·전압 패턴이 비교 기간의 범위를 벗어났습니다.
+          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}
         {:else}
-          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점의 전류·전압 패턴이 모두 비교 기간의 범위 안에 있었습니다.
+          비교한 시점 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개
         {/if}</p>
         {#if coverage.unscored > 0}
           <p class="context">{unscored ?? `비교할 수 없었던 시점 ${coverage.unscored.toLocaleString("ko-KR")}개`}</p>
@@ -285,7 +287,7 @@
         <h3 id="condition-chart">{phased ? "상별 전류" : METRICS[metric].label} 추이</h3>
         <div class="graph-controls"><div class="window-choice" role="group" aria-label="3상 추이 표시 범위"><button type="button" class="ui-button" aria-pressed={!wholePeriod} onclick={()=>{windowAt=selectedAt;wholePeriod=false;}}>선택 시점 주변</button><button type="button" class="ui-button" aria-pressed={wholePeriod} onclick={()=>wholePeriod=true}>전체 기간</button></div><label>
           <select bind:value={metric} aria-label="그래프 값">
-            {#each Object.entries(METRICS) as [value, info] (value)}<option {value}>{info.label}{info.unit ? " ·" + info.unit : ""}</option>{/each}
+            {#each Object.entries(METRICS) as [value, info] (value)}<option {value}>{info.label}{info.unit.trim() ? " (" + info.unit.trim() + ")" : ""}</option>{/each}
           </select>
         </label>
         {#if metric === "currentMean"}
@@ -330,7 +332,7 @@
           가장 큰 관측값의 시각을 확인할 수 있습니다.</p>
       {/if}
       <label>시점<select value={firstChecks(analyzed).findIndex(check=>check.at===selectedAt)} onchange={event=>{const check=firstChecks(analyzed!)[Number(event.currentTarget.value)];if(check)void choose(check.at,check.metric,true,true);}}>
-        <option value={-1}>그래프에서 선택하거나 시점을 선택하세요</option>
+        <option value={-1}>그래프에서 시점 선택</option>
         {#each firstChecks(analyzed) as check,index(check.at+check.label)}<option value={index}>{check.label}</option>{/each}
       </select></label>
     </section>

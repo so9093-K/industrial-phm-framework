@@ -104,7 +104,7 @@ test("a model built by operating level says which levels it judges and which the
   // A model of a stream without a current learned its whole period as one.
   assert.equal(learnedLevels(undefined), null);
   // A window at a level it did not learn reads as not judged, named like every level on screen.
-  assert.equal(skipReasonText("operating level not learned: 11 A"), "학습 기간에 적었던 운전 수준(약 11 A 운전)이라 판정하지 않았습니다.");
-  assert.equal(skipReasonText("operating level not learned: stopped"), "학습 기간에 적었던 운전 수준(정지)이라 판정하지 않았습니다.");
+  assert.equal(skipReasonText("operating level not learned: 11 A"), "학습 기간에 적었던 부하(약 11 A 운전)이라 판정하지 않았습니다.");
+  assert.equal(skipReasonText("operating level not learned: stopped"), "학습 기간에 적었던 부하(정지)이라 판정하지 않았습니다.");
   assert.equal(skipReasonText("feature schema differs"), "feature schema differs");
 });

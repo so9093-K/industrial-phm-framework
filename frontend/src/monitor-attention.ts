@@ -161,15 +161,15 @@ export function modelFact(list:MonitoredModel[], compact=false):string|null{
   const judged=list.filter(model=>model.state==="processed"&&model.analyzed?.exceeds!=null);
   if(!judged.length)return null;
   if(judged.length>1&&!judged.every(model=>sameInput(judged[0],model)))
-    return compact ? "모델마다 분석한 측정이 다름" : "모델별 마지막 분석 · "+judged.map(model=>name(model)+" · "+analyzedPlace(model)+": 모델 기준 "+(model.analyzed!.exceeds?"초과":"이하")).join(" / ");
+    return compact ? "모델마다 분석한 측정이 다름" : "모델별 마지막 분석 · "+judged.map(model=>name(model)+" · "+analyzedPlace(model)+": 이상 판정 기준 "+(model.analyzed!.exceeds?"초과":"이하")).join(" / ");
   const over=judged.filter(model=>model.analyzed!.exceeds).map(name),under=judged.filter(model=>!model.analyzed!.exceeds).map(name);
-  if(compact)return "마지막 분석 · "+(over.length?"모델 기준 초과 결과 있음":"모델 기준 이하");
+  if(compact)return "마지막 분석 · "+(over.length?"이상 판정 기준 초과 결과 있음":"이상 판정 기준 이하");
   const place="마지막 분석 · "+analyzedPlace(judged[0]);
-  if(!over.length)return place+" 모델 기준 이하 · "+under.join(", ");
-  return place+" 모델 기준 초과 · "+over.join(", ")+(under.length?" (모델 기준 이하 · "+under.join(", ")+")":"");
+  if(!over.length)return place+" 이상 판정 기준 이하 · "+under.join(", ");
+  return place+" 이상 판정 기준 초과 · "+over.join(", ")+(under.length?" (이상 판정 기준 이하 · "+under.join(", ")+")":"");
 }
 
-/** 모델 결과 밖의 확인 항목을 '항목 · 사실' 한 줄로. 모델 기준을 초과한 결과는 modelFact가 말하므로 null. */
+/** 모델 결과 밖의 확인 항목을 '항목 · 사실' 한 줄로. 이상 판정 기준을 초과한 결과는 modelFact가 말하므로 null. */
 export function noteFact(note:Note):string|null{
   switch(note.kind){
     case "refusal":return "모델 · "+note.label;
@@ -207,11 +207,11 @@ export function attentionByAsset(models:MonitoredModel[],sources:Source[]|null,d
     // Say what kind of signal changed: vibration acquisitions, live electrical windows, or stored history.
     const subject=vibration?"진동":sustained.some(model=>model.stepKind==="observation-window")?"전기 신호":"측정 신호";
     if(sustained.length)add(assetId,{id:"threshold",kind:"threshold",label:subject+" 변화 확인 필요",
-      detail:sustained.map(model=>modelName(model)+" "+since(model)+" 이후 모델 기준 초과 "+model.ongoing!.steps+"회"
-        +" · 최근 측정은 "+(model.analyzed?.exceeds===false?"모델 기준 이하":"모델 기준 초과")).join(" / ")
-        +(lone.length?" · "+lone.map(model=>modelName(model)).join("·")+"는 최근 측정에서 모델 기준 초과":""),
+      detail:sustained.map(model=>modelName(model)+" "+since(model)+" 이후 이상 판정 기준 초과 "+model.ongoing!.steps+"회"
+        +" · 최근 측정은 "+(model.analyzed?.exceeds===false?"이상 판정 기준 이하":"이상 판정 기준 초과")).join(" / ")
+        +(lone.length?" · "+lone.map(model=>modelName(model)).join("·")+"는 최근 측정에서 이상 판정 기준 초과":""),
       href:at(sustained[0],sustained[0].analyzed!.position),action:"점수 추이 보기"});
-    else if(lone.length)add(assetId,{id:"crossing",kind:"crossing",label:"최근 측정에서 모델 기준 초과",
+    else if(lone.length)add(assetId,{id:"crossing",kind:"crossing",label:"최근 측정에서 이상 판정 기준 초과",
       detail:lone.map(model=>modelName(model)).join("·")+" · 그 전 초과 기록은 점수 추이에서 확인",
       href:at(lone[0],lone[0].analyzed!.position),action:"점수 추이 보기"});
     const refused=list.filter(model=>model.state==="rejected");
@@ -228,7 +228,7 @@ export function attentionByAsset(models:MonitoredModel[],sources:Source[]|null,d
   for(const item of departures){
     const since=clockText(item.since);
     const amount=(value:number)=>value.toLocaleString("ko-KR",{maximumSignificantDigits:3});
-    const range=item.usual?"기록 초반의 비교 범위 "+amount(item.usual.low)+"~"+amount(item.usual.high)+(item.unit?" "+item.unit:""):"기록 초반과 비교";
+    const range=item.usual?"초기 범위 "+amount(item.usual.low)+"~"+amount(item.usual.high)+(item.unit?" "+item.unit:""):"기록 초기와 비교";
     const change=item.kind==="level-change"?"일정하던 값이 달라짐":item.direction==="down"?"기준 범위보다 낮아짐":item.direction==="up"?"기준 범위보다 높아짐":"기준 범위 밖의 값";
     add(item.assetId,{id:"departure:"+item.channel,kind:"departure",label:(item.label??item.channel)+" · "+change,
       detail:range+" · 변화 시작 "+since,departure:item,

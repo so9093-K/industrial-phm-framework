@@ -223,7 +223,7 @@
       </label>
       {#if result?.operation}{@const operating=result.operation}
       <label>비교할 운전 상태
-        <select aria-label="비교할 운전 수준" value={level==="auto"?String(result.operatingLevel??"all"):level} onchange={event=>{level=event.currentTarget.value;rememberSelection();void analyze();}}>
+        <select aria-label="비교할 부하" value={level==="auto"?String(result.operatingLevel??"all"):level} onchange={event=>{level=event.currentTarget.value;rememberSelection();void analyze();}}>
           <option value="all">모든 운전 상태</option>
           {#each operating.levels as _,i(i)}<option value={String(i+1)}>{bandName(operating,i+1)} 중의 값</option>{/each}
         </select>

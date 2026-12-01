@@ -32,9 +32,9 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
   current?: RmsReading | null;
   /** 조사 화면이 같은 변화를 고르는 열쇠(summary_change). 모니터링 중이면 그 판정 위치(record_until)의 기록에서만 맞는다. */
   ref?: string;
-  /** operation: 운전 수준별 비율이 초기 날들과 달라진 날들. 값은 전류의 모든 수준 평균이다. */
+  /** operation: 부하별 비율이 초기 날들과 달라진 날들. 값은 전류의 모든 수준 평균이다. */
   kind?: "operation";
-  /** 운전 수준별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
+  /** 부하별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
   shares?: {name: string; before: number; after: number}[];
   /** 이 변화가 들어 있는 운전 방식 변화(관제 카드가 그 사실을 함께 적는다). */
   during?: FleetChange | null;
@@ -54,7 +54,7 @@ export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live:
   companion: FleetGroup | null;
   /** 이 설비의 특이사항에 남긴 판단(reviewKey별). 읽지 못하면 비어 있다. */
   judgments?: Record<string, Judgment>;
-  /** 부하 신호로 나눈 운전 수준과 시간대별 비율. 있으면 부하 신호 대신 운전 수준 띠를 그린다. */
+  /** 부하 신호로 나눈 부하와 시간대별 비율. 있으면 부하 신호 대신 부하 띠를 그린다. */
   operation?: Operation | null};
 
 function invalid(): never { throw new Error("설비 관측의 형식이 올바르지 않습니다."); }
@@ -159,7 +159,7 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
         ...(item.period ? {period: {from: Date.parse(item.period.from), to: Date.parse(item.period.to)}} : {}),
         from: Date.parse(item.start), to: Date.parse(item.end), before: item.reference ?? null, after: item.typical ?? null};
     });
-    // 띠로 그릴 운전 수준: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).
+    // 띠로 그릴 부하: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).
     return {changes, operation: record.operation.length === 1 ? record.operation[0] : null};
   }
   if (until !== null) query.set("acquisition_until", String(Math.floor(until)));
@@ -173,7 +173,7 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
     current: change.to === record.last ? record.currentAxes?.[change.feature] ?? null : null}))};
 }
 
-/** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 운전 수준 띠에 그리므로 든다.
+/** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 부하 띠에 그리므로 든다.
  * 다른 신호의 변화는 설비 화면이 시기별로 모두 보여 준다. */
 export function groupChanges(group: FleetGroup, found: FleetChange[]): FleetChange[] {
   const keys = new Set(group.series.map(row => row.key));

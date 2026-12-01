@@ -3,7 +3,7 @@
   import {readAcquisitionTrend,type AcquisitionTrend} from "../acquisition-trend";
   import type {FeatureSource} from "../acquisition-profile";
   import type {Spans} from "../spectrum";
-  import {measurementLabel,measurementScale,elapsedText} from "../time-axis";
+  import {acquisitionAt,measurementLabel,measurementScale,elapsedText} from "../time-axis";
   import {measure,yTicks} from "../chart-axis";
   import {periodOnset} from "../analysis-messages";
   import StatusNotice from "./StatusNotice.svelte";
@@ -85,7 +85,7 @@
           <span class={"tag "+key} style:left={at(spans[key as "a"|"b"].from)+"%"}>{key==="a"?names.a:names.b}</span>
         {/each}
         {#if usual}<span class="tag usual-tag" style:top={plot.y(usual.high)/220*100+"%"}>{names.a} 범위</span>{/if}
-        {#if plot.onset}<span class="note" class:leftward={at(plot.onset.first)>60} style:left={at(plot.onset.first)+"%"}>{plot.onset.first}번째 측정{plot.onset.stayed?"부터":"에서"} 비교 범위 밖</span>{/if}
+        {#if plot.onset}<span class="note" class:leftward={at(plot.onset.first)>60} style:left={at(plot.onset.first)+"%"}>{acquisitionAt(plot.onset.first,read.periodSeconds)}{plot.onset.stayed?"부터":"에"} 초기 범위 밖</span>{/if}
         </div>
         {#snippet footer()}<XAxis lo={plot.first} hi={plot.last} scale={measurementScale(read.periodSeconds)}
           note={read.periodSeconds?"경과 시간 · 측정 간격 "+elapsedText(read.periodSeconds):"측정 회차"}/>{/snippet}

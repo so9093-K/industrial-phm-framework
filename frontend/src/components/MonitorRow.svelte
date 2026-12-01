@@ -7,7 +7,7 @@
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
-  import {elapsedText} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, measurementLabel} from "../time-axis";
   import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
   import TrendChart from "./TrendChart.svelte";
@@ -72,17 +72,18 @@
     if (!rms || !lead || lead.kind === "operation") return null;
     const direction = vibrationDirection(lead.label);
     if (!direction) return null;
-    // 현상은 설비의 말로('베어링 진동이 커졌습니다'), 어느 방향 센서의 어느 측정부터인지는 그 아래에 적는다.
-    const when = direction + " 진동 · " + (lead.from === lead.to ? `${lead.from}번째 측정`
-      : continuing ? `${lead.from}번째 측정부터` : changeRange(lead, group.axis));
+    const timeOf = (x: number) => acquisitionAt(x, group.periodSeconds);
+    const when = lead.from === lead.to ? measurementLabel(lead.from, group.periodSeconds)
+      : continuing ? measurementLabel(lead.from, group.periodSeconds) + "부터" : acquisitionSpan(lead.from, lead.to, group.periodSeconds);
     const points = series.find(row => row.key === lead.key)?.points ?? [];
     const at = points.findIndex(point => point.x === lead.to);
     const end = points[at], prior = points[at - 1];
     // A sampled trend may skip measurements. Describe a jump only between adjacent measured points.
     const jump = now && end?.value === now.value && prior?.x === end.x - 1
       ? lastJump([{at: prior.x, value: prior.value}, {at: end.x, value: end.value}], lead.up ? "up" : "down") : null;
-    return {headline: subject(plotName) + (lead.up ? " 커졌습니다." : " 작아졌습니다."), when, jump,
-      latest: replaying ? `${lead.to}번째 측정` : "마지막 측정"};
+    const latest = replaying ? (group.periodSeconds ? timeOf(lead.to) + " 시점" : timeOf(lead.to))
+      : group.periodSeconds ? "마지막 측정(" + timeOf(lead.to) + ")" : "마지막 측정";
+    return {headline: subject(direction + " 진동") + (lead.up ? " 커졌습니다." : " 작아졌습니다."), when, jump, latest};
   });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
@@ -90,9 +91,9 @@
     ? Math.min(until ?? group.record.to, lastFocus.x + (group.bucketMs ?? 0)) : readAt);
 
   const short = (at: number) => group.axis === "time" ? clockText(at)
-    : Math.floor(at) + "번째" + (group.periodSeconds ? " · " + elapsedText((Math.floor(at) - 1) * group.periodSeconds) : "");
+    : acquisitionAt(Math.floor(at), group.periodSeconds);
   // 부하 신호(전류): 전압 그래프 바로 아래 같은 시간축에. 모니터링 중이면 같은 시점까지만 그린다.
-  // 운전 수준을 알면 전류 평균선 대신 운전 수준 띠를 그린다. 두 수준을 오가는 칸의 평균은 실제로 돌지 않은 값이다.
+  // 부하를 알면 전류 평균선 대신 부하 띠를 그린다. 두 수준을 오가는 칸의 평균은 실제로 돌지 않은 값이다.
   const companion = $derived(read.companion);
   const operation = $derived(read.operation ?? null);
   const operated = $derived(lead?.kind === "operation" ? lead : lead?.during ?? null);
@@ -109,13 +110,13 @@
   const distinctLines = $derived(group.axis === "time" && series.length === 3);
   const onsetLink = $derived.by(() => {
     if (!lead || !activity || lead.from < lo || lead.from > hi || !series.some(row => row.points.length)) return undefined;
-    const text = vibrationChange ? `${lead.from}번째 측정부터` : undefined;
+    const text = vibrationChange ? acquisitionAt(lead.from, group.periodSeconds) + "부터" : undefined;
     return {href: activity.href, label: text ? `${text} 변화 조사 · ${name}` : name + " 특이사항 상세",
       title: short(lead.from) + "부터의 특이사항", text, onOpen: onPause};
   });
   function chatPoint(at: number | null): MonitorChatPoint | null {
     if (at === null) return null;
-    const label = group.axis === "time" ? clockText(at) : Math.floor(at) + "번째 측정";
+    const label = group.axis === "time" ? clockText(at) : acquisitionAt(Math.floor(at), group.periodSeconds);
     return {point: {at, axis: group.axis, label}, clear: () => { if (picked === at) picked = null; }};
   }
   function pick(at: number | null) {
@@ -137,18 +138,17 @@
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
             {#if vibrationChange}
-              <span class="change-head"><strong>{vibrationChange.headline}</strong>
-                <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
+              <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
+              <small class="change-values">{vibrationChange.when}</small>
               {#if now}
                 <span class="change-values"><b>{measure(now.reference, group.unit)} → {measure(now.value, group.unit)}</b>
-                  <small>초기의 약 {now.ratioLabel}</small></span>
+                  <small>기록 초기의 약 {now.ratioLabel}</small></span>
               {:else if shownBefore !== null && shownAfter !== null}
                 <span class="change-values"><b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b></span>
               {/if}
-              <small class="change-values">{vibrationChange.when}</small>
-              {#if now && vibrationChange.jump}<small class="change-values">{vibrationChange.latest}에서 {measure(vibrationChange.jump.before, group.unit)} → {measure(now.value, group.unit)}로 {lead.up ? "크게 올랐습니다." : "크게 줄었습니다."}</small>{/if}
+              {#if now && vibrationChange.jump}<small class="change-values">{vibrationChange.latest} 값은 {measure(now.value, group.unit)}, 직전 값은 {measure(vibrationChange.jump.before, group.unit)}입니다.</small>{/if}
             {:else}
-              <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식이 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong>
+              <span class="change-head"><strong>{lead.kind === "operation" ? "부하가 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong>
                 <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
               <span class="change-values">
                 {#if lead.kind === "operation"}
@@ -157,13 +157,13 @@
                   <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
                 {/if}
                 <small>
-                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis)}
+                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
                 </small>
               </span>
-              {#if now}<small class="change-note">마지막 값은 초기의 약 {now.ratioLabel}입니다.</small>{/if}
+              {#if now}<small class="change-note">마지막 값은 기록 초기의 약 {now.ratioLabel}입니다.</small>{/if}
             {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
-            {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 운전 방식 변화 · {shareText(lead.during.shares[0])}</small>{/if}
+            {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
             <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
             {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
           </div>
@@ -208,7 +208,7 @@
               class:dashed={distinctLines && index === 1} class:dotted={distinctLines && index === 2}></i>{rms ? vibrationDirection(row.label) ?? plotName : series.length > 1 ? row.short : plotName}</dt>
               <dd title={point?"":"해당 구간에 측정값 없음"}>{point?measure(point.value,group.unit,group.unit==="V"?4:3):"—"}</dd></div>
           {/each}
-          {#if operation}<div class="load"><dt>운전 수준</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
+          {#if operation}<div class="load"><dt>부하</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
           {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{measurementName(companion.label)}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
         </dl>
       </div>
@@ -217,9 +217,9 @@
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation}
-        <p class="load-label lane-label"><span>운전 수준(전류)</span>
+        <p class="load-label lane-label"><span>부하(전류)</span>
           {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{bandName(operation, band)}</span>{/if}{/each}
-          {#if operationMarks.length}<span><i class="mark-key"></i>운전 방식이 초기와 다른 날</span>{/if}</p>
+          {#if operationMarks.length}<span><i class="mark-key"></i>부하가 초기와 다른 날</span>{/if}</p>
         <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}

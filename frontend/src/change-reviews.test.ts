@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {parseChangePage} from "./change-reviews.ts";
 
 test("a stored change judged within one operating level can be read back", () => {
-  // 운전 수준별로 판단한 변화(공기압축기 1306의 R상전압)는 스냅샷에 운전 수준 표 없이 저장된다.
+  // 부하별로 판단한 변화(공기압축기 1306의 R상전압)는 스냅샷에 부하 표 없이 저장된다.
   const key = "a".repeat(64);
   const finding = {review_key: key, key: "b".repeat(64), channel: "R상전압", label: "R상전압", unit: "V", direction: "up", kind: "departure",
     start: "2020-10-04T09:19:44+09:00", end: "2020-10-05T07:31:42+09:00", value: 227.8, reason: "sustained",

@@ -299,7 +299,7 @@
 <section class="monitor" aria-label="데이터셋 관제">
   <header class="bar">
     <h1>설비 모니터링 <span>{assets.length}대</span></h1>
-    <div class="status"><span>목록 갱신 {checkedAt}</span><button type="button" class="ui-button quiet" onclick={onRefresh}>새로고침</button>
+    <div class="status"><span>갱신 {checkedAt}</span><button type="button" class="ui-button quiet" onclick={onRefresh}>새로고침</button>
       <a class="ui-button quiet" href={systemUrl("connections")}>데이터 추가</a></div>
   </header>
 

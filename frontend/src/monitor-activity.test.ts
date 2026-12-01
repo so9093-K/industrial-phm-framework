@@ -17,8 +17,8 @@ test("a replay entry follows the graph range and keeps its bounded question scop
   const lead = monitorLead([change], 95)!;
   const entry = changeActivity("record", "베어링", read, group, lead, {kind: "vibration", until: 95}, "http://local");
   assert.equal(lead.to, 95);
-  assert.equal(entry.detail, "76–95번째 측정");
-  assert.equal(entry.question?.range, "76–95번째 측정");
+  assert.equal(entry.detail, "1시간 15분 ~ 1시간 34분");
+  assert.equal(entry.question?.range, "1시간 15분 ~ 1시간 34분");
   const href = new URL(entry.href, "http://local");
   assert.equal(href.searchParams.get("summary_change"), "selected-change");
   assert.equal(href.searchParams.get("acquisition_until"), "95");

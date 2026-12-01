@@ -17,7 +17,7 @@ export type FoundInterval = {
   /** 기록 전체의 표시용 계열과, 판단한 값이 기록 전체와 어떻게 다른지. */
   overview?: OverviewRow[]; overviewKind?: OverviewKind;
   reviewKey?: string; context?: RecordContext | null; bucketSeconds?: number | null;
-  /** operation: 하루의 운전 수준별 비율이 초기 날들의 범위를 벗어난 날들(값은 전류의 모든 수준 평균). */
+  /** operation: 하루의 부하별 비율이 초기 날들의 범위를 벗어난 날들(값은 전류의 모든 수준 평균). */
   kind?: "departure" | "level-change" | "operation";
   /** The operating level the change was judged within, when the source's levels are known. */
   band?: number | null;
@@ -40,7 +40,7 @@ export type FoundInterval = {
  * level, as found in the record's own current. */
 export type Operation = {
   key: string; label: string; unit: string | null; context?: RecordContext | null;
-  /** 운전 수준을 나눈 신호(예: 전류평균)의 채널. 조사 화면이 같은 시간축에 그 추이를 그린다. */
+  /** 부하를 나눈 신호(예: 전류평균)의 채널. 조사 화면이 같은 시간축에 그 추이를 그린다. */
   channel?: string | null;
   stoppedBelow: number;
   levels: {low: number; high: number | null; typical: number}[];
@@ -211,13 +211,13 @@ export function bandRange(operation: LevelNames, band: number): string {
   const level = operation.levels[band - 1];
   return level.high === null ? about(level.low) + unit + " 이상" : about(level.low) + "~" + about(level.high) + unit;
 }
-/** 운전 수준의 색: 정지는 회색, 운전은 한 색의 옅음(낮은 전류)~짙음(높은 전류). */
+/** 부하의 색: 정지는 회색, 운전은 한 색의 옅음(낮은 전류)~짙음(높은 전류). */
 export function levelColors(levels: number): string[] {
   const ramp = ["#b3dbe5", "#7cbccd", "#4a9bb3", "#1f7690", "#0b5068"];
   return ["#c3ccd2", ...Array.from({length: levels}, (_, index) =>
     ramp[levels === 1 ? 2 : Math.round(index * (ramp.length - 1) / (levels - 1))] ?? ramp[ramp.length - 1])];
 }
-/** 한 시각이 든 시간 칸의 운전 수준별 비율(그 칸에 측정이 없으면 null). */
+/** 한 시각이 든 시간 칸의 부하별 비율(그 칸에 측정이 없으면 null). */
 export function sharesAt(operation: Pick<Operation, "timeline" | "bucketSeconds">, at: number): number[] | null {
   const width = operation.bucketSeconds * 1000;
   const bucket = operation.timeline.find(row => { const start = Date.parse(row.at); return start <= at && at < start + width; });
@@ -233,7 +233,7 @@ export function shiftText(operation: Operation, shift: NonNullable<FoundInterval
   return "이 구간은 " + bandName(operation, band) + " " + percent(shift.interval[band])
     + (shift.baseline ? " · 처음 30%에는 " + percent(shift.baseline[band]) : "");
 }
-/** 운전 수준별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
+/** 부하별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
 export function shareChanges(operation: LevelNames, shift: NonNullable<FoundInterval["operation"]>): {name: string; before: number; after: number}[] {
   const before = shift.baseline, after = shift.interval;
   if (!before || !after || before.length !== after.length) return [];
@@ -277,7 +277,7 @@ export function findingText(item: FoundInterval, bucketSeconds: number | null): 
     when: clock(item.start) + " ~ " + clock(item.end) + (seconds >= 60 ? " (약 " + elapsedText(seconds) + ")" : ""),
     what: item.reference !== null && item.typical !== null
       ? (item.kind === "level-change" ? "일정하던 값의 변화 · " : "대표값 ") + value(item.reference, null) + " → " + value(item.typical, item.unit)
-      : item.label + " · 기록 처음 30%의 비교 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
+      : item.label + " · 초기 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
       + ")보다 " + (down ? "낮았습니다" : "높았습니다") + " · " + mean + "가장 " + (down ? "낮을" : "높을") + " 때 "
       + value(item.value, item.unit),
   };
@@ -356,7 +356,7 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
 }
 
 const WHY: Record<Exclude<SignalState, "scored" | "level-change">, string> = {
-  "short-baseline": "기록 처음 30%의 값이 너무 적어 비교 범위를 정하지 못함",
+  "short-baseline": "기록 초기의 값이 너무 적어 초기 범위를 정하지 못함",
   constant: "초기와 이후 기록에서 같은 값이 유지됨",
   cumulative: "누적값이라 기록 처음 대비 변화로 판단하지 않음",
   copied: "일부 기간에 다른 항목의 값이 기록되어 변화로 판단하지 않음",

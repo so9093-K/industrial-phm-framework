@@ -347,7 +347,7 @@ def operator_explanation_context(context: dict[str, Any]) -> dict[str, Any]:
             "높을수록 더 다릅니다."
         )
         facts.append(
-            f"모델 기준 {_n(output.get('threshold'))} "
+            f"이상 판정 기준 {_n(output.get('threshold'))} "
             f"{'초과' if output.get('exceeds_threshold') else '이하'}입니다. "
             "정상·고장 판정이 아닙니다."
         )
@@ -455,11 +455,11 @@ def explanation_facts(
             "고장 확률이나 진단이 아닙니다."
         )
         facts.append(
-            f"점수 {_n(score)}는 모델 기준 {_n(threshold)}"
+            f"점수 {_n(score)}는 이상 판정 기준 {_n(threshold)}"
             + (
                 " 를 초과했습니다. 고장 판정이 아닙니다."
                 if output.get("exceeds_threshold")
-                else " 이하입니다. 모델 기준 이하는 '정상' 판정이 아닙니다."
+                else " 이하입니다. 이상 판정 기준 이하는 '정상' 판정이 아닙니다."
             )
         )
         contributions = output.get("feature_contributions")

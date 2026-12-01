@@ -1,6 +1,6 @@
 /** 설비 시간축: 한 설비에서 찾은 변화, 그때의 운전 상태을 같은 가로축에 모은다.
  * 시간이 겹치는 변화는 한 시기로 묶어, 무엇이 먼저였고 무엇이 함께 변했는지 그래프에서 보이게 한다.
- * 새 계산은 하지 않는다. 서버가 준 변화 구간·운전 수준 시간표를 배치만 한다. */
+ * 새 계산은 하지 않는다. 서버가 준 변화 구간·부하 시간표를 배치만 한다. */
 
 export type Span = {from: number; to: number};
 export type TimelinePoint = {x: number; value: number; join?: boolean};
@@ -18,7 +18,7 @@ export type TimelineLane = {
   values?: {before:number|null;after:number|null;latest:{value:number;at:number;ratioLabel?:string}|null};
   /** 진동 변화 구간의 앞 절반·뒤 절반에 움직인 양: 빨라지는지 느려지는지 그래프에 그대로 적는다. */
   halves?: {from:number;to:number;change:number}[] | null;
-  /** 운전 방식 변화: 운전 수준별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
+  /** 운전 방식 변화: 부하별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
   shares?: {name:string;before:number;after:number}[] | null;
 };
 /** 시간이 겹치는 변화를 한 시기로 묶는다. 시기는 시작 순서이고, 시기 안의 변화도 시작 순서다. */

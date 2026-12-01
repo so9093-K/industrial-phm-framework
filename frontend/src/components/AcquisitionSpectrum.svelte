@@ -8,7 +8,7 @@
   import SpectrumWaterfall from "./SpectrumWaterfall.svelte";
   import FrequencyPlot from "./FrequencyPlot.svelte";
   import type {AcquisitionTiming} from "../asset-data";
-  import {measurementLabel} from "../time-axis";
+  import {acquisitionSpan, measurementLabel} from "../time-axis";
   import {measurementLinks} from "../measurement-links";
   import {measure} from "../chart-axis";
   import {aroundBand,comparisonBand,frequencyLabel,relativePower,type FrequencyRange} from "../frequency-view";
@@ -183,7 +183,7 @@
           : frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역의 " + channel.label + " 에너지 비중이 줄었습니다."}</p>
         <p class="share-line">이 대역의 에너지 비중 · {names.a} {measure(band.a*100,"%")} → {names.b} {measure(band.b*100,"%")}</p>
       </div>{/if}
-      <div class="period-controls"><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p><AnalysisControls title="비교 기간">
+      <div class="period-controls"><p>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</p><AnalysisControls title="비교 기간">
       {#snippet children(close)}{#if acquisition&&spans}
         <div class="periods">{#each PERIODS as name(name)}
           <AcquisitionRange {name} span={spans[name]} first={acquisition.first} last={acquisition.last} {period} onChange={(edge,value)=>change(name,edge,value)}/>
@@ -213,7 +213,7 @@
       {#if selectionNotice}<p class="selection-notice" role="status">{selectionNotice}</p>{/if}
       <div class="spectrum-investigation" class:measurement-view={viewMode==="measurement"}>
         <section class="spectrum-curve" aria-label={viewMode==="measurement"?"선택 측정의 스펙트럼":"두 기간의 평균 스펙트럼"}>
-          <h3>{viewMode==="measurement"?(selected===null?"측정을 선택하세요":selected+"번째 측정의 주파수"):"두 기간의 평균 스펙트럼"}</h3>
+          <h3>{viewMode==="measurement"?(selected===null?"측정을 선택하세요":measurementLabel(selected,period)+" 측정의 주파수"):"두 기간의 평균 스펙트럼"}</h3>
           {#if plotSeries.length}
             <FrequencyPlot frequencies={viewMode==="measurement"?waterfall!.frequencies:result.frequencies} series={plotSeries} {domain} {band}
               height={viewMode==="measurement"?240:150} floor={viewMode==="measurement"||decibel?-60:0}
@@ -240,7 +240,7 @@
           </select></label>
           {#if linked.find(link=>link.key==="model")}<a href={linked.find(link=>link.key==="model")!.href}>원본 파형·모델 보기 →</a>{/if}
           <details class="use-measurement"><summary>이 측정으로 비교</summary><div>
-            <span>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</span>
+            <span>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</span>
             <button class="ui-button" type="button" onclick={()=>useMeasurement("a")}>{toward(names.a)} 사용</button>
             <button class="ui-button" type="button" onclick={()=>useMeasurement("b")}>{toward(names.b)} 사용</button>
           </div></details>

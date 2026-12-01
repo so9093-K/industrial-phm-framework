@@ -416,20 +416,18 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             f"{last_day.month}월 {last_day.day}일({_WEEKDAYS[last_day.weekday()]})까지 "
             f"{change.get('days')}일"
         )
-        # 값이 아니라 운전 방식이 달라진 날들이다. 비율은 '운전 수준별 측정 비율'로 함께 준다.
-        card["무엇이 달라졌나"] = (
-            "하루의 운전 수준별 측정 비율이 초기 날들의 범위를 벗어난 날이 이어짐"
-        )
+        # 값이 아니라 운전 방식이 달라진 날들이다. 비율은 '부하별 측정 비율'로 함께 준다.
+        card["무엇이 달라졌나"] = "하루의 부하별 측정 비율이 초기 날들의 범위를 벗어난 날이 이어짐"
     before, after = change["reference_value"], change["typical_value"]
     compared = (
-        "초기 → 특이사항 구간 (모든 운전 수준의 평균)"
+        "초기 → 특이사항 구간 (모든 부하의 평균)"
         if change.get("kind") == "operation"
         else "초기 → 특이사항 구간"
     )
     if before is not None and after is not None:
         band = change.get("band")
         if operation and band is not None and 0 < band <= len(operation["levels"]):
-            # 한 운전 수준의 측정끼리 견준 값이다. 화면 제목('약 11 A 운전일 때')처럼 값 옆에
+            # 한 부하의 측정끼리 견준 값이다. 화면 제목('약 11 A 운전일 때')처럼 값 옆에
             # 붙인다. 따로 두었더니 모델이 다른 부하로 돈 마지막 값과 견주었다.
             level = operation["levels"][band - 1]
             unit_name = f" {operation['unit']}" if operation.get("unit") else ""
@@ -552,7 +550,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **pointed,
         "특이사항": card,
         **({"함께 관찰한 변화": f"{compared}: {common_shift}"} if common_shift else {}),
-        **({"운전 수준별 측정 비율 (초기 → 특이사항 구간)": levels} if levels else {}),
+        **({"부하별 측정 비율 (초기 → 특이사항 구간)": levels} if levels else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
         **({"지금 초기 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),

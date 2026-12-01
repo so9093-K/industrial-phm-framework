@@ -5,7 +5,7 @@
   import {measure} from "../chart-axis";
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
-  import {elapsedText, measurementScale, measurementLabel} from "../time-axis";
+  import {acquisitionAt, elapsedText, measurementLabel, measurementScale} from "../time-axis";
   import {loadAcquisitionOptions, type AcquisitionOptions} from "../acquisition-outlook";
   import {readAcquisitionTrend, trendChart, type AcquisitionTrend} from "../acquisition-trend";
   import StatusNotice from "./StatusNotice.svelte";
@@ -109,7 +109,7 @@
         {#each options.features as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
       </select>
     </label>
-    <p class="context">{options.first}–{options.last}번째 측정 · {options.count}회{options.recordedPeriod === null ? "" : " · 측정 간격 " + elapsedText(options.recordedPeriod)}</p>
+    <p class="context">{options.recordedPeriod === null ? "측정 " + options.count + "회" : "기록 " + elapsedText((options.last - 1) * options.recordedPeriod) + " · " + elapsedText(options.recordedPeriod) + "마다 측정"}</p>
     </div>
     <div class="analysis-body">
     {#if trendState === "loading"}
@@ -150,9 +150,9 @@
         </div>
         {#if chosen !== null && options}
           <aside class="reading-inspector"><section class="pick" aria-label="선택한 측정">
-            <h3 title={measurementLabel(chosen,period)}>{chosen}번째 측정</h3>
+            <h3>{measurementLabel(chosen,period)}</h3>
             <p class="reading-value">{chosenPoint ? measure(chosenPoint.value, trend.unit) : "값은 원본에서 확인"}</p>
-            {#if latest && latest.ordinal !== chosen}<p class="context">마지막 측정 · {latest.ordinal}번째 · {measure(latest.value,trend.unit)}</p>{/if}
+            {#if latest && latest.ordinal !== chosen}<p class="context">마지막 측정 · {acquisitionAt(latest.ordinal,period)} · {measure(latest.value,trend.unit)}</p>{/if}
             <p class="pick-links">
               {#each measurementLinks(assetId, chosen, {first: options.first, last: options.last, feature, bindingId: trend.bindingId}, "trend") as item (item.key)}
                 <a href={item.href}>{item.label} →</a>

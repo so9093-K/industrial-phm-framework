@@ -1,4 +1,5 @@
 import {measure} from "./chart-axis.ts";
+import {acquisitionSpan} from "./time-axis.ts";
 import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
 import {plainLabel} from "./change-story.ts";
@@ -45,24 +46,24 @@ export function caughtUp(lead: FleetChange, group: FleetGroup, until: number, an
   return {...lead, to: last.x, current: {...lead.current, value: last.value, ratioLabel}};
 }
 
-/** '약 62 A 운전 비율 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
+/** 부하가 바뀐 날들의 전류 구간별 측정 비율. */
 export const shareText = (row: {name: string; before: number; after: number}) =>
-  row.name + " 비율 " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
+  row.name + " 비중 " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
 
-export function changeRange(change: FleetChange, axis: FleetGroup["axis"]): string {
-  // 운전 방식은 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').
+export function changeRange(change: FleetChange, axis: FleetGroup["axis"], period: number | null = null): string {
+  // 부하 변화는 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').
   if (change.kind === "operation") return dayText(change.from, true) + " ~ " + dayText(change.to - 1, true)
     + " · " + Math.round((change.to - change.from) / 86_400_000) + "일";
   if (axis === "time") return change.from === change.to ? clockText(change.from) : spanText(change.from, change.to);
-  return (change.from === change.to ? change.from : `${change.from}–${change.to}`) + "번째 측정";
+  return acquisitionSpan(change.from, change.to, period);
 }
 
 export function changeActivity(assetId: string, name: string, read: FleetRead, group: FleetGroup, change: FleetChange,
   scope: PlaybackScope | null, origin: string): ChangeActivity {
   const href = read.live ? change.href ?? read.href : investigationHref(assetId, group, scope?.until ?? null, change);
   const operation = change.kind === "operation";
-  const title = operation ? "운전 방식" : plainLabel(change.label, change.channel);
-  const range = changeRange(change, group.axis);
+  const title = operation ? "부하" : plainLabel(change.label, change.channel);
+  const range = changeRange(change, group.axis, group.periodSeconds ?? null);
   const before = change.current?.reference ?? change.before, after = change.current?.value ?? change.after;
   const value = operation ? (change.shares?.[0] ? shareText(change.shares[0]) : "")
     : before !== null && after !== null ? `${measure(before, group.unit, 3)} → ${measure(after, group.unit, 3)}` : "";

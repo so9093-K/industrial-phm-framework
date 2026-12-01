@@ -229,7 +229,7 @@
           aria-current={route.tab===item.tab && (item.method===null||item.method===method)?"page":undefined}>{item.label}</a>
       {/each}
       <!-- 어떤 특이사항을 보고 있는지는 탭 줄 오른쪽에 한 줄로. 따로 한 줄을 차지하면 결과가 그만큼 아래로 밀렸다. -->
-      <span class="nav-context">{#key route.tab+":"+method+":"+kind}<InvestigationContext search={location.search}/>{/key}</span>
+      <span class="nav-context">{#key route.tab+":"+method+":"+kind}<InvestigationContext search={location.search} period={data?.vibration?.timing?.periodSeconds ?? null}/>{/key}</span>
       {#if chatAvailable}
         <button type="button" class="ui-button ai-toggle" bind:this={chatToggle} aria-expanded={chatOpen} aria-controls={chatOpen?"analysis-questions":undefined} onclick={toggleChat}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>

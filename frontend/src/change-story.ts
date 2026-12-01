@@ -37,8 +37,6 @@ export type ChangeFacts = {
 const PLAIN_FEATURES: [suffix: string, term: RegExp, plain: string][] = [
   [".rms", / RMS$/, " 크기 (RMS)"], [".excess_kurtosis", / 초과 첨도$/, " 충격성 (첨도)"],
   [".skewness", / 왜도$/, " 치우침 (왜도)"], [".crest_factor", / 파고율$/, " 피크 배율 (파고율)"],
-  [".standard_deviation", / 표준편차$/, " 변동 크기 (표준편차)"], [".std", / 표준편차$/, " 변동 크기 (표준편차)"],
-  [".peak_to_peak", / 피크-피크$/, " 최대·최소 차이 (피크-피크)"],
 ];
 /** 진동 특징 이름은 쉬운 말을 앞에, 계산 이름을 괄호에 둔다: "수직 진동 초과 첨도" → "수직 진동 충격성 (첨도)". */
 export function plainLabel(label: string, feature?: string | null): string {
@@ -71,13 +69,14 @@ export function rise(label: string, up: boolean): string {
 }
 /** '전압이 초기보다 4.26 V(1.9%) 높아졌습니다.' · '진동이 초기의 약 10.1배로 커졌습니다.' */
 export function changeSentence(label: string, value: number, reference: number | null, unit: string | null, up: boolean): string {
-  const noun = subject(quantityName(label));
-  const said = versusStart(value, reference, unit);
-  if (!said) return noun + " 초기보다 " + rise(label, up) + ".";
+  // 문장 안에서는 '기록 초기'라고 쓴다. '초기'만으로는 언제를 가리키는지 읽히지 않는다.
+  const noun = subject(quantityName(label)), base = "기록 초기";
+  const said = versusStart(value, reference, unit, base);
+  if (!said) return noun + " " + base + "보다 " + rise(label, up) + ".";
   if (said.endsWith("배")) return noun + " " + said + "로 " + rise(label, true) + ".";
-  if (said.endsWith("%") && said.startsWith("초기의")) return noun + " " + said + "로 " + rise(label, false) + ".";
+  if (said.endsWith("%") && said.startsWith(base + "의")) return noun + " " + said + "로 " + rise(label, false) + ".";
   if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice(0, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
-  if (said.endsWith("같음")) return noun + " 초기와 같습니다.";
+  if (said.endsWith("같음")) return noun + " " + base + "와 같습니다.";
   return noun + " " + said + ".";
 }
 

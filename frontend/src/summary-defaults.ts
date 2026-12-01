@@ -73,7 +73,7 @@ export function relationPair(found: RecordFindings, ids: string[]):
   return null;
 }
 
-/** 두 기간 비교를 탭에서 바로 열었을 때의 기본값: 상태 요약의 대표 변화와 같은 신호·기록·운전 수준과
+/** 두 기간 비교를 탭에서 바로 열었을 때의 기본값: 상태 요약의 대표 변화와 같은 신호·기록·부하와
  * 기간(판단에 쓴 기록 처음 30%를 A, 변화 구간을 B)을 쓴다. 대표 변화를 이 화면이 다룰 수 없으면 null. */
 export function comparisonDefault(found: RecordFindings, ids: string[]):
   {channel: string; focus: SourceFocus | null; periods: Periods; level: number | null} | null {

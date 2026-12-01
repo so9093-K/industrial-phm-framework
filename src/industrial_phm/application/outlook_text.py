@@ -372,7 +372,7 @@ def _model_text(model: dict[str, Any]) -> str:
     )
     text = f"{model_label(model['package_id'])} · {where} 점수 {num(latest['score'])}"
     if isinstance(latest.get("threshold"), (int, float)):
-        text += f" · 모델 기준 {num(latest['threshold'])} " + (
+        text += f" · 이상 판정 기준 {num(latest['threshold'])} " + (
             "초과" if latest.get("exceeds") else "이하"
         )
     acquisitions = model["step_kind"] == "acquisition-snapshot"
@@ -391,17 +391,19 @@ def _model_text(model: dict[str, Any]) -> str:
     total = model.get("exceeding")
     if first:
         text += (
-            f" · 모델 기준 초과 {total}회" if isinstance(total, int) else " · 모델 기준 초과"
+            f" · 이상 판정 기준 초과 {total}회"
+            if isinstance(total, int)
+            else " · 이상 판정 기준 초과"
         ) + (f" (처음 {where_first(first)})")
     elif total == 0:
-        text += " · 모델 기준 초과 없음"
+        text += " · 이상 판정 기준 초과 없음"
     if run is not None:
         start = (
             _clock(run["start_at"])
             if not acquisitions and run.get("start_at")
             else "#" + str(run["start_position"])
         )
-        text += f" · {start} 이후 모델 기준 초과 {run['steps']}회"
+        text += f" · {start} 이후 이상 판정 기준 초과 {run['steps']}회"
     recent = model["recent"]
     return text + f" · 최근 {recent['results']}개 중 {recent['exceeding']}개 초과"
 
@@ -462,12 +464,12 @@ def _links(outlook: dict[str, Any]) -> str | None:
         start, count = crossings or (None, None)
         if start is None:
             quiet += 1
-            parts.append(f"{name} 모델 기준 초과 없음")
+            parts.append(f"{name} 이상 판정 기준 초과 없음")
             continue
         gap, same = _gap(outlook, start, since)
         agreeing += same
         parts.append(
-            f"{name} {place(outlook, start)} 이후 모델 기준 초과"
+            f"{name} {place(outlook, start)} 이후 이상 판정 기준 초과"
             + (f" {count}회" if count is not None else "")
             + f" ({gap}"
             + (", 같은 무렵)" if same else ")")
@@ -578,7 +580,8 @@ def outlook_facts(outlook: dict[str, Any]) -> dict[str, str]:
         if len(models) > 1:
             over = sum(model["latest"].get("exceeds") is True for model in models)
             text += (
-                f" · 이상 탐지 모델 {len(models)}개 중 {over}개가 마지막 측정에서 모델 기준 초과"
+                f" · 이상 탐지 모델 {len(models)}개 중 {over}개가 "
+                "마지막 측정에서 이상 판정 기준 초과"
                 + (" (이상 탐지 모델끼리 다르게 말함)" if 0 < over < len(models) else "")
             )
         facts["model"] = text

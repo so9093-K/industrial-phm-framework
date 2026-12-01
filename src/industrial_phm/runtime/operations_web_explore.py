@@ -488,7 +488,7 @@ def _departures(
     if len(series) != 1:
         raise ValueError("choose one signal and its source record")
     baseline = (query.get("baseline") or ["first-30"])[0]
-    # 고른 신호 하나만 읽는다(운전 수준을 나눌 전류는 stream_records가 함께 읽는다). 설비의 모든
+    # 고른 신호 하나만 읽는다(부하를 나눌 전류는 stream_records가 함께 읽는다). 설비의 모든
     # 신호를 읽고 하나를 고르던 때는 기록 변화 찾기가 매번 약 9초 걸렸다.
     all_records, operations, levels = stream_records(
         history,
@@ -839,7 +839,7 @@ def record_overview(
 
     Args:
         points: 기록의 집계 구간 ``(시작, 끝, 평균)``. 모든 운전 상태를 포함한다.
-        judged: 변화를 판단한 집계 구간. 한 운전 수준의 값이거나 정지를 뺀 기록이다.
+        judged: 변화를 판단한 집계 구간. 한 부하의 값이거나 정지를 뺀 기록이다.
         bucket_seconds: 집계 구간 길이(초). 이보다 1.5배 넘게 벌어지면 빈 구간으로 본다.
         slots: 표시 칸 수.
 
@@ -930,7 +930,7 @@ def stream_records(
         read = source_levels(history, asset_id, stored, until=until)
         chosen, operating = read if read else (None, None)
         if chosen is not None and chosen[0] not in selected:
-            # 운전 수준은 그 출처의 전류로 나눈다. 고른 신호만 읽을 때도 전류를 함께 읽어, 모든
+            # 부하는 그 출처의 전류로 나눈다. 고른 신호만 읽을 때도 전류를 함께 읽어, 모든
             # 신호를 읽을 때와 같은 수준별 기록을 낸다.
             selected = [*selected, chosen[0]]
         main = identity(*chosen) if chosen else None
@@ -1293,7 +1293,7 @@ def _record_findings(
             companion_rows = sorted(candidates, key=companion_rank)[:3]
         trace = change_trace(judged[name], record["bucket_seconds"], item["start"], item["end"])
         operation = operations.get((record["source_id"], record["point_id"]))
-        # 같은 때의 부하(운전 수준을 정하는 전류): 모든 운전 수준의 측정을 그대로 평균한다.
+        # 같은 때의 부하(부하를 정하는 전류): 모든 부하의 측정을 그대로 평균한다.
         # 두 수준을 오가는 설비는 중앙값이 한쪽 수준만 가리켜 부하가 줄어든 것을 숨긴다.
         load = None
         if operation is not None and operation.key != record_key and operation.key in by_key:

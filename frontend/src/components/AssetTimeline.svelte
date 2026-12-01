@@ -7,7 +7,7 @@
   import MeasurementSchematic from "./MeasurementSchematic.svelte";
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
-  import {measurementScale} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, measurementScale} from "../time-axis";
   import {bandName, levelColors, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
@@ -18,11 +18,11 @@
   import {clockText, spanText} from "../date-format";
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
-   * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 운전 수준의 값은 고른 신호에만 그린다. */
+   * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 부하의 값은 고른 신호에만 그린다. */
   let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
     episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
-    /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 운전 수준 띠를 그린다. */
+    /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
     measurementMap?:{kind:"bearing"|"compressor";signal:string}|null;
@@ -55,8 +55,8 @@
     zoomed = true;
   }
   const lo=$derived(range.from),hi=$derived(Math.max(range.to,range.from+1));
-  const place=(at:number)=>axis==="time"?clockText(at):at+"번째 측정";
-  const span=(r:Span)=>axis==="time"?spanText(r.from,r.to):r.from+"–"+r.to+"번째 측정";
+  const place=(at:number)=>axis==="time"?clockText(at):acquisitionAt(at,periodSeconds);
+  const span=(r:Span)=>axis==="time"?spanText(r.from,r.to):acquisitionSpan(r.from,r.to,periodSeconds);
   // 운전 방식은 하루씩 견주었으므로 날짜와 날 수로 적는다.
   const days=(r:Span)=>dayText(r.from,true)+" ~ "+dayText(r.to-1,true)+" · "+Math.round((r.to-r.from)/86_400_000)+"일";
   const scale=$derived(axis==="time"?{kind:"clock" as const}:measurementScale(periodSeconds));
@@ -107,7 +107,7 @@
   const inside=(at:number|null)=>at!==null&&at>=lo&&at<=hi?at:null;
   const readAt=$derived(inside(cursor)??inside(selected)??shownLast);
   // 보이는 구간(기록 전체·확대)이 바뀔 때마다 그 구간의 부하 추이를 다시 읽는다.
-  // 운전 수준 띠는 전류 추이를 읽지 못했을 때 표시한다.
+  // 부하 띠는 전류 추이를 읽지 못했을 때 표시한다.
   let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false);
   $effect(()=>{
     const source=load,from=lo,to=hi;
@@ -125,13 +125,13 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식이 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
+  <header class="headline"><div><h2>{#if focused.shares?.length}부하가 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 기록 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 기록 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
       <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
       {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
         <div class="schematic-pop"><MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/></div></details>{/if}
-      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
+      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"부하 ("+lane.label+")":lane.label}</option>{/each}</select></label>
       {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
       {#if decisionAction}{@render decisionAction()}{/if}
@@ -161,7 +161,7 @@
     {#if load&&loadGroup}
       <div class="lane-heading"><strong>{load.label}</strong><span class="levels"><span><i class="mean-key"></i>평균</span><span><i class="spread-key"></i>최저~최고</span></span>
         {#if readAt!==null}{@const point=valueAt(loadPoints??[],readAt,loadReach)}<span class="readout"><span><i style:background="var(--color-ink-muted)"></i><b>{point?measure(point.value,load.unit,3):"—"}</b>{#if point&&point.high>point.low}<small>{measure(point.low,load.unit,3)}~{measure(point.high,load.unit,3)}</small>{/if}</span></span>{/if}</div>
-      <!-- 운전 수준 띠 대신 실제 전류 추이: 전압이 오른 동안 부하가 어땠는지 같은 시간축에서 읽힌다. -->
+      <!-- 부하 띠 대신 실제 전류 추이: 전압이 오른 동안 부하가 어땠는지 같은 시간축에서 읽힌다. -->
       <div class="load-chart">
         <TrendChart group={loadGroup} series={loadGroup.series} spread={loadPoints??[]} {lo} {hi} axis={false} height={84} colors={["var(--color-ink-muted)"]}
           changes={[{key:"focus",channel:"focus",label:focused.label,from:focused.interval.from,to:focused.interval.to,up:focused.up,before:null,after:null}]}
@@ -170,8 +170,8 @@
     {:else if load&&axis==="time"&&loadPoints===null&&!loadFailed}
       <p class="load-pending" role="status">{load.label} 추이 불러오는 중</p>
     {:else if operation}
-      <!-- 관제 화면과 같은 운전 수준 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
-      <div class="lane-heading"><strong>운전 수준</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
+      <!-- 관제 화면과 같은 부하 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
+      <div class="lane-heading"><strong>부하(전류)</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
       <OperationLane {operation} {lo} {hi} height={28} axis={false} guide={cursor} picked={selected}
         marks={focused.shares?[focused.interval]:[]} onHover={at=>cursor=at} onPick={at=>onSelect?.(at)}/>
     {:else if load&&axis==="time"}
@@ -186,8 +186,8 @@
     </aside>
   {:else}
     <div class="related-context">
-      {#if focused.shares?.length}<div class="focus-values" aria-label="운전 수준별 측정 비율의 초기와 특이사항 구간">
-        <span class="name">운전 수준별 측정 비율 · 초기 → 특이사항 구간</span>
+      {#if focused.shares?.length}<div class="focus-values" aria-label="운전 단계별 시간 비율의 기록 초기와 특이사항 기간">
+        <span class="name">운전 단계별 시간 비율 · 초기 → 특이사항</span>
         <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
       </div>
       {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
@@ -217,7 +217,7 @@
   .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 0 auto;padding:0;list-style:none;font-size:var(--font-label);color:var(--color-ink-muted)}.legend li{display:flex;align-items:center;gap:6px}
   .band-key{display:inline-block;width:14px;height:10px;background:var(--color-reference-line);opacity:.2}.dash{display:inline-block;width:18px;border-top:1.5px dashed var(--color-reference-line)}.change-key{display:inline-block;width:14px;height:12px;background:var(--color-change-fill);border-left:1.5px solid var(--color-change-line)}.half-key{display:inline-block;width:0;height:12px;border-left:1.5px dotted var(--color-change-line)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;opacity:.6}
   .reading-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.plots{min-width:0;display:grid;gap:4px}
-  /* 그래프·운전 수준·가로축의 왼쪽 눈금 칸을 같은 폭으로 맞춘다. */
+  /* 그래프·부하·가로축의 왼쪽 눈금 칸을 같은 폭으로 맞춘다. */
   .plots :global(.plotted){grid-template-columns:56px minmax(0,1fr)}.strip{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--space-2)}
   .mean-key{display:inline-block;width:12px;height:2px;border-radius:1px;background:var(--color-ink-muted)}.spread-key{display:inline-block;width:12px;height:10px;background:var(--color-ink-muted);opacity:.25}
   .levels{display:inline-flex;flex-wrap:wrap;gap:4px 12px}.levels span{display:inline-flex;align-items:center;gap:5px}.level-key{display:inline-block;width:12px;height:10px;border-radius:2px}

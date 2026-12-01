@@ -8,7 +8,7 @@
   import RelationPlot from "./RelationPlot.svelte";
   import AcquisitionRange from "./AcquisitionRange.svelte";
   import type {AcquisitionTiming} from "../asset-data";
-  import {measurementLabel, measurementScale} from "../time-axis";
+  import {acquisitionSpan, measurementLabel, measurementScale} from "../time-axis";
   import {onMount} from "svelte";
   import StatusNotice from "./StatusNotice.svelte";
   import {num} from "../format";
@@ -202,7 +202,7 @@
     <StatusNotice kind="uncertain" title="비교할 진동 특징이 부족합니다"
       message={error||"같은 적용 모델에서 나온 서로 다른 특징이 두 개 이상 필요합니다."}/>
   {:else if source && spans}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{featureLabel(x)} × {featureLabel(y)}</h3><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{featureLabel(x)} × {featureLabel(y)}</h3><p>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
     <p class="purpose">두 진동 특징이 함께 움직이는 방식이 달라졌는지 같은 측정의 특징값끼리 비교합니다. 계산식으로 연결된 특징의 높은 상관은 새로운 현상을 뜻하지 않을 수 있습니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)}</p>
@@ -287,7 +287,7 @@
       {/each}
       </details></div>
       {#if chosen}<aside class="relation-inspector" aria-label="선택한 측정">
-        <header><h3>{chosen.point.ordinal}번째 측정</h3><span>{names[chosen.period]}</span></header>
+        <header><h3>{measurementLabel(chosen.point.ordinal,period)}</h3><span>{names[chosen.period]}</span></header>
         <dl><div><dt>{featureLabel(x)}</dt><dd>{measure(chosen.point.x,relation.xUnit)}</dd></div>
           <div><dt>{featureLabel(y)}</dt><dd>{measure(chosen.point.y,relation.yUnit)}</dd></div></dl>
         <nav aria-label="이 측정에서 이어서 분석">{#each linked.filter(link=>link.key!=="features") as link(link.key)}<a href={link.href}

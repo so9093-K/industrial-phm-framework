@@ -21,7 +21,7 @@ export function changeFollowup(asset: string, focus: EvidenceFocus, replaying = 
     return href ? {label: "변화 전후 값 비교", href} : null;
   }
   if (!focus.record.bindingId) return null;
-  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '모델 기준 이하'로
+  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '이상 판정 기준 이하'로
   // 나올 수 있어(베어링 1-1의 72번째: 0.568 < 0.754), 대화와 반대로 읽혔다.
   return {label: replaying ? "이 시점까지의 진동 비교" : "초기와 변화 구간의 진동 비교",
     href: vibrationLinks(asset, focus.change).compare};
@@ -66,29 +66,31 @@ export type ComparisonFinding = {
 };
 export function comparisonFinding(facts: {signal: string; unit: string | null; a: number | null; b: number | null;
   usable: number; outside: number | null; low: number | null; high: number | null;
-  condition?: string | null}, names: {a: string; b: string} = {a: "초기", b: "특이사항 구간"}): ComparisonFinding | null {
-  const {signal, unit, a, b, usable, outside, low, high, condition = null} = facts;
+  condition?: string | null; when?: string | null}, names: {a: string; b: string} = {a: "초기", b: "특이사항 구간"}): ComparisonFinding | null {
+  const {signal, unit, a, b, usable, outside, low, high, condition = null, when = null} = facts;
   if (a === null || b === null) return null;
   const range = low === null || high === null ? null : {low, high};
-  const bandName = names.a + " 범위";
+  // 문장은 사용자의 말로 쓴다. '초기'는 기록 처음 30%를 가리키는 시스템의 이름이라 문장에서는 '기록 초기',
+  // 비교한 기간은 이름(특이사항 구간) 대신 때(when: '1시간 15분 ~ 2시간 2분', '10월 4일 ~ 5일')로 말한다.
+  const before = names.a === "초기" ? "기록 초기" : names.a;
+  const after = when ?? names.b;
+  const band = range ? `${before} 값의 범위(${measure(range.low, null)}~${measure(range.high, unit)})` : `${before} 값의 범위`;
   // 차이는 화면에 보이는 두 중앙값의 자릿수에 맞춘다.
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
-  // 현상 문장의 주어는 설비의 말이다('수평 진동이 커졌습니다', 'R상전압이 높아졌습니다'). 통계 이름(중앙값)은
-  // 아래 수치 칸이 말한다. 진동 크기는 커지고 작아지며, 전압·전류 같은 값은 높아지고 낮아진다.
-  // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다.
+  // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다. 통계 이름(중앙값)은 수치 칸이 말한다.
   const spoken = quantityName(signal);
   const headline = range && b >= range.low && b <= range.high
-    ? `${topic(spoken)} ${bandName} 안에 있습니다.`
-    : gap === 0 ? `${topic(spoken)} ${names.a}와 같습니다.`
-    : `${subject(spoken)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
+    ? `${topic(spoken)} ${band} 안에 있습니다.`
+    : gap === 0 ? `${topic(spoken)} ${before}와 같습니다.`
+    : `${subject(spoken)} ${before}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
   let evidence: string | null = null;
   if (usable && outside !== null && range) {
-    const lead = `${names.b} 측정값 ${count(usable)}개`;
+    const lead = `${after} 측정값 ${count(usable)}개`;
     const share = 100 * outside / usable;
     const percent = share >= 0.1 && share <= 99.9 ? share.toFixed(1) + "%" : countShare(outside, usable);
-    evidence = outside === 0 ? `${lead} 모두 ${bandName} 안에 있었습니다.`
-      : outside >= usable ? `${lead} 모두 ${bandName}를 벗어났습니다.`
-      : `${lead} 중 ${count(outside)}개(${percent})가 ${bandName}를 벗어났습니다.`;
+    evidence = outside === 0 ? `${lead} 모두 ${band} 안에 있었습니다.`
+      : outside >= usable ? `${lead} 모두 ${band}를 벗어났습니다.`
+      : `${lead} 중 ${count(outside)}개(${percent})가 ${band}를 벗어났습니다.`;
   }
   return {headline, condition, a: measure(a, unit), b: measure(b, unit), evidence};
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {acquisitionAt} from "../time-axis";
   import type {EvidenceFocus} from "../change-evidence";
   import {readSpectrum, type Acquisition, type Spectrum, type Spans} from "../spectrum";
   import {aroundBand, comparisonBand, frequencyLabel, relativePower} from "../frequency-view";
@@ -56,7 +57,7 @@
     const reference = Math.max(...spectrum.a, ...spectrum.b);
     return [
       {label: "초기 평균", values: relativePower(spectrum.a, reference)},
-      {label: selected === null ? "특이사항 구간 평균" : selected + "번째 측정", values: relativePower(spectrum.b, reference), comparison: true},
+      {label: selected === null ? "특이사항 구간 평균" : acquisitionAt(selected, focus.kind === "vibration" ? focus.record.periodSeconds : null), values: relativePower(spectrum.b, reference), comparison: true},
     ];
   });
   const label = (row: typeof rows[number]) => row.label;
@@ -77,7 +78,7 @@
   {#if focus.kind === "vibration" && input}
     <section class="spectrum-preview" aria-label="선택한 진동의 주파수">
       <header>
-        <h3>{selected === null ? "주파수 스펙트럼 · 초기 대비" : "주파수 스펙트럼 · " + selected + "번째 측정"}</h3>
+        <h3>{selected === null ? "주파수 스펙트럼 · 초기 대비" : "주파수 스펙트럼 · " + acquisitionAt(selected, focus.kind === "vibration" ? focus.record.periodSeconds : null)}</h3>
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}

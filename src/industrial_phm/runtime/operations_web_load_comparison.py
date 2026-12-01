@@ -78,7 +78,7 @@ def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     unit = f" {row['unit']}" if row["unit"] else ""
     # 대화의 차트, 기간 비교 화면, 관제 카드와 같은 말('약 11 A 운전')로, 카드처럼 값의 이름에 단다.
     # 경계값('1 A 이상 26.08 A 미만')을 따로 주었더니 카드의 대표 전류와 섞어 '10.61 A에서 26.08 A
-    # 미만'이라 했고, 운전 수준만 따로 주었더니 그 11 A를 지금 전류 64 A와 견주었다.
+    # 미만'이라 했고, 부하만 따로 주었더니 그 11 A를 지금 전류 64 A와 견주었다.
     typical = float(f"{level['typical']:.2g}")
     condition = f"약 {typical:,.0f} A 운전" if typical >= 10 else f"약 {typical:g} A 운전"
     change = row["comparison"]["median_change"]

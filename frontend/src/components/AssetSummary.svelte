@@ -21,7 +21,7 @@
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
-  import {measurementLabel} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, measurementLabel} from "../time-axis";
   import StatusNotice from "./StatusNotice.svelte";
   import type {AssetData} from "../asset-data";
   import {assetTabUrl, summarySelectionUrl} from "../routes";
@@ -46,8 +46,7 @@
     if (dataState === "failed" || !data) return "확인하지 못함";
     const parts: string[] = [];
     if (data.history) parts.push("시계열 신호 " + data.history.signals + "개");
-    if (data.vibration) parts.push("진동 측정 " + data.vibration.measurements + "회 ("
-      + data.vibration.first + "~" + data.vibration.last + "번째)");
+    if (data.vibration) parts.push("진동 측정 " + data.vibration.measurements + "회");
     return parts.length ? parts.join(" · ") : "분석할 저장 데이터 없음";
   });
   // The same items 관측 현황 lists for this asset; null while unread or unreadable.
@@ -227,7 +226,7 @@
   function historyLane(history: RecordFindings, item: FoundInterval, focused: boolean): TimelineLane {
     const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
     const kind = item.overviewKind ?? "all";
-    // 판단한 값(같은 운전 수준의 값)만 잇는다. 빠진 칸 다음 값은 앞과 잇지 않는다.
+    // 판단한 값(같은 부하의 값)만 잇는다. 빠진 칸 다음 값은 앞과 잇지 않는다.
     const points: TimelinePoint[] = [];
     let skipped = false;
     for (const row of item.overview ?? []) {
@@ -297,10 +296,10 @@
     }
     return shown?.kind==="vibration"&&measured?.intervals[shown.index]?.to===measured?.last;
   });
-  /** 부하 신호(운전 수준을 나눈 전류): 조사 화면이 고른 변화 아래 같은 시간축에 그 실제 추이를 그린다. */
+  /** 부하 신호(부하를 나눈 전류): 조사 화면이 고른 변화 아래 같은 시간축에 그 실제 추이를 그린다. */
   const timelineLoad = $derived.by(() => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
-    // 운전 방식 변화는 그 전류 자체가 위 그래프다. 아래에는 같은 전류 대신 운전 수준 띠를 그린다.
+    // 운전 방식 변화는 그 전류 자체가 위 그래프다. 아래에는 같은 전류 대신 부하 띠를 그린다.
     if (shown?.kind !== "history" || !history || !shown.item.operation || shown.item.kind === "operation") return null;
     const own = history.operation.find(entry => entry.key === shown.item.operation?.key);
     if (!own?.context || !own.channel) return null;
@@ -316,7 +315,7 @@
         join: index > 0 && Date.parse(bucket.bucketStart) - Date.parse(own[index - 1].bucketStart) <= step * 1.5}));
     }};
   });
-  /** 고른 변화가 판단된 출처의 운전 수준 시간표. */
+  /** 고른 변화가 판단된 출처의 부하 시간표. */
   const timelineOperation = $derived.by((): Operation | null => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
     if (shown?.kind !== "history" || !history || !shown.item.operation) return null;
@@ -331,7 +330,7 @@
   // 특이사항 시기를 고르는 칩: 날짜로 부르고, 같은 날의 시기가 여럿이면 시각까지 붙여 서로 구분한다.
   const dayOf = (at: number) => clockText(at).replace(/ \d\d:\d\d$/, "");
   const episodeChoices = $derived(grouped.map(group => ({
-    label: focus?.kind !== "history" ? group.from + "~" + group.to + "번째"
+    label: focus?.kind !== "history" ? acquisitionSpan(group.from, group.to, vibration?.periodSeconds)
       : grouped.filter(other => dayOf(other.from) === dayOf(group.from)).length > 1 ? clockText(group.from).replace(/\(.\)/, "") : dayOf(group.from),
     selected: group === current, onPick: () => selectChange(group.members[0].pick)})));
   $effect(() => {
@@ -429,7 +428,7 @@
   {#if evidenceFocus && decision}{#key [decision.reviewKey, scope?.until].join(":")}
     <ChangeInvestigation assetId={asset.assetId} focus={evidenceFocus} {scope} {colorOf} {labelOf} onStart={onInvestigate} onClose={close}
       pointed={selectedAt !== null ? {at: selectedAt, axis: evidenceFocus.kind === "history" ? "time" : "acquisition",
-        label: evidenceFocus.kind === "history" ? clockText(selectedAt) : selectedAt + "번째 측정"} : null}
+        label: evidenceFocus.kind === "history" ? clockText(selectedAt) : acquisitionAt(selectedAt, vibration?.periodSeconds)} : null}
       onUnpoint={() => selectedAt = null}
       onMemo={async text => {
         const reviewKey = decision!.reviewKey;
@@ -467,7 +466,7 @@
       <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>신호를 골라 변화 찾기 →</a></p>
   {:else if data?.history && findings && findings.judged}
     <section class="quiet-record" aria-label="변화가 없는 기록 살펴보기">
-      <p class="context">{findings.operation.length?"같은 운전 수준의 측정끼리 비교해":"기록 초반과 비교해"} 뚜렷하게 다른 구간이 없습니다. 아래는 기록 전체의 추세와 값의 범위입니다.</p>
+      <p class="context">{findings.operation.length?"같은 부하의 측정끼리 비교해":"기록 초반과 비교해"} 뚜렷하게 다른 구간이 없습니다. 아래는 기록 전체의 추세와 값의 범위입니다.</p>
       {#if quietMain}<h3>{quietMain.label}</h3><OverviewTrace main={quietMain} height={260}/>{#if findings.operation.length}<p class="context small">추세에는 서로 다른 운전 상태의 기록도 함께 표시합니다.</p>{/if}{/if}
       <div class="quiet-facts">
         {#if quietSignal}{#if quietSignal.context}<SourceIdentity id={quietSignal.context.sourceId} pointId={quietSignal.context.pointId} interpretationId={quietSignal.context.interpretationId}/>{/if}
@@ -528,7 +527,7 @@
       </section>
     {/if}
     {#if findingState === "ready" && findings?.operation.length}
-      <details class="operation-details"><summary>운전 수준의 전체 분포</summary>
+      <details class="operation-details"><summary>부하의 전체 분포</summary>
         {#each findings.operation as operation (operation.key)}<OperationLevels {operation} />{/each}
       </details>
     {/if}
@@ -543,7 +542,7 @@
       <p class="context small">판단하지 못한 신호 · {findings.signals.filter((row) => !["scored", "level-change", "constant", "cumulative", "copied"].includes(row.state)).map(unjudgedText).join(" · ")}</p>
     {/if}
     {#if findings?.unchecked}<p class="context small">목록 순서에 따라 앞의 {findings.signals.length}개만 확인했습니다. 중요한 신호를 자동 선별한 결과는 아닙니다.
-      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>기록 변화 찾기에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
+      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>초기 범위 이탈에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
   {/if}
 </details>
 

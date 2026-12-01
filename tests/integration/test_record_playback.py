@@ -79,14 +79,14 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     assert comparison_query is not None
     screen = screen_view(workspace, context)
     card = screen["특이사항"]
-    # 한 운전 수준끼리 견준 값은 그 조건을 이름에 달고 간다(화면 제목 '약 11 A 운전일 때'처럼).
+    # 한 부하끼리 견준 값은 그 조건을 이름에 달고 간다(화면 제목 '약 11 A 운전일 때'처럼).
     compared = next(key for key in card if key.startswith("초기 → 특이사항 구간"))
     assert compared.endswith("운전 중인 측정끼리)") and card[compared] == "220 → 230 V"
     start = datetime.fromisoformat(chosen["start"]).astimezone(ZoneInfo("Asia/Seoul"))
     weekday = "월화수목금토일"[start.weekday()]
     assert card["언제"].startswith(f"{start.month}월 {start.day}일({weekday}) {start:%H:%M}부터")
-    # 특이사항 구간에 운전 방식이 달라졌는지: 운전 수준별 측정 비율을 초기와 나란히 준다.
-    levels = screen["운전 수준별 측정 비율 (초기 → 특이사항 구간)"]
+    # 특이사항 구간에 운전 방식이 달라졌는지: 부하별 측정 비율을 초기와 나란히 준다.
+    levels = screen["부하별 측정 비율 (초기 → 특이사항 구간)"]
     assert levels and all(" → " in share and share.endswith("%") for share in levels.values())
     # '지금은 괜찮아?'에 답할 사실: 지금까지 이어지는 특이사항이 어느 신호인지와 살펴본 신호 수.
     assert screen["초기 범위를 벗어나 지금까지 이어지는 신호"] == (
@@ -99,7 +99,7 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     # 재생 시점 뒤의 값은 그래프에도 지금 값에도 없다.
     drawn = screen["그래프(시각, 값)"].values()
     assert all(value < 1000 for points in drawn for _, value in points)
-    # 재생 중 다음 분석을 제안할 때에도 같은 운전 수준의 기간을 비교한다.
+    # 재생 중 다음 분석을 제안할 때에도 같은 부하의 기간을 비교한다.
     viewed = view_facts(workspace, context, "compare")
     assert viewed[chosen["label"]].startswith("초기 220 → 특이사항 구간 230 V")
     training = history_points(workspace, "compressor", "voltage", scope)
@@ -108,7 +108,7 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     comparison = read_load_comparison(workspace, comparison_query, chosen["interpretation_id"])
     assert comparison["status"] == "ready"
     facts = load_comparison_for_answer(comparison)
-    # 대화의 차트처럼 화면의 말로: 두 중앙값과 그 차이. 견준 운전 수준은 카드처럼 값의 이름에 단다
+    # 대화의 차트처럼 화면의 말로: 두 중앙값과 그 차이. 견준 부하는 카드처럼 값의 이름에 단다
     # (따로 두었더니 모델이 그 전류를 지금 전류와 견주었다).
     compared_load = next(key for key in facts if key.startswith("초기 → 특이사항 구간 중앙값 (약 "))
     assert compared_load.endswith(" A 운전 중인 측정끼리)")

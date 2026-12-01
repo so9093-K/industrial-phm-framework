@@ -83,7 +83,7 @@ def project_phm_monitor(
         elif pending:
             state, reason = "pending", "latest delivered input has not been processed"
         elif processed and processed.state is StepState.SKIPPED:
-            # 기준 기간에 적었던 운전 수준의 구간은 판정하지 않은 것이지 입력을 거부한 것이 아니다.
+            # 기준 기간에 적었던 부하의 구간은 판정하지 않은 것이지 입력을 거부한 것이 아니다.
             unjudged = (processed.reason or "").startswith("operating level not learned")
             state, reason = ("unjudged" if unjudged else "rejected"), processed.reason
         elif analyzed:

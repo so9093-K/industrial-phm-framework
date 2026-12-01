@@ -31,8 +31,8 @@ test("a change is said with the quantity people call it, the signal named below 
   assert.equal(quantityName("R상전압"), "전압");
   assert.equal(quantityName("전류평균"), "전류");
   assert.equal(quantityName("수평 진동 크기 (RMS)"), "진동");
-  assert.equal(changeSentence("R상전압", 226.27, 222.01, "V", true), "전압이 초기보다 4.26 V(1.9%) 높아졌습니다.");
-  assert.equal(changeSentence("수평 진동 크기 (RMS)", 7.27, 0.716, "g", true), "진동이 초기의 약 10.2배로 커졌습니다.");
-  assert.equal(changeSentence("전류평균", 27, 30, "A", false), "전류가 초기보다 3 A(10%) 낮아졌습니다.");
-  assert.equal(changeSentence("전류평균", 20, 30, "A", false), "전류가 초기의 약 67%로 낮아졌습니다.");
+  assert.equal(changeSentence("R상전압", 226.27, 222.01, "V", true), "전압이 기록 초기보다 4.26 V(1.9%) 높아졌습니다.");
+  assert.equal(changeSentence("수평 진동 크기 (RMS)", 7.27, 0.716, "g", true), "진동이 기록 초기의 약 10.2배로 커졌습니다.");
+  assert.equal(changeSentence("전류평균", 27, 30, "A", false), "전류가 기록 초기보다 3 A(10%) 낮아졌습니다.");
+  assert.equal(changeSentence("전류평균", 20, 30, "A", false), "전류가 기록 초기의 약 67%로 낮아졌습니다.");
 });
