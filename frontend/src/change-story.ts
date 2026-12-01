@@ -37,11 +37,25 @@ export type ChangeFacts = {
 const PLAIN_FEATURES: [suffix: string, term: RegExp, plain: string][] = [
   [".rms", / RMS$/, " 크기 (RMS)"], [".excess_kurtosis", / 초과 첨도$/, " 충격성 (첨도)"],
   [".skewness", / 왜도$/, " 치우침 (왜도)"], [".crest_factor", / 파고율$/, " 피크 배율 (파고율)"],
+  [".standard_deviation", / 표준편차$/, " 변동 크기 (표준편차)"], [".std", / 표준편차$/, " 변동 크기 (표준편차)"],
+  [".peak_to_peak", / 피크-피크$/, " 최대·최소 차이 (피크-피크)"],
 ];
 /** 진동 특징 이름은 쉬운 말을 앞에, 계산 이름을 괄호에 둔다: "수직 진동 초과 첨도" → "수직 진동 충격성 (첨도)". */
 export function plainLabel(label: string, feature?: string | null): string {
   const found = feature ? PLAIN_FEATURES.find(([suffix]) => feature.endsWith(suffix)) : undefined;
   return found ? label.replace(found[1], found[2]) : label;
+}
+
+/** Short display names. Source channels and feature IDs keep their recorded values. */
+export function measurementName(label: string): string {
+  if (label === "전류평균") return "평균 전류";
+  return label.replace(/^([RST]상)(?=\S)/u, "$1 ");
+}
+
+export function vibrationDirection(label: string): string | null {
+  if (/^수평(?: |$)/u.test(label)) return "가로 방향";
+  if (/^수직(?: |$)/u.test(label)) return "세로 방향";
+  return null;
 }
 
 const TEMPERATURE = /°|℃|℉/;

@@ -3,7 +3,7 @@
   import {clockText, dayText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
-  import {plainLabel} from "../change-story";
+  import {measurementName, plainLabel, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
@@ -42,7 +42,25 @@
   // 시기마다 이 그래프 신호의 변화가 걸친 구간 하나(시기 전체가 아니라 그려진 신호가 달라진 때).
   const otherPeriods = $derived(episodes(elsewhere, change => change.period ?? change)
     .map(period => ({from: Math.min(...period.members.map(change => change.from)), to: Math.max(...period.members.map(change => change.to))})));
-  const changeName = $derived(lead ? plainLabel(lead.label, lead.channel) : null);
+  const rms = $derived(group.axis === "acquisition" && group.series.every(row => row.channel.endsWith(".rms") && vibrationDirection(row.label)));
+  const phases = $derived(group.axis === "time" && group.series.every(row => /^[RST]상\s*전압$/u.test(row.channel)));
+  const guide = $derived(rms ? "수평은 가로 방향, 수직은 세로 방향의 흔들림입니다. 한 번의 측정에서 흔들림의 전체 크기를 RMS로 요약합니다."
+    + (group.unit === "g" ? " 단위 g는 중력가속도를 기준으로 합니다." : "")
+    : phases ? "전원을 구성하는 각 상의 전압입니다. 선을 함께 보면 여러 상이 같이 움직였는지, 한 상만 달랐는지 알 수 있습니다."
+    : null);
+  const plotName = $derived(rms ? "진동 크기" : phases && group.series.length > 1
+    ? new Set(group.series.map(row => row.channel[0])).size === 3 ? "3상 전압" : "상별 전압"
+    : measurementName(plainLabel(group.label, group.focus)));
+  const changeName = $derived.by(() => {
+    if (!lead) return null;
+    const direction = lead.channel.endsWith(".rms") ? vibrationDirection(lead.label) : null;
+    return direction ? direction + " 진동" : measurementName(plainLabel(lead.label, lead.channel));
+  });
+  const plotGroup = $derived({...group, label: plotName});
+  const plotSeries = $derived(series.map(row => {
+    const direction = rms ? vibrationDirection(row.label) : null;
+    return {...row, label: direction ? direction + " 진동" : measurementName(row.label)};
+  }));
   // 변화 구간이 기록 끝(재생 중이면 판정한 위치)에 닿는지에 따라 강조를 조절한다.
   const judgedUntil = $derived(replaying ? analyzed ?? until ?? group.record.to : group.record.to);
   const continuing = $derived(lead ? ongoing(group, [lead], judgedUntil) : false);
@@ -137,7 +155,9 @@
     </div>
     <div class="plot-area">
       <div class="plot-title">
-        <h2>{plainLabel(group.label, group.focus)}{group.unit ? " · " + group.unit : ""}</h2>
+        <h2>{plotName}{group.unit ? " · " + group.unit : ""}</h2>
+        {#if guide}<details class="measurement-guide"><summary aria-label={plotName + " 측정 설명"}>측정 설명</summary>
+          <p>{guide}</p></details>{/if}
         <div class="reading">
           {#if stamp !== null}
             <span>{group.axis === "time" ? (cursor === null ? "마지막 값" : "선택 시점")
@@ -155,25 +175,25 @@
           {#each series as row,index(row.key)}
             {@const point=readAt===null?null:pointInBucket(row.points,readAt,group.bucketMs)}
             <div><dt><i aria-hidden="true" style:--series={SERIES_COLORS[index%SERIES_COLORS.length]}
-              class:dashed={distinctLines && index === 1} class:dotted={distinctLines && index === 2}></i>{series.length>1?row.short:group.label}</dt>
+              class:dashed={distinctLines && index === 1} class:dotted={distinctLines && index === 2}></i>{rms ? vibrationDirection(row.label) ?? plotName : series.length > 1 ? row.short : plotName}</dt>
               <dd title={point?"":"해당 구간에 측정값 없음"}>{point?measure(point.value,group.unit,group.unit==="V"?4:3):"—"}</dd></div>
           {/each}
           {#if operation}<div class="load"><dt>운전 수준</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
-          {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{companion.label}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
+          {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{measurementName(companion.label)}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
-      <TrendChart {group} {series} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+      <TrendChart group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation}
-        <p class="load-label lane-label"><span>운전 수준</span>
+        <p class="load-label lane-label"><span>전류로 나눈 운전 수준</span>
           {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{bandName(operation, band)}</span>{/if}{/each}
           {#if operationMarks.length}<span><i class="mark-key"></i>운전 방식이 초기와 다른 날</span>{/if}</p>
         <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}
-        <p class="load-label">{companion.label}</p>
+        <p class="load-label">{measurementName(companion.label)}</p>
         <TrendChart group={companion} series={load} {lo} {hi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
           formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
@@ -239,6 +259,10 @@
   .plot-area :global(.plotted) { grid-template-columns:44px minmax(0,1fr); }
   .plot-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0 0 5px; }
   .plot-title h2 { margin:0; font-size:var(--font-small); }
+  .measurement-guide { position:relative; font-size:var(--font-label); color:var(--color-action); }
+  .measurement-guide summary { cursor:pointer; }
+  .measurement-guide p { position:absolute; z-index:2; inset-inline-start:0; width:min(20rem, calc(100vw - 10rem)); margin:6px 0 0; padding:10px 12px;
+    background:var(--color-surface); color:var(--color-ink); border:1px solid var(--color-control-border); border-radius:8px; box-shadow:0 4px 14px rgb(15 35 48 / .12); }
   .reference-key { display:flex; align-items:center; gap:5px; margin-inline-start:auto; font-size:var(--font-label); color:var(--color-ink-muted); }
   .reference-key i { width:14px; border-top:1px dashed var(--color-reference-line); }
   .reference-key > span { display:flex; align-items:center; gap:5px; }

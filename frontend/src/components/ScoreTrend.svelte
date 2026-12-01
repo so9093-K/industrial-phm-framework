@@ -5,7 +5,6 @@
   import {movePosition} from "../plot-selection";
   import {num} from "../format";
   import {measure, tickLabel, yTicks} from "../chart-axis";
-  import {object} from "../change-story";
   import {isTimeWindow, type ModelBinding, type StepPointer} from "../model-evidence";
   import {changeScores, drawTrend, initialScore, scoreMedian, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
   import type {ChangeRef} from "../analysis-chat";
@@ -30,11 +29,11 @@
   });
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
   const changeExceeded = $derived(changeJudged.filter(point=>point.exceeds).length);
-  // 근거 한 문장: 무엇을 몇 번 셌는지와 그것이 무슨 뜻인지(모델이 이상으로 판정). 시간 구간 모델은 분석 횟수로 센다.
+  // 시간 구간 모델은 분석 횟수로 센다.
   function judgedText(judged: number, over: number): string {
     const counted = (change?.kind === "history" ? "분석 " : "측정 ") + judged + "회";
-    return over ? counted + " 중 " + over + "회(" + Math.round(over / judged * 1000) / 10 + "%)가 임계값 " + object(num(threshold)) + " 넘어 모델이 이상으로 판정했습니다."
-      : counted + " 모두 임계값 " + num(threshold) + " 아래여서 모델이 이상으로 판정한 측정은 없습니다.";
+    return over ? counted + " 중 " + over + "회(" + Math.round(over / judged * 1000) / 10 + "%)가 모델 기준을 넘었습니다."
+      : counted + " 모두 모델 기준 이하였습니다.";
   }
   // 같은 모델이 기록 처음 30%에 매긴 점수(중앙값)와 변화 구간의 점수: 기준을 넘지 않아도 모델이 반응했는지 보인다.
   const usual = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? initialScore(current.points, inChange) : null; });
@@ -229,7 +228,7 @@
       </div>
     {/if}
     {#if (!inChange || showWhole) && first && told}
-      <div class="onset" aria-label="임계값 초과 상태">
+      <div class="onset" aria-label="모델 기준 초과 상태">
         <p class="result-statement">{told.headline}</p>
         <div class="onset-actions">
           {#if first.eventStart && measurementTime(first, period)}<span>{measurementTime(first, period)}</span>{/if}
@@ -237,22 +236,22 @@
         </div>
       </div>
     {:else if (!inChange || showWhole) && summary?.analyzed && !summary.exceeded && !trend.truncated}
-      <p class="result-statement">분석 {summary.analyzed}회 모두 임계값 이하</p>
+      <p class="result-statement">분석 {summary.analyzed}회 모두 모델 기준 이하</p>
     {/if}
     {#if trend.truncated}<StatusNotice kind="uncertain" message="점수 기록을 일부만 읽었습니다. 전체 기록의 마지막 상태는 이 그래프로 판단할 수 없습니다."/>{/if}
     {#if scored.length}<div class="chart" bind:clientWidth={chartWidth}>
     {#if focus}<div class="chart-head"><strong>선택 구간의 이상 점수 추이</strong>
       <button type="button" class="ui-button" onclick={()=>{showWhole=true;focus=null;hovered=null;}}>전체 기록 보기</button></div>{/if}
     <ul class="legend" aria-label="이상 점수 범례">
-      <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>임계값 초과</li>
-      <li><i class="key threshold-key"></i>임계값 {num(threshold)}</li>
+      <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>모델 기준 초과</li>
+      <li><i class="key threshold-key"></i>모델 기준 {num(threshold)}</li>
       {#if usual !== null}<li><i class="key usual-key"></i>초기 중앙값 {num(usual)}</li>{/if}
       {#if wholeChange}<li><i class="key change-key"></i>특이사항 구간</li>{/if}
-      <li title="아래 띠 · 임계값 초과 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
+      <li title="아래 띠 · 모델 기준 초과 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
     </ul>
     <div class="score-cursor" role="slider" tabindex="0" aria-label="측정 선택" aria-valuemin={scored[0]?.pointer.position??0} aria-valuemax={scored.at(-1)?.pointer.position??1} aria-valuenow={selected??scored.at(-1)?.pointer.position??0} aria-valuetext={selected===null?"측정 선택":place(selected)} onkeydown={event=>{const at=movePosition(scored.map(p=>p.pointer.position),selected,event.key);if(at!==null){event.preventDefault();choose(at);}}}>
     <svg viewBox={"0 0 " + W + " " + H} role="img"
-      aria-label={"이상 점수 추이 · " + place(scale.first) + "부터 " + place(scale.last) + "까지 · 임계값 " + num(threshold, "없음")}>
+      aria-label={"이상 점수 추이 · " + place(scale.first) + "부터 " + place(scale.last) + "까지 · 모델 기준 " + num(threshold, "없음")}>
       <defs><clipPath id={clipId}><rect x={LEFT} y={TOP} width={RIGHT-LEFT} height={BOTTOM-TOP} /></clipPath>
         <clipPath id={clipId+"-over"}><rect x={LEFT} y={TOP} width={RIGHT-LEFT} height={Math.max(0,(threshold!==null?scale.y(threshold):TOP)-TOP)} /></clipPath></defs>
       <path d={"M" + LEFT + " " + TOP + " V" + BOTTOM + " H" + RIGHT} class="axis" />
@@ -290,7 +289,7 @@
       <rect x={LEFT} y={LANE} width={RIGHT-LEFT} height={LANE_HEIGHT} class="lane" />
       {#each lane as row (row.start)}{#if row.over}
         <rect x={scale.x(row.start)} y={LANE} width={Math.max(2,scale.x(row.end)-scale.x(row.start))} height={LANE_HEIGHT}
-          class="lane-over" fill-opacity={0.2+0.8*row.over/row.judged}><title>{intervalText(row.start,row.end)} · {row.judged}회 중 {row.over}회 임계값 초과</title></rect>
+          class="lane-over" fill-opacity={0.2+0.8*row.over/row.judged}><title>{intervalText(row.start,row.end)} · {row.judged}회 중 {row.over}회 모델 기준 초과</title></rect>
       {/if}{/each}
       {#each ticks as tick (tick.value)}
           <text x={scale.x(tick.value)} y={H - 6} text-anchor={tick.x < 0.1 ? "start" : tick.x > 0.9 ? "end" : "middle"} class="label">{tick.label}</text>
@@ -302,7 +301,7 @@
     </svg></div>
     {#if signal && signalScale && signalPath}
       <figure class="signal" aria-labelledby={"signal-" + binding.bindingId}>
-        <figcaption id={"signal-" + binding.bindingId}><strong>{signal.name} {signal.statistic}{signal.unit ? " (" + signal.unit + ")" : ""}</strong>
+        <figcaption id={"signal-" + binding.bindingId}><strong>{[signal.name, signal.statistic].filter(Boolean).join(" ")}{signal.unit ? " (" + signal.unit + ")" : ""}</strong>
           · 점수를 가장 많이 올린 신호{signal.learned ? " · 띠는 학습 범위" : ""}</figcaption>
         <svg class="signal-chart" viewBox={"0 0 " + W + " " + SH} role="img"
           aria-label={signal.name + " " + signal.statistic + " 추이 · " + place(scale.first) + "부터 " + place(scale.last) + "까지"}>
@@ -321,18 +320,18 @@
         </svg>
       </figure>
     {/if}
-    {#if inspected && inspected.pointer.position !== selected}<p class="readout">{place(inspected.pointer.position)} · 이상 점수 {num(inspected.score)} · 임계값 {num(inspected.threshold)}{inspected.exceeds === null ? "" : inspected.exceeds ? " · 초과" : " · 이하"}{inspectedRaised ? " · 점수를 가장 많이 올린 신호 " + inspectedRaised : ""}</p>{/if}
-    <p class="context">그래프에서 측정 선택 · 아래 띠는 임계값 초과 비율
+    {#if inspected && inspected.pointer.position !== selected}<p class="readout">{place(inspected.pointer.position)} · 이상 점수 {num(inspected.score)} · 모델 기준 {num(inspected.threshold)}{inspected.exceeds === null ? "" : inspected.exceeds ? " · 초과" : " · 이하"}{inspectedRaised ? " · 점수를 가장 많이 올린 신호 " + inspectedRaised : ""}</p>{/if}
+    <p class="context">그래프에서 측정 선택 · 아래 띠는 모델 기준 초과 비율
       {#if drawn.length<visible.length}전체 기록은 최솟값·최댓값을 보존해 간추렸습니다. 아래 구간을 선택하면 확대합니다.{/if}</p>
     </div>{:else if !inChange || showWhole}
       <p class="context">그릴 점수가 없습니다{summary?.skipped ? " · 분석에서 제외된 측정 " + summary.skipped + "회" : ""}.</p>
     {/if}
     {#if !inChange || showWhole}
-    <p class="context">분석 {summary?.analyzed}회 · 임계값 초과 {summary?.exceeded}회 · 초과 구간 {trend.intervals.length}개{summary?.open ? " (진행 중 " + summary.open + "개)" : ""}{summary?.unjudged ? " · 판정하지 않은 운전 수준 " + summary.unjudged.toLocaleString("ko-KR") + "회" : ""}{summary?.skipped ? " · 분석에서 제외 " + summary.skipped + "회" : ""}{trend.truncated ? " · 기록이 많아 앞부분만 읽었습니다" : ""}</p>
+    <p class="context">분석 {summary?.analyzed}회 · 모델 기준 초과 {summary?.exceeded}회 · 초과 구간 {trend.intervals.length}개{summary?.open ? " (진행 중 " + summary.open + "개)" : ""}{summary?.unjudged ? " · 판정하지 않은 운전 수준 " + summary.unjudged.toLocaleString("ko-KR") + "회" : ""}{summary?.skipped ? " · 분석에서 제외 " + summary.skipped + "회" : ""}{trend.truncated ? " · 기록이 많아 앞부분만 읽었습니다" : ""}</p>
     {#if isTimeWindow(binding.stepKind)}<ModelOperation bindingId={binding.bindingId} levels={binding.levels ?? null} />{/if}
     {/if}
     {#if trend.intervals.length}
-      <details><summary>임계값 초과 구간 · {trend.intervals.length}개</summary>
+      <details><summary>모델 기준 초과 구간 · {trend.intervals.length}개</summary>
       {#if told?.earlier}<p class="context">{told.earlier}{#if story?.first && story.first !== first}
         <button type="button" class="link" onclick={() => {if (story?.first) onSelect(story.first.pointer);}}>그 측정 보기</button>{/if}</p>{/if}
       <ul class="priorities" aria-label="먼저 볼 구간">
@@ -345,8 +344,8 @@
             <button type="button" class="ui-button" onclick={() => inspectInterval(row.interval)}>이 구간 분석 →</button></li>
         {/each}
       </ul>
-      <h4>임계값 초과 구간 전체 {trend.intervals.length}개</h4>
-      <ul class="intervals" aria-label="임계값 초과 구간">
+      <h4>모델 기준 초과 구간 전체 {trend.intervals.length}개</h4>
+      <ul class="intervals" aria-label="모델 기준 초과 구간">
         {#each trend.intervals as interval (interval.start)}
           {@const raised = raisedIn(interval, 1)}
           <li>{intervalText(interval.start,interval.end)} · {interval.steps}회 · 최고 {num(interval.peak, "기록 없음")}{raised ? " · " + raised : ""}{interval.open ? " · 진행 중" : ""}

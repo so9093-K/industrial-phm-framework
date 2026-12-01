@@ -1,45 +1,50 @@
 <script lang="ts">
-  import {num} from "../format";
-  import {reasonValueText, type ScoreReason} from "../score-reason";
+  import {measure} from "../chart-axis";
+  import {reasonRangeText, type ReasonRow, type ScoreReason} from "../score-reason";
 
-  /** What raised one result over its threshold: one bar of shares, then a line per signal. */
-  let {reason}: {reason: ScoreReason} = $props();
-  const told = $derived(reason.rows.map((row) => row.name + " " + row.share + "%")
-    .concat(reason.rest ? ["나머지 신호 " + reason.rest.signals + "개 " + reason.rest.share + "%"] : []).join(", "));
+  let {reason, linkTo, onRaw, byLevel = false}: {reason: ScoreReason; linkTo: (row: ReasonRow) => string | null;
+    onRaw: (row: ReasonRow) => void; byLevel?: boolean} = $props();
+  const id = $props.id();
 </script>
 
-<section class="reason" aria-labelledby="score-reason-title">
-  <h4 id="score-reason-title">점수를 올린 신호</h4>
-  <div class="stack" role="img" aria-label={told}>
-    {#each reason.rows as row, index (row.signal)}<span class={"part step-" + index} style:width={row.share + "%"}></span>{/each}
-  </div>
-  <ul>
-    {#each reason.rows as row, index (row.signal)}
-      <li><span class="head"><i class={"key step-" + index}></i><strong>{row.name}</strong><span class="share">{row.share}%</span></span>
-        <span class="value">{reasonValueText(row, (value) => num(value, "기록 없음"))}</span></li>
+<section class="reason" aria-labelledby={id}>
+  <header><h4 id={id}>점수를 올린 신호</h4>
+    {#if byLevel && reason.rows.some(row => row.learned)}<span>같은 전류대에서 학습한 값과 비교</span>{/if}</header>
+  <ul class="signals">
+    {#each reason.rows as row (row.signal)}
+      {@const href = linkTo(row)}
+      {@const range = reasonRangeText(row)}
+      <li><div class="reading">
+        {#if href}<a {href} aria-label={row.name + " 실측 추이 보기"}>{row.name} <span aria-hidden="true">→</span></a>
+        {:else}<button type="button" onclick={() => onRaw(row)} aria-label={row.name + " 모델 입력 보기"}>{row.name} <span aria-hidden="true">→</span></button>{/if}
+        {#if row.value !== null}<span class="value">{row.statistic} <strong>{measure(row.value, row.unit)}</strong></span>{/if}
+      </div>
+      {#if range}<span class="range">{range}</span>{/if}</li>
     {/each}
-    {#if reason.rest}
-      <li class="rest"><span class="head"><i class="key"></i>나머지 신호 {reason.rest.signals}개<span class="share">{reason.rest.share}%</span></span></li>
-    {/if}
   </ul>
+  <details>
+    <summary>신호별 기여도</summary>
+    <p>점수 상승에 기여한 값 중 각 신호의 몫</p>
+    <dl>
+      {#each reason.rows as row (row.signal)}<div><dt>{row.name}</dt><dd>{row.share}%</dd></div>{/each}
+      {#if reason.rest}<div><dt>나머지 신호 {reason.rest.signals}개</dt><dd>{reason.rest.share}%</dd></div>{/if}
+    </dl>
+  </details>
 </section>
 
 <style>
-  .reason { display: grid; gap: var(--space-2); }
-  h4 { margin: 0; font-size: var(--font-small); color: var(--color-ink-muted); font-weight: 650; }
-  /* 몫은 순위가 곧 크기라 한 색의 세 단계로 그리고, 나머지는 막대의 바탕으로 남긴다. */
-  .stack { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-surface-selected); }
-  .part { display: block; height: 100%; }
-  .key { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--color-surface-selected); border: 1px solid var(--color-border); }
-  .key[class*="step-"] { border: 0; }
-  .step-0 { background: var(--color-action); }
-  .step-1 { background: color-mix(in srgb, var(--color-action) 68%, var(--color-surface)); }
-  .step-2 { background: color-mix(in srgb, var(--color-action) 42%, var(--color-surface)); }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-  li { display: grid; gap: 2px; }
-  .head { display: flex; align-items: center; gap: var(--space-2); }
-  .share { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
-  .rest .head { color: var(--color-ink-muted); }
-  .rest .share { font-weight: 400; }
-  .value { padding-left: calc(10px + var(--space-2)); font-size: var(--font-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+  .reason { display: grid; gap: var(--space-1); min-width: 0; padding-block: var(--space-2); }
+  header, .reading, dl div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--space-3); }
+  h4 { margin: 0; font-size: var(--font-small); font-weight: 700; }
+  header span, .range, details p { color: var(--color-ink-muted); font-size: var(--font-label); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; gap: 2px; padding-block: var(--space-2); border-bottom: 1px solid var(--color-border); }
+  .reading a, .reading button { color: var(--color-action); font: inherit; font-weight: 650; overflow-wrap: anywhere; }
+  .reading button { padding: 0; border: 0; background: none; cursor: pointer; text-align: start; text-decoration: underline; }
+  .value { font-size: var(--font-small); font-variant-numeric: tabular-nums; }
+  .range { overflow-wrap: anywhere; }
+  summary { color: var(--color-action); font-size: var(--font-label); font-weight: 650; cursor: pointer; padding-block: var(--space-1); }
+  details p, dl, dd { margin: 0; }
+  dl { padding-top: var(--space-1); font-size: var(--font-small); }
+  dd { font-variant-numeric: tabular-nums; }
 </style>
