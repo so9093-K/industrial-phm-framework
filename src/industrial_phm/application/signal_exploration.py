@@ -644,7 +644,7 @@ def acquisition_spectrum(
         result.append(
             {
                 "channel": channel,
-                "label": feature_label(f"feature.{channel}.rms").removesuffix(" RMS"),
+                "label": feature_label(f"feature.{channel}.rms").removesuffix(" 크기 (RMS)"),
                 "unit": None if amplitude_unit is None else f"{amplitude_unit}²/Hz",
                 **{
                     name: [float(mean[name][a:b].mean()) for a, b in pairwise(edges) if b > a]
@@ -732,7 +732,7 @@ def acquisition_waterfall(
         result.append(
             {
                 "channel": channel,
-                "label": feature_label(f"feature.{channel}.rms").removesuffix(" RMS"),
+                "label": feature_label(f"feature.{channel}.rms").removesuffix(" 크기 (RMS)"),
                 "decibels": [[round(float(value), 1) for value in line] for line in decibels],
             }
         )

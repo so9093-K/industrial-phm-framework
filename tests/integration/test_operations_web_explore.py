@@ -56,7 +56,7 @@ def test_acquisition_ranges_are_compared_by_their_stored_features(tmp_path: Path
         assert status == 200 and sources["history"] is None
         acquisition = sources["acquisition"]
         assert (acquisition["first"], acquisition["last"], acquisition["count"]) == (1, 8, 8)
-        assert {"key": RMS, "label": "수평 진동 RMS"} in acquisition["features"]
+        assert {"key": RMS, "label": "수평 진동 크기 (RMS)"} in acquisition["features"]
         assert [m["task"] for m in acquisition["models"]] == ["anomaly-score", "anomaly-score"]
 
         status, body = get(
@@ -1048,7 +1048,7 @@ def test_vibration_changes_are_found_by_acquisition_number(tmp_path: Path) -> No
         assert found["judged"] > 0
         first = found["intervals"][0]
         # RMS is looked at first, and the step is named from the acquisition it began at.
-        assert first["feature"] == RMS and first["label"] == "수평 진동 RMS"
+        assert first["feature"] == RMS and first["label"] == "수평 진동 크기 (RMS)"
         assert first["unit"] == "g" and first["direction"] == "up"
         assert (first["from"], first["to"]) == (23, 30)
         assert first["baseline"]["from"] == 1 and first["baseline"]["to"] < 23
@@ -1176,7 +1176,7 @@ def test_an_overview_row_leads_with_the_change_the_summary_leads_with(tmp_path: 
         assert 0 < len(group["series"][0]["trace"]) == len(group["series"][0]["trace_join"])
         status, row = get("/api/v1/explore/overview", asset_id="bearing-a")
         assert status == 200 and row["kind"] == "vibration" and row["operation"] is None
-        assert row["finding"]["label"] == "수평 진동 RMS" and row["finding"]["from"] == 23
+        assert row["finding"]["label"] == "수평 진동 크기 (RMS)" and row["finding"]["from"] == 23
         assert row["history_interval"] is None
         vibration = get("/api/v1/explore/vibration", asset_id="bearing-a")[1]
         assert row["vibration_interval"] == vibration["intervals"][0] | {

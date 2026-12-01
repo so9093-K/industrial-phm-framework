@@ -28,7 +28,7 @@ def _outlook() -> dict[str, Any]:
         "period_seconds": 60.0,
         "offset_unit": "acquisition",
         "rate_unit": "acquisition",
-        "label": "수평 진동 RMS",
+        "label": "수평 진동 크기 (RMS)",
         "unit": None,
         "record": {"first": 1, "last": 123, "points": 123},
         "degradation": {
@@ -196,7 +196,7 @@ def test_the_screen_summary_joins_the_move_of_the_record_with_the_margin() -> No
     )
     assert facts["management"].endswith("마지막 측정은 아직 도달하지 않음")
     assert facts["end"].startswith("잔여수명 · 종료 기준 15까지:")
-    assert facts["model"].startswith("Isolation Forest · #123 점수 0.771 · 모델 기준 0.754 초과")
+    assert facts["model"].startswith("Isolation Forest · #123 점수 0.771 · 임계값 0.754 초과")
     # The early range reads as values; a multiple of a spread nobody sees is not a fact.
     assert "초기 비교 범위 0.432~1" in facts["departure"]
     assert facts["departure"].endswith("· 마지막 측정 7.268 (범위 밖)")
@@ -222,7 +222,7 @@ def test_the_analyses_are_joined_by_where_they_start_and_the_past_check_says_how
     facts = outlook_facts(outlook)
     assert facts["links"] == (
         "측정값이 초기 비교 범위를 벗어나기 시작 #76; "
-        "PCA #77 이후 기준 초과 47회 (1회 차이, 같은 무렵); Isolation Forest 기준 초과 없음 · "
+        "PCA #77 이후 임계값 초과 47회 (1회 차이, 같은 무렵); Isolation Forest 임계값 초과 없음 · "
         "같은 무렵을 가리키는 이상 탐지 모델과 기준을 넘지 않은 이상 탐지 모델이 함께 있음 "
         "(이상 탐지 모델끼리 다르게 말함)"
     )
@@ -257,10 +257,10 @@ def test_models_that_disagree_are_all_in_the_facts() -> None:
     }
     outlook["anomaly_models"] = [outlook["anomaly_model"], quiet]
     text = outlook_facts(outlook)["model"]
-    assert text.startswith("Isolation Forest · #123 점수 0.771 · 모델 기준 0.754 초과")
-    assert "; PCA" in text and "모델 기준 1.77 이하" in text
+    assert text.startswith("Isolation Forest · #123 점수 0.771 · 임계값 0.754 초과")
+    assert "; PCA" in text and "임계값 1.77 이하" in text
     assert text.endswith(
-        "이상 탐지 모델 2개 중 1개가 마지막 측정에서 기준 초과 (이상 탐지 모델끼리 다르게 말함)"
+        "이상 탐지 모델 2개 중 1개가 마지막 측정에서 임계값 초과 (이상 탐지 모델끼리 다르게 말함)"
     )
 
 
@@ -461,7 +461,7 @@ def test_crossings_are_told_by_place_and_count_not_by_a_kind_of_run() -> None:
     }
     text = outlook_facts(outlook)["model"]
     # Place and count only: the run rule tolerates results below the threshold inside a run.
-    assert "기준 초과 49회 (처음 #30) · #76 이후 기준 초과 47회" in text
+    assert "임계값 초과 49회 (처음 #30) · #76 이후 임계값 초과 47회" in text
     assert "이어지" not in text and "연속" not in text
 
 

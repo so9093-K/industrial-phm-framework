@@ -113,7 +113,7 @@ def test_since_when_is_answered_with_the_level_shift_label(stored: dict[str, Any
         "at": "#5",
         "change": "높아짐",
     }
-    vague = "이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."
+    vague = "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."
     assert "#5" in text_issues(vague, payload, field="summary")[-1]
     cited = "이상 점수가 증가했고 #5에서 수준이 높아졌습니다."
     assert text_issues(cited, payload, field="summary") == []
@@ -246,7 +246,7 @@ def test_focus_keeps_the_clicked_signal_when_multiple_signals_change_at_one_poin
     assert focus["series"] == rms
     assert focus["events"] and all(event["series"] == rms for event in focus["events"])
     context = {**stored["context"], "focus": focus}
-    assert answer_input(context)["focus"]["selected_series"] == "수평 진동 RMS"
+    assert answer_input(context)["focus"]["selected_series"] == "수평 진동 크기 (RMS)"
     with pytest.raises(ValueError, match="focus series"):
         focus_point(
             stored["store"],

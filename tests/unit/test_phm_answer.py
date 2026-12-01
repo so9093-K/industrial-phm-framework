@@ -49,14 +49,14 @@ def test_model_reads_directions_and_names_not_values(contexts: dict[str, Any]) -
         "name": "이상 점수",
         "model": "진동 변화 탐지 모델",
         "change": "증가",
-        "reference": "모델 기준 초과",
+        "reference": "임계값 초과",
         "threshold_ratio": 1.79,
     }
     rows = {item["id"]: item for item in payload["candidates"]}
     # A vibration's standard deviation is its RMS when the mean is about zero: one fact, not two.
     assert rows[RMS] == {
         "id": RMS,
-        "label": "수평 진동 RMS",
+        "label": "수평 진동 크기 (RMS)",
         "change": "증가",
         "size": "뚜렷함",
         "same_as": ["수평 진동 표준편차"],
@@ -71,7 +71,7 @@ def test_model_reads_directions_and_names_not_values(contexts: dict[str, Any]) -
         "name": "진동 변화 탐지 모델",
         "change": "거의 같음",
     }
-    assert related["reference"] in {"모델 기준 초과", "모델 기준 이하"}
+    assert related["reference"] in {"임계값 초과", "임계값 이하"}
     assert isinstance(related["threshold_ratio"], float)
 
 
@@ -95,15 +95,15 @@ def test_references_keep_their_stored_direction_and_unknown_ones_are_dropped(
     assert answer["observations"] == [{"feature": RMS, "relation": "increased"}]
     assert answer["next_signals"] == [PEAK]
     assert issues == [
-        "수평 진동 RMS: 두 시점 사이에 증가입니다. candidates의 change를 그대로 쓰세요."
+        "수평 진동 크기 (RMS): 두 시점 사이에 증가입니다. candidates의 change를 그대로 쓰세요."
     ]
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("이상 점수가 증가했고 수평 진동 RMS가 함께 증가했습니다.", []),
-        ("이상 점수가 증가했습니다. 수평 진동 RMS가 42.9% 늘었습니다.", ["숫자"]),
+        ("이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 증가했습니다.", []),
+        ("이상 점수가 증가했습니다. 수평 진동 크기 (RMS)가 42.9% 늘었습니다.", ["숫자"]),
         ("이상 점수가 증가했습니다. 3상 평균 전류 변동은 비교 대상이 아닙니다.", []),
         ("이상 점수가 증가한 것은 수평 진동이 커졌기 때문입니다.", ["때문"]),
         ("이상 점수가 증가했고 진폭 변화가 점수 상승을 유발했습니다.", ["유발"]),
@@ -111,16 +111,16 @@ def test_references_keep_their_stored_direction_and_unknown_ones_are_dropped(
         ("이상 점수가 증가하는 추세입니다.", ["추세"]),
         ("이상 점수가 증가했고 수평 진동이 가장 크게 변했습니다.", ["가장 크"]),
         ("이상 점수가 감소했습니다.", ["저장된 방향"]),
-        ("수평 진동 RMS가 증가했습니다.", ["먼저 말하세요"]),
-        ("이상 점수가 증가했지만 모델 기준 이하입니다.", ["기준 비교 방향"]),
-        ("이상 점수가 증가해 기준 아래에 머물렀습니다.", ["기준 비교 방향"]),
+        ("수평 진동 크기 (RMS)가 증가했습니다.", ["먼저 말하세요"]),
+        ("이상 점수가 증가했지만 임계값 이하입니다.", ["임계값 비교 방향"]),
+        ("이상 점수가 증가해 기준 아래에 머물렀습니다.", ["임계값 비교 방향"]),
         # A threshold comparison may be worded freely when it says the stored direction.
         ("이상 점수가 증가해 모델 기준보다 높아졌습니다.", []),
         ("이상 점수가 증가해 기준을 넘었습니다.", []),
-        ("이상 점수가 증가해 모델 기준 초과입니다.", []),
+        ("이상 점수가 증가해 임계값 초과입니다.", []),
         ("#4를 기준으로 보면 이상 점수가 증가했습니다.", []),
         ("이상 점수가 증가했고 설비는 정상 상태입니다.", ["판정"]),
-        ("이상 점수가 증가했고 수평 진동 RMS가 점수에 크게 반영됐습니다.", ["반영 정도"]),
+        ("이상 점수가 증가했고 수평 진동 크기 (RMS)가 점수에 크게 반영됐습니다.", ["반영 정도"]),
         ("이상 점수가 **증가**했습니다.", ["마크다운"]),
     ],
 )
@@ -137,15 +137,15 @@ def test_contribution_claims_name_only_the_model_top_features(contexts: dict[str
     payload = {
         **answer_input(contexts["anomaly-a"]),
         "contribution_order": [
-            {"signal": "수평 진동", "share": "100%", "largest": "수평 진동 RMS"},
+            {"signal": "수평 진동", "share": "100%", "largest": "수평 진동 크기 (RMS)"},
         ],
     }
     text = (
-        "이상 점수가 증가했고 수직 진동 RMS도 커졌으며, "
-        "모델 점수에는 수평 진동 RMS가 크게 반영됐습니다."
+        "이상 점수가 증가했고 수직 진동 크기 (RMS)도 커졌으며, "
+        "모델 점수에는 수평 진동 크기 (RMS)가 크게 반영됐습니다."
     )
     assert text_issues(text, payload, field="summary") == []
-    wrong = "이상 점수가 증가했고 수직 진동 RMS가 점수에 크게 반영됐습니다."
+    wrong = "이상 점수가 증가했고 수직 진동 크기 (RMS)가 점수에 크게 반영됐습니다."
     assert "수평 진동" in text_issues(wrong, payload, field="summary")[0]
 
 
@@ -160,8 +160,8 @@ def test_the_model_reads_the_signals_that_raised_the_score_as_the_screen_shows_t
         },
     }
     assert answer_input(context)["contribution_order"] == [
-        {"signal": "수평 진동", "share": "80%", "largest": "수평 진동 RMS"},
-        {"signal": "수직 진동", "share": "20%", "largest": "수직 진동 RMS"},
+        {"signal": "수평 진동", "share": "80%", "largest": "수평 진동 크기 (RMS)"},
+        {"signal": "수직 진동", "share": "20%", "largest": "수직 진동 크기 (RMS)"},
     ]
 
 
@@ -215,10 +215,10 @@ def test_answer_that_passes_is_kept_after_one_review(
     contexts: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls = _fake_model(
-        monkeypatch, [_draft("이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다.")]
+        monkeypatch, [_draft("이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다.")]
     )
     answer = generate_grounded_answer(contexts["anomaly-a"], ExplanationProvider())
-    assert answer["summary"] == "이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."
+    assert answer["summary"] == "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."
     assert answer["checks"]["summary_source"] == "model" and not answer["checks"]["rewritten"]
     assert len(calls) == 2
     sent = json.loads(calls[0][1]["content"])
@@ -232,8 +232,8 @@ def test_failed_draft_is_rewritten_once_with_the_reasons(
     calls = _fake_model(
         monkeypatch,
         [
-            _draft("이상 점수가 오른 것은 수평 진동 RMS가 커졌기 때문입니다."),
-            _draft("이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."),
+            _draft("이상 점수가 오른 것은 수평 진동 크기 (RMS)가 커졌기 때문입니다."),
+            _draft("이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."),
         ],
     )
     answer = generate_grounded_answer(contexts["anomaly-a"], ExplanationProvider())
@@ -253,12 +253,12 @@ def test_a_rewrite_the_reviewer_accepts_is_shown(
         monkeypatch,
         [
             _draft("이상 점수가 증가했고 진폭이 점수를 끌어올렸습니다."),
-            _draft("이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."),
+            _draft("이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."),
         ],
         [_causal("끌어올렸습니다")],
     )
     answer = generate_grounded_answer(contexts["anomaly-a"], ExplanationProvider())
-    assert answer["summary"] == "이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."
+    assert answer["summary"] == "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."
     assert answer["checks"]["summary_source"] == "model" and answer["checks"]["rewritten"]
     assert len(calls) == 4  # draft, review, rewrite, review of the rewrite
 
@@ -319,14 +319,14 @@ def test_sentences_that_still_fail_are_dropped_and_stored_facts_fill_the_gap(
     contexts: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stubborn = _draft(
-        "이상 점수가 오른 것은 진폭이 커졌기 때문입니다. 수평 진동 RMS가 함께 증가했습니다.",
+        "이상 점수가 오른 것은 진폭이 커졌기 때문입니다. 수평 진동 크기 (RMS)가 함께 증가했습니다.",
         "추세를 3개 더 보세요.",
     )
     _fake_model(monkeypatch, [stubborn, dict(stubborn)])
     answer = generate_grounded_answer(contexts["anomaly-a"], ExplanationProvider())
     assert answer["checks"]["summary_source"] == "model-trimmed"
     assert answer["summary"] == (
-        "두 시점 사이에 이상 점수가 높아졌습니다. 수평 진동 RMS가 함께 증가했습니다."
+        "두 시점 사이에 이상 점수가 높아졌습니다. 수평 진동 크기 (RMS)가 함께 증가했습니다."
     )
     assert answer["next_step"].startswith("두 시점의 원본 신호에서")
 
@@ -341,7 +341,7 @@ def test_when_nothing_can_be_verified_the_comparison_answers(
     assert answer["summary"].startswith(
         "두 시점 사이에 이상 점수가 높아졌습니다. 같은 두 시점에서 "
     )
-    assert "수평 진동 RMS 증가" in answer["summary"]
+    assert "수평 진동 크기 (RMS) 증가" in answer["summary"]
     assert answer["observations"] == [{"feature": RMS, "relation": "increased"}]
 
 
@@ -362,13 +362,13 @@ def test_a_clause_about_another_model_is_checked_against_that_model(
     payload = answer_input(contexts["anomaly-a"])
     payload["primary"]["model"] = "PCA 잔차"
     payload["related_models"] = [
-        {**payload["related_models"][0], "name": "Isolation Forest", "reference": "모델 기준 이하"}
+        {**payload["related_models"][0], "name": "Isolation Forest", "reference": "임계값 이하"}
     ]
     agree = "이상 점수가 증가해 PCA 잔차는 기준을 넘었지만 Isolation Forest는 기준 아래입니다."
     assert text_issues(agree, payload, field="summary") == []
     wrong = "이상 점수가 증가했고 Isolation Forest도 기준을 넘었습니다."
     assert (
-        "Isolation Forest의 선택 시점 결과는 '모델 기준 이하'"
+        "Isolation Forest의 선택 시점 결과는 '임계값 이하'"
         in text_issues(wrong, payload, field="summary")[0]
     )
 
@@ -390,7 +390,7 @@ def test_natural_threshold_negation_and_named_subjects(
 ) -> None:
     payload = answer_input(contexts["anomaly-a"])
     payload["primary"]["model"] = "PCA 잔차"
-    payload["related_models"] = [{"name": "Isolation Forest", "reference": "모델 기준 이하"}]
+    payload["related_models"] = [{"name": "Isolation Forest", "reference": "임계값 이하"}]
     assert (not phm_answer._threshold_issues(text, payload)) is valid
 
 

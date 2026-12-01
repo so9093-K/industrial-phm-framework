@@ -71,7 +71,7 @@ def test_request_and_labels_say_what_a_person_chose() -> None:
     with pytest.raises(ValueError, match="end after"):
         HistoryModelRequest("a", "s", ("x",), AT, AT, 600)
     assert feature_label("motor_temp_c.std") == "motor_temp_c 표준편차"
-    assert feature_label("feature.Horizontal_vibration_signals.rms") == "수평 진동 RMS"
+    assert feature_label("feature.Horizontal_vibration_signals.rms") == "수평 진동 크기 (RMS)"
 
 
 def _unit(channel: str, minute: int, value: float, unit: str) -> ChannelObservation:
