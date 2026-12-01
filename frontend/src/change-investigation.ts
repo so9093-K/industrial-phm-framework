@@ -5,10 +5,12 @@ import {parseProfile,type Periods,type ProfileSeries} from "./comparison.ts";
 import {bandName} from "./record-findings.ts";
 /** AI의 답: 사람에게 말하듯 쓴 몇 문장. */
 export type ChangeAnswer={summary:string};
-/** 추천 질문은 표시된 문장 그대로 전송한다. */
-export const CHANGE_QUESTION="어떤 신호가 함께 달라졌나요?";
-export const STARTERS=["이 변화가 기록 끝까지 이어졌나요?",CHANGE_QUESTION,"어떤 측정부터 점검하면 좋을까요?"];
-export const LOAD_QUESTION="같은 전류 범위에서도 전압이 달라졌나요?";
+/** 추천 질문은 표시된 문장 그대로 전송한다. 사람이 이 특이사항에서 정할 일 순서다: 결론 → 동반 변화 → 점검. */
+export const CHANGE_QUESTION="동반 변화 신호를 알려 주세요.";
+export const STARTERS=["이 특이사항을 한 문장으로 정리해 주세요.",CHANGE_QUESTION,"우선 점검 대상을 알려 주세요."];
+export const LOAD_QUESTION="같은 전류 범위에서 전압을 비교해 주세요.";
+/** 분석 화면에서 여는 대화의 첫 추천 질문. */
+export const VIEW_QUESTION="이 화면의 결과를 정리해 주세요.";
 export type LoadComparison={status:"unavailable"|"failed"}|{
   /** 견준 운전 수준을 기간 비교 화면·관제 카드와 같은 말로('약 11 A 운전'). */
   status:"ready"; series:ProfileSeries; periods:Periods; condition:string;

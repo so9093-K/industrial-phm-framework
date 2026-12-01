@@ -24,14 +24,14 @@
 
 <div class="activity-panel">
   <header class="panel-head">
-    <h2>관제 활동</h2>
-    <button type="button" aria-label="관제 활동 접기" onclick={onCollapse}>
+    <h2>{target ? "AI 질문 · " + target.name : "알림·AI 질문"}</h2>
+    <button type="button" aria-label="알림·AI 질문 접기" onclick={onCollapse}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4M13 3v10"/></svg>
     </button>
   </header>
 
   {#if shown.length}
-    <ul class="events" aria-label="설비 활동">
+    <ul class="events" aria-label="알림">
       {#each shown as item (item.kind + item.id)}
         <li class:alert={item.kind === "alert"}>
           {#snippet event()}
@@ -44,8 +44,8 @@
         </li>
       {/each}
     </ul>
-    {#if activities.length > 4}<button type="button" class="more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? "간단히 보기" : `활동 ${activities.length - 4}건 더 보기`}</button>{/if}
-  {:else}<p class="no-activity" role="status">{reading ? "측정 기록을 확인하고 있습니다" : "표시할 설비 활동이 없습니다"}</p>{/if}
+    {#if activities.length > 4}<button type="button" class="more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? "간단히 보기" : `알림 ${activities.length - 4}건 더 보기`}</button>{/if}
+  {:else}<p class="no-activity" role="status">{reading ? "측정 기록을 확인하고 있습니다" : "새 알림 없음"}</p>{/if}
 
   <div class="question">
     {#if target && threadKey}
@@ -53,8 +53,8 @@
         <MonitorChat {target} session={conversation(threadKey)} pointed={point?.point ?? null} {onUnpoint} {onPause} {focusRequest} {writable}/>
       {/key}
     {:else}
-      {#if chosen}<a class="inspect" href={chosen.href}>선택한 구간의 실측 보기 →</a>{/if}
-      <p class="choose-change">{chosen ? "저장된 변화에서 질문할 수 있습니다." : "위에서 변화를 선택해 질문할 수 있습니다."}</p>
+      {#if chosen}<a class="inspect" href={chosen.href}>특이사항 상세 →</a>{/if}
+      <p class="choose-change">{chosen ? "저장된 기록의 특이사항에 질문할 수 있습니다." : "설비 카드에서 AI에게 질문을 누르면 여기에서 답합니다."}</p>
     {/if}
   </div>
 </div>

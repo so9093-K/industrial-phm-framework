@@ -53,9 +53,9 @@
       const candidate={a:span("a"),b:span("b")};
       validateSpans(candidate);
       for(const key of ["a","b"] as const)
-        if(candidate[key].from<src.first||candidate[key].to>src.last)throw new Error("고른 측정 구간이 현재 데이터 범위를 벗어났습니다.");
+        if(candidate[key].from<src.first||candidate[key].to>src.last)throw new Error("선택한 측정 구간이 현재 데이터 범위를 벗어났습니다.");
       return candidate;
-    }catch{throw new Error("고른 측정 구간을 확인하지 못했습니다.");}
+    }catch{throw new Error("선택한 측정 구간을 확인하지 못했습니다.");}
   }
   function remember(){
     if(!spans)return;
@@ -78,11 +78,11 @@
       if(request.signal.aborted)return;
       if(!response||!response.features.length){listState="empty";return;}
       if(url.has("acquisition_source")&&url.get("acquisition_source")!==response.sourceId)
-        throw new Error("고른 측정 기록이 현재 비교할 수 있는 기록과 다릅니다.");
+        throw new Error("선택한 측정 기록이 현재 비교할 수 있는 기록과 다릅니다.");
       if(url.has("acquisition_binding")&&url.get("acquisition_binding")!==response.bindingId)
         throw new Error("넘겨받은 모델과 탐색 데이터의 적용 모델이 달라 비교하지 않았습니다.");
       source=response;
-      if(selected&&!response.features.some(x=>x.id===selected))throw new Error("고른 특징이 이 데이터 출처에 없습니다.");
+      if(selected&&!response.features.some(x=>x.id===selected))throw new Error("선택한 특징이 이 데이터 출처에 없습니다.");
       // 아무것도 고르지 않고 열었으면 상태 요약의 대표 변화와 같은 특징·기간으로 시작한다.
       const chosen=["feature_a_from","feature_a_to","feature_b_from","feature_b_to"].some(k=>url.has(k));
       const found=!selected&&!chosen?await readVibrationSummary(assetId,request.signal):null;
@@ -181,7 +181,7 @@
       message={message||"이 설비에는 분석된 진동 측정이 없습니다."}
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if source && spans}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} · {spans.a.from}–{spans.a.to}회 / {names.b} · {spans.b.from}–{spans.b.to}회</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
     <p class="purpose">진동 측정에서 뽑은 특징값(예: RMS)을 두 기간 A·B로 나누어 비교합니다. 측정 간격이 있으면 경과 시간으로 표시합니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)} · {source.count}회</p>
@@ -210,7 +210,7 @@
       <StatusNotice kind="failure" title="진동 특징 비교를 불러오지 못했습니다" message={message}
         actionLabel="같은 조건으로 다시 불러오기" onAction={()=>void compare()} />
     {:else if profileState==="unavailable"}
-      <StatusNotice kind="uncertain" title="고른 측정에 분석된 특징이 없습니다" message={message} />
+      <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={message} />
     {:else if profile}
       <section class="evidence">
         {#if profile.a.median !== null && profile.b.median !== null}
@@ -250,7 +250,7 @@
         <details>
           <summary>기술 상세</summary>
           <p class="context">데이터 출처 {profile.sourceId} · 적용 모델 연결 {profile.bindingId} · 특징 {profile.featureId}
-            · ‘90% 범위’는 {names.a} 값의 5~95% 범위입니다. {names.a} 값도 약 10%는 이 범위 밖에 있고, {names.a}가 정상 운전이었다는 뜻은 아닙니다.</p>
+            · ‘{names.a} 범위’는 {names.a} 값의 5~95%가 있는 범위입니다. {names.a} 값도 약 10%는 이 범위 밖에 있습니다.</p>
         </details>
       </section>
     {:else}

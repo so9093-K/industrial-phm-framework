@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {EvidenceFocus} from "../change-evidence";
   import {readSpectrum, type Acquisition, type Spectrum, type Spans} from "../spectrum";
-  import {aroundBand, comparisonBand, relativePower} from "../frequency-view";
+  import {aroundBand, comparisonBand, frequencyLabel, relativePower} from "../frequency-view";
   import {measure} from "../chart-axis";
   import FrequencyPlot from "./FrequencyPlot.svelte";
 
@@ -65,9 +65,9 @@
   const ongoing = $derived(focus.kind === "vibration" && focus.record.last !== null && focus.change.to >= focus.record.last);
   const after = (row: typeof rows[number]) => ongoing && "latest" in row && row.latest !== null ? row.latest : row.current;
 </script>
-<aside class="context" aria-label="선택한 변화의 관련 관측">
-  <h3>{focus.kind === "history" ? "같은 구간의 다른 신호" : "함께 달라진 진동 특징"}</h3>
-  {#if condition}<p class="condition">{condition}인 측정끼리 비교</p>{/if}
+<aside class="context" aria-label="특이사항과 함께 본 값">
+  <h3>동반 변화 신호</h3>
+  {#if condition}<p class="condition">{condition} 조건 비교</p>{/if}
   {#if rows.length}
     <!-- 한 줄에 이름과 비교 구간 → 변화 구간. 그림은 왼쪽 그래프가 맡는다. -->
     <dl>{#each rows.slice(0, focus.kind==="vibration"?1:3) as row(label(row))}<div class="fact">
@@ -77,14 +77,14 @@
   {#if focus.kind === "vibration" && input}
     <section class="spectrum-preview" aria-label="선택한 진동의 주파수">
       <header>
-        <h3>{selected === null ? "초기와 달라진 주파수" : selected + "번째 측정의 주파수"}</h3>
+        <h3>{selected === null ? "주파수 스펙트럼 · 초기 대비" : "주파수 스펙트럼 · " + selected + "번째 측정"}</h3>
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}
         <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={110}
           label={"초기 평균과 " + series[1].label + "의 주파수 비교"}/>
         {#if selected === null && changedBand}
-          <p class="band-share">강조 대역의 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
+          <p class="band-share">{frequencyLabel(changedBand.from)}–{frequencyLabel(changedBand.to)} Hz 대역 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
         {/if}
         <p class="spectrum-key"><span><i></i>{series[0].label}</span><span><i class="comparison"></i>{series[1].label}</span></p>
       {:else}

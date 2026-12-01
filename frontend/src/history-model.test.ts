@@ -94,17 +94,17 @@ test("a model built by operating level says which levels it judges and which the
     reference_windows: {"1": 18, "2": 40, "3": 126}, learned: ["2", "3"]};
   const learned = learnedLevels(levels)!;
   assert.deepEqual(learned, {judged: ["약 31 A 운전", "약 62 A 운전"], unjudged: [{name: "약 11 A 운전", windows: 18}]});
-  assert.equal(levelsText(learned), "약 31 A 운전·약 62 A 운전을 각각 판정 · 약 11 A 운전은 기준 기간에 18개뿐이라 판정하지 않음");
+  assert.equal(levelsText(learned), "약 31 A 운전·약 62 A 운전을 각각 판정 · 약 11 A 운전은 학습 기간에 18개뿐이라 판정하지 않음");
   // A reference period that ran at one load only: the other levels were not in it at all.
   assert.equal(levelsText(learnedLevels({...levels, reference_windows: {"1": 0, "2": 0, "3": 647}, learned: ["3"]})!),
-    "약 62 A 운전을 판정 · 약 11 A 운전·약 31 A 운전은 기준 기간에 없어 판정하지 않음");
+    "약 62 A 운전을 판정 · 약 11 A 운전·약 31 A 운전은 학습 기간에 없어 판정하지 않음");
   const built = parseBuildResult({schema_version: 1, built: true, binding_id: "b", reference_windows: 184,
     skipped_windows: 0, reused: false, levels});
   assert.ok(built.built && built.levels?.judged.length === 2);
   // A model of a stream without a current learned its whole period as one.
   assert.equal(learnedLevels(undefined), null);
   // A window at a level it did not learn reads as not judged, named like every level on screen.
-  assert.equal(skipReasonText("operating level not learned: 11 A"), "기준 기간에 적었던 운전 수준(약 11 A 운전)이라 판정하지 않았습니다.");
-  assert.equal(skipReasonText("operating level not learned: stopped"), "기준 기간에 적었던 운전 수준(정지)이라 판정하지 않았습니다.");
+  assert.equal(skipReasonText("operating level not learned: 11 A"), "학습 기간에 적었던 운전 수준(약 11 A 운전)이라 판정하지 않았습니다.");
+  assert.equal(skipReasonText("operating level not learned: stopped"), "학습 기간에 적었던 운전 수준(정지)이라 판정하지 않았습니다.");
   assert.equal(skipReasonText("feature schema differs"), "feature schema differs");
 });

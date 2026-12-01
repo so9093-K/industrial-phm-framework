@@ -76,7 +76,7 @@
   }
   async function act(action: ReviewAction) {
     if (busy || !writable || status === "closed") return;
-    if (action !== "note" && !decision) { messageKind = "failure"; message = "판단을 고르세요."; return; }
+    if (action !== "note" && !decision) { messageKind = "failure"; message = "판단을 선택하세요."; return; }
     let text: string;
     try { text = reviewNote(action, note); }
     catch (cause) { messageKind = "failure"; message = cause instanceof Error ? cause.message : "메모를 확인하세요."; return; }

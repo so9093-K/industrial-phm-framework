@@ -87,7 +87,7 @@ export function parseDepartures(
     || !baseline || baseline.name !== baselineName
     || !Array.isArray(data.channels) || !Array.isArray(data.score)
     || !Array.isArray(data.intervals) || !units) {
-    throw new Error("받은 결과가 고른 설비·신호·기준 구간과 맞지 않아 표시하지 않았습니다.");
+    throw new Error("받은 결과가 선택한 설비·신호·기준 구간과 맞지 않아 표시하지 않았습니다.");
   }
   const rawScored = data.channels.map(obj).find(row => row?.key === selectedChannel);
   if (!rawScored || !["scored", "level-change", "short-baseline", "constant"].includes(String(rawScored.state)))

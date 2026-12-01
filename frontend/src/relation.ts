@@ -2,6 +2,7 @@ import {currentPlayback, scopedUrl} from "./record-playback.ts";
 /** Paired stored measurements from the authoritative history relation endpoint. */
 import {assertObservationSnapshot} from "./observation-context.ts";
 import {validatePeriods, type Periods} from "./comparison.ts";
+import {subject, topic, withAnd} from "./change-story.ts";
 
 export type PairedGroup = {
   id: string;
@@ -59,7 +60,7 @@ export function parseRelation(payload: unknown, asset: string, x: string, y: str
   if(!data || data.schema_version!==1 || data.asset_id!==asset || data.kind!=="history"
     || data.x!==x || data.y!==y || x===y
     || data.pairing!=="same-source-point-and-timestamp" || !Array.isArray(data.groups))
-    throw new Error("받은 결과가 고른 설비·신호와 맞지 않아 표시하지 않았습니다.");
+    throw new Error("받은 결과가 선택한 설비·신호와 맞지 않아 표시하지 않았습니다.");
   const seen=new Set<string>();
   const groups=data.groups.map((raw: unknown):PairedGroup=>{
     const group=rec(raw);
@@ -123,12 +124,12 @@ export async function readRelation(asset:string,x:string,y:string,periods:Period
   return parseRelation(payload,asset,x,y);
 }
 
-/** Words for a correlation the server computed; the coefficient itself stays visible. */
-export function strength(coefficient: number): string {
+/** 상관이 두 신호에서 무슨 뜻인지와 용어: 'R상전압이 높을수록 S상전압도 높음 (강한 양의 상관)'. */
+export function strength(coefficient: number, x = "첫 값", y = "둘째 값"): string {
   const size = Math.abs(coefficient);
-  if (size < 0.3) return "함께 움직이는 경향이 거의 없음";
-  const direction = coefficient > 0 ? "같은 방향으로" : "반대 방향으로";
-  return direction + " 함께 움직임";
+  if (size < 0.3) return withAnd(x) + " " + y + " 사이에 뚜렷한 관계 없음 (뚜렷한 상관 없음)";
+  const term = (size >= 0.7 ? "강한 " : "") + (coefficient > 0 ? "양의 상관" : "음의 상관");
+  return subject(x) + " 높을수록 " + (coefficient > 0 ? y + "도 높음" : topic(y) + " 낮음") + " (" + term + ")";
 }
 
 /** A range of x with enough pairs in both periods to compare y at the same x. */

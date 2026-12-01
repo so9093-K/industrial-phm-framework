@@ -244,6 +244,9 @@ export function shareChanges(operation: LevelNames, shift: NonNullable<FoundInte
 /** The bands a period spent time in, most first, as "약 62 A 운전 73% · 정지 5%". */
 export function sharesText(operation: Operation, shares: number[] | null): string {
   if (!shares) return "";
+  // 한 수준뿐이면 비율을 붙이지 않는다('약 62 A 운전 100%' → '약 62 A 운전').
+  const only = shares.findIndex(share => share >= 0.995);
+  if (only >= 0) return bandName(operation, only);
   return shares.map((share, band) => ({share, band})).filter(row => row.share >= 0.005)
     .sort((a, b) => b.share - a.share).map(row => bandName(operation, row.band) + " " + percent(row.share)).join(" · ");
 }
@@ -354,7 +357,7 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
 
 const WHY: Record<Exclude<SignalState, "scored" | "level-change">, string> = {
   "short-baseline": "기록 처음 30%의 값이 너무 적어 비교 범위를 정하지 못함",
-  constant: "기준 기간과 이후 기록에서 같은 값이 유지됨",
+  constant: "초기와 이후 기록에서 같은 값이 유지됨",
   cumulative: "누적값이라 기록 처음 대비 변화로 판단하지 않음",
   copied: "일부 기간에 다른 항목의 값이 기록되어 변화로 판단하지 않음",
   "no-values": "저장된 값이 없음",

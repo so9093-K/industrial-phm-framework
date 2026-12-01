@@ -18,9 +18,9 @@ test("three signals lead and the rest is one line, adding up to the whole", () =
 
 test("a value is read against the model's reference period in the signal's unit", () => {
   const [current] = scoreReason(parts, measured, names)!.rows;
-  assert.equal(reasonValueText(current, String), "표준편차 3.92 A · 기준 기간보다 높음 (0.122–1.22 A)");
+  assert.equal(reasonValueText(current, String), "표준편차 3.92 A · 학습 범위(0.122~1.22 A)보다 높음");
   const low = scoreReason({"전류평균.min": 1}, measured, names)!.rows[0];
-  assert.equal(reasonValueText(low, String), "최소 49.9 A · 기준 기간보다 낮음 (52.8–64.2 A)");
+  assert.equal(reasonValueText(low, String), "최소 49.9 A · 학습 범위(52.8~64.2 A)보다 낮음");
   assert.equal(scoreReason({"전류평균.min": 1}, measured, names)!.rest, null);
 });
 

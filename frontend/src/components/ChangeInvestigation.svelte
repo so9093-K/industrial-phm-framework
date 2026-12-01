@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onDestroy,tick,untrack} from "svelte";
   import type {AnalysisReadout} from "../analysis-readout.svelte";
-  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,type ChangeDiscussion,type Pointed} from "../change-investigation";
+  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type Pointed} from "../change-investigation";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
   import {changeAnalyses, changeFollowup, type EvidenceFocus} from "../change-evidence";
@@ -135,7 +135,7 @@
 
 <section class="chat" aria-label="선택한 변화의 질문">
   <header><div>
-    {#if viewTitle}<span class="what"><b>{viewTitle}에 질문</b></span>
+    {#if viewTitle}<span class="what"><b>AI 질문 · {viewTitle}</b></span>
     {:else}<span class="what"><i class="swatch" style:background={colorOf(reviewKey)??"var(--color-ink-muted)"}></i><b>{labelOf(reviewKey)??label}</b> 특이사항</span><small>{span}</small>{/if}
     </div>
     {#if onClose}<button type="button" class="close" aria-label="질문창 닫기" onclick={onClose}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>{/if}</header>
@@ -166,7 +166,7 @@
 
   <footer>
     {#if !thread.length&&!unsent&&writable&&ready}<div class="follow">{#if compareLoad&&!view}<button type="button" onclick={()=>void ask(LOAD_QUESTION,true)}>{LOAD_QUESTION}</button>{/if}
-      {#each view ? ["이 화면에서 무엇이 달라졌나요?"] : STARTERS as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
+      {#each view ? [VIEW_QUESTION] : STARTERS as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
     {:else if !view&&latest?.status==="complete"&&latest.comparison?.status!=="ready"&&!latest.analysis&&followup&&!waiting}
       <a class="followup" href={withConversation(investigationOriginUrl(followup.href,location.href),conversation)} onclick={onStart}>{followup.label} →</a>
     {/if}

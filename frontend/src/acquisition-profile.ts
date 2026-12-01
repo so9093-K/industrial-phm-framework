@@ -105,10 +105,10 @@ export function parseFeatureProfile(
   if(!root||root.schema_version!==1||root.asset_id!==assetId||root.kind!=="acquisition"
     ||root.meaning!=="stored-measurements-compared-not-asset-health"
     ||!a0||!b0||!Array.isArray(root.series)||root.series.length!==1)
-    throw new Error("받은 결과가 고른 설비·진동 특징과 맞지 않아 표시하지 않았습니다.");
+    throw new Error("받은 결과가 선택한 설비·진동 특징과 맞지 않아 표시하지 않았습니다.");
   if(count(a0.from)!==spans.a.from||count(a0.to)!==spans.a.to
     ||count(b0.from)!==spans.b.from||count(b0.to)!==spans.b.to)
-    throw new Error("고른 측정 범위와 계산된 범위가 달라 표시하지 않았습니다.");
+    throw new Error("선택한 측정 범위와 계산된 범위가 달라 표시하지 않았습니다.");
   const row=obj(root.series[0]),byPeriod=obj(row?.periods),compare=obj(row?.comparison);
   if(!row||!byPeriod||!compare||row.kind!=="acquisition"
     ||row.key!==featureId||row.source_id!==source.sourceId
@@ -136,7 +136,7 @@ async function get(path:string,signal:AbortSignal):Promise<unknown>{
   if(response.status===404){
     const body:unknown=await response.json().catch(()=>null);
     if(obj(body)?.error==="nothing_to_explore")
-      throw new FeatureEvidenceUnavailable("고른 진동 특징의 분석 결과가 없습니다.");
+      throw new FeatureEvidenceUnavailable("선택한 진동 특징의 분석 결과가 없습니다.");
   }
   if(!response.ok)
     throw new Error("진동 특징을 불러오지 못했습니다. 기록이 없거나 이상이 없다는 뜻은 아닙니다.");

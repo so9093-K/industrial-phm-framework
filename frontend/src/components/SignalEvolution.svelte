@@ -3,7 +3,7 @@
   import {measure} from "../chart-axis";
   import {versusStart} from "../change-story";
   let {data,unit}:{data:SignalEvolution;unit:string|null}=$props();
-  const samples=$derived(data.rateUnit==="acquisition"?"회":"개 구간");
+  const samples=$derived(data.rateUnit==="acquisition"?"회":"개 값");
   const rows=$derived([{name:"직전 "+data.ratePoints+samples,value:data.earlierRate},{name:"최근 "+data.ratePoints+samples,value:data.rate}]);
   // 진동 측정은 마지막 측정이 지금의 상태다. 대표값(중앙값)은 마지막 급상승을 가려 AI·관제 카드와 다른 배수를 낸다.
   const counted=$derived(data.rateUnit==="acquisition"&&data.latest!==null);
@@ -17,7 +17,7 @@
     <header><h4>측정값 변화 속도</h4><span>마지막 측정 <b>{measure(data.latest!,unit)}</b></span></header>
   {:else}
     <!-- 대표값(중앙값)과 속도(기울기의 중앙값)는 마지막 급등을 가린다. 마지막 값을 함께 둔다. -->
-    <header><h4>측정값 변화 속도</h4><span>최근 {data.recentPoints}{samples} 대표값 <b>{measure(data.recentMedian,unit)}</b>
+    <header><h4>측정값 변화 속도</h4><span>최근 {data.recentPoints}{samples}의 중앙값 <b>{measure(data.recentMedian,unit)}</b>
       {#if relative} · {relative}{/if}{#if data.latest!==null}{" · 마지막 값 "}<b>{measure(data.latest,unit)}</b>{/if}</span></header>
   {/if}
   <div class="rates">

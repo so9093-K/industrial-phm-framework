@@ -122,7 +122,7 @@ export function parseAcquisitionPair(
   conditions:Conditions,timeHorizon:Horizon|null=null,
 ):AcquisitionProjection{
   const feature=options.features.find(f=>f.id===featureId);
-  if(!feature)throw new Error("이 데이터 출처에는 고른 진동 특징이 없습니다.");
+  if(!feature)throw new Error("이 데이터 출처에는 선택한 진동 특징이 없습니다.");
   validateAcquisitionChoice(feature,timeHorizon===null?horizonCount:1,assumedPeriod);
   const forecast=obj(forecastRaw),outlook=obj(outlookRaw);
   if(!forecast||!outlook||forecast.schema_version!==1||outlook.schema_version!==1
@@ -135,7 +135,7 @@ export function parseAcquisitionPair(
     ||forecast.meaning!=="stored-flow-continued-not-failure-time-or-remaining-life"
     ||outlook.meaning!=="remaining-margin-to-user-conditions-not-a-diagnosis"
     ||!conditionsMatch(outlook.conditions,conditions))
-    throw new Error("받은 결과가 고른 설비·특징·조건과 맞지 않아 표시하지 않았습니다.");
+    throw new Error("받은 결과가 선택한 설비·특징·조건과 맞지 않아 표시하지 않았습니다.");
   const keys=["source_id","binding_id","measurement_point_id","measurement_version",
     "time_basis","period_seconds","recorded_period_seconds","assumed_period_seconds"];
   for(const key of keys){
@@ -145,12 +145,12 @@ export function parseAcquisitionPair(
   if(forecast.source_id!==options.sourceId||forecast.binding_id!==options.bindingId
     ||forecast.measurement_point_id!==null||forecast.time_basis===undefined
     ||!["recorded","assumed","ordinal"].includes(String(forecast.time_basis)))
-    throw new AcquisitionVersionMismatch("계산된 결과의 데이터 출처나 적용 모델이 고른 것과 다릅니다.");
+    throw new AcquisitionVersionMismatch("계산된 결과의 데이터 출처나 적용 모델이 선택한 것과 다릅니다.");
   const basis=forecast.time_basis as TimeBasis;
   const expectedBasis=assumedPeriod!==null?"assumed"
     :options.recordedPeriod!==null?"recorded":"ordinal";
   if(basis!==expectedBasis)
-    throw new AcquisitionVersionMismatch("계산에 쓴 측정 간격 근거가 고른 것과 다릅니다.");
+    throw new AcquisitionVersionMismatch("계산에 쓴 측정 간격 근거가 선택한 것과 다릅니다.");
   const recorded=period(forecast.recorded_period_seconds);
   const assumed=period(forecast.assumed_period_seconds);
   const effective=period(forecast.period_seconds);
@@ -168,7 +168,7 @@ export function parseAcquisitionPair(
     throw new Error("전망 결과가 완전하지 않습니다.");
   const first=ordinal(record.first),last=ordinal(record.last),points=count(record.points);
   if(first<options.first||last>options.last||last<first||points<20)
-    throw new AcquisitionVersionMismatch("계산에 쓴 측정이 고른 범위를 벗어났습니다.");
+    throw new AcquisitionVersionMismatch("계산에 쓴 측정이 선택한 범위를 벗어났습니다.");
   const outlookSettings=parseOutlookSettings(outlook.settings);
   if(!outlookSettings)throw new Error("전망 계산 설정을 확인할 수 없습니다.");
   const search=obj(outlook.search);
@@ -228,7 +228,7 @@ async function json(url:string,signal:AbortSignal):Promise<unknown>{
     const name=obj(payload)?.error;
     if(["nothing_to_forecast","nothing_to_outlook","forecast_unavailable",
       "outlook_unavailable"].includes(String(name)))
-      throw new AcquisitionOutlookUnavailable("고른 측정에는 전망할 특징값이 부족합니다.");
+      throw new AcquisitionOutlookUnavailable("선택한 측정에는 전망할 특징값이 부족합니다.");
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
@@ -247,7 +247,7 @@ export async function loadAcquisitionPair(
   assumedPeriod:number|null,conditions:Conditions,signal:AbortSignal,settings?:ForecastSettings,timeHorizon:Horizon|null=null,
 ):Promise<AcquisitionProjection>{
   const feature=options.features.find(f=>f.id===featureId);
-  if(!feature)throw new Error("고른 특징이 이 데이터 출처에 없습니다.");
+  if(!feature)throw new Error("선택한 특징이 이 데이터 출처에 없습니다.");
   validateAcquisitionChoice(feature,timeHorizon===null?horizonCount:1,assumedPeriod);
   const base={asset_id:options.assetId,kind:"acquisition",series:featureId,...settingsQuery(settings)};
   const limit:Record<string,string>={direction:conditions.direction};

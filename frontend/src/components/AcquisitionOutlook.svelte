@@ -103,7 +103,7 @@
       options=next;
       const valid=next.features.filter(f=>f.countForecast);
       if(!valid.length){listState="unavailable";return;}
-      if(featureId&&!valid.some(f=>f.id===featureId))throw new Error("고른 진동 특징이 이 데이터 출처에 없거나 전망할 수 없습니다.");
+      if(featureId&&!valid.some(f=>f.id===featureId))throw new Error("선택한 진동 특징이 이 데이터 출처에 없거나 전망할 수 없습니다.");
       // Opens on RMS like the other vibration screens, so one feature is followed from trend to outlook.
       if(!featureId)featureId=preferredFeature(valid)!.id;
       if (!params.has("acq_forecast_count")) countText=String(Math.min(30,Math.max(1,Math.floor(selectedFeature()!.validPoints/2))));
@@ -152,7 +152,7 @@
 </script>
 
 <section class="ui-panel" aria-labelledby="acq-outlook-title">
-  <h2 class="visually-hidden" id="acq-outlook-title">추세·기준 도달 전망</h2>
+  <h2 class="visually-hidden" id="acq-outlook-title">전망</h2>
   {#if listState==="loading"}
     <StatusNotice message="전망할 수 있는 진동 특징을 불러오고 있습니다."/>
   {:else if listState==="failed"}
@@ -177,7 +177,7 @@
 
 
       {#if timeHorizon!==null}<label>예측 기간<select value={timeHorizon} onchange={e=>{timeHorizon=e.currentTarget.value as Horizon;invalidate();void calculate();}}>{#each ["1h","24h","7d","30d"] as h}<option value={h}>{HORIZON_LABEL[h as Horizon]}</option>{/each}</select></label>{/if}
-      {#if timeHorizon===null}<label>앞으로 볼 측정 횟수 (1~2000)
+      {#if timeHorizon===null}<label>예측 횟수
         <input type="number" min="1" max="2000" step="1" value={countText}
           oninput={e=>{countText=e.currentTarget.value;invalidate();}}/>
       </label>{/if}
@@ -185,7 +185,7 @@
         onclick={()=>void calculate()} disabled={available.length===0}>계산하기</button>{/if}
     </div>
 
-    <AnalysisControls title="고급 설정">{#snippet children(close)}{#if options}
+    <AnalysisControls title="예측 설정">{#snippet children(close)}{#if options}
       <label>예측 범위 단위<select value={timeHorizon===null?"count":"time"} onchange={e=>{timeHorizon=e.currentTarget.value==="time"?"1h":null;invalidate();void calculate();}}><option value="count">측정 횟수</option><option value="time">시간 (측정 간격 필요)</option></select></label>
     <details class="interval-assumption" open={assumedText.trim()!==""||(timeHorizon!==null&&options.recordedPeriod===null)}>
       <summary>측정 간격 가정 (선택)</summary><label>측정 간격 가정 (선택 · 초, 1~86400)
@@ -218,7 +218,7 @@
       {@const ahead={management:reachReading(outlook.scenarios,"management",worse),end:reachReading(outlook.scenarios,"end",worse)}}
       <!-- 최근 측정을 따라가지 못하는 예측은 그리지 않는다. 기준이 없으면 오른쪽 답(예시 기준까지 최근 속도)과 같은 선을 그린다. -->
       {@const apart=forecastApart(outlook.fit??null,outlook.forecast[0],outlook.checks??[])}
-      {@const example=limited?undefined:suggestions.find(item=>item.label.startsWith("지금의 2배"))}
+      {@const example=limited?undefined:suggestions.find(item=>item.label.startsWith("마지막 값의 2배"))}
       {@const lastValue=outlook.history.at(-1)?.value}
       {@const examplePace=example&&outlook.evolution&&lastValue!==undefined?measuredPaceReach(lastValue,outlook.evolution.rate,example.value,example.direction):null}
       {@const told=outlookMessage({axis:"acquisition",period,unit:outlook.unit,conditions:outlook.conditions,
@@ -249,7 +249,7 @@
         {#if told}<AnalysisMessage message={told} showHeadline={false}
           subject={options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature}
           basis={outlook.record.last + "번째 측정까지의 기록 · " + timeBasis(outlook)}
-          boundary="예상 여유의 시작은 기록 마지막 측정입니다." />{/if}
+          boundary="기준까지 남은 시간은 기록의 마지막 측정부터 셉니다." />{/if}
         <ForecastFit showValues={limited} fit={outlook.fit??null} checks={outlook.checks} unit={outlook.unit} axis="acquisition"
           requestedCount={timeHorizon===null?outlook.horizonCount:null} effectivePeriod={outlook.effectivePeriod} />
         <ForecastValidation checks={outlook.checks}/>
@@ -306,7 +306,7 @@
             resultState="mismatch";
             message="해설을 확인하는 사이 데이터나 적용 모델, 측정 간격이 바뀌었습니다. 다시 계산하세요.";
           }}/>
-          <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && outlook ? outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis : null}><summary>검토 기록에 남기기 (선택)</summary>
+          <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && outlook ? outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis : null}><summary>판단·메모 남기기</summary>
             {#if reviewSelection === outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis}<ReviewRequest projection={outlook} onEvidenceChanged={reason=>{
             resultAbort?.abort();
             outlook=null;
@@ -320,14 +320,14 @@
       <p class="context">진동 특징과 예측 범위를 고르고 계산하기를 누르면 전망을 표시합니다.</p>
     {/if}
     </div>
-    <aside class="forecast-inspector" aria-label="기준 도달·예상 여유">
-      <h3 class="inspector-title">기준 도달·예상 여유</h3>
+    <aside class="forecast-inspector" aria-label="기준 도달">
+      <h3 class="inspector-title">기준 도달</h3>
 
     {#if outlook}
       {@const period=outlook.timeBasis==="ordinal"?null:outlook.effectivePeriod}
       {@const limited=outlook.conditions.management!==null||outlook.conditions.end!==null}
       {@const worse=worseThanPersistence(outlook.checks?.[0])}
-      {@const example=suggestions.find(item=>item.label.startsWith("지금의 2배"))}
+      {@const example=suggestions.find(item=>item.label.startsWith("마지막 값의 2배"))}
       {@const last=outlook.history.at(-1)?.value}
       {@const pace=example&&outlook.evolution&&last!==undefined
         ? measuredPaceReach(last,outlook.evolution.rate,example.value,example.direction) : null}
@@ -358,7 +358,7 @@
           </div></div>
         {/if}
     {/if}
-      {#if suggestions.length}<div class="suggest" aria-label="기준 제안"><p>{appliedCriteria?"다른 기준":"기준을 고르면 바로 계산합니다"}</p>
+      {#if suggestions.length}<div class="suggest" aria-label="기준 제안"><p>{appliedCriteria?"다른 기준":"기준 선택"}</p>
       {#each suggestions as item (item.label)}<button type="button" class="chip" title={item.source} aria-pressed={outlook?.conditions.management===item.value&&outlook?.conditions.direction===item.direction}
         onclick={() => suggest(item.value, item.direction)}>{item.label}</button>{/each}</div>{/if}
       <button type="button" class="ui-button criteria-button" disabled={!outlook} onclick={() => criteriaOpen = true}>기준값 직접 입력</button>
@@ -387,11 +387,11 @@
 <style>
   .criteria{display:grid;gap:var(--space-2);padding:var(--space-3);background:var(--color-surface-selected);border-radius:var(--radius-control)}
   .pace-basis{font-weight:650;color:var(--color-action)}
-  .criteria .inputs{grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:var(--space-2);margin:0}
+  .criteria .inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:var(--space-2);margin:0}
   .criteria label{gap:4px;font-size:var(--font-label)}.criteria input,.criteria select{padding:var(--space-2)}
   @media(max-width:600px){.criteria .inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .forecast-controls{grid-column:1/-1;grid-row:1;display:flex;align-items:end;flex-wrap:wrap;gap:var(--space-3);border-bottom:1px solid var(--color-border);padding-bottom:var(--space-3)}
-  .forecast-controls>div{flex:1;display:flex;flex-wrap:wrap;align-items:end;margin:0;gap:var(--space-2)}.forecast-controls .inputs label{flex:1;min-width:100px}.forecast-controls .inputs label:first-child{flex:1.4;min-width:140px}.forecast-controls .inputs button{flex:none;padding:var(--space-2);min-height:40px}
+  .forecast-controls>div{flex:1;display:flex;flex-wrap:wrap;align-items:end;margin:0;gap:var(--space-2)}.forecast-controls .inputs label{flex:0 1 200px;min-width:100px}.forecast-controls .inputs label:first-child{flex:0 1 340px;min-width:140px}.forecast-controls .inputs button{flex:none;padding:var(--space-2);min-height:40px}
   .forecast-controls :global(.analysis-controls){flex:none;margin:0}
   .criteria-button{min-height:40px;justify-self:start}
 
@@ -399,7 +399,8 @@
   .inputs>button{align-self:end;min-height:44px}
   summary { cursor: pointer; font-weight: 650; color: var(--color-action); padding-block: var(--space-3); }
   .context{color:var(--color-ink-muted);overflow-wrap:anywhere}
-  .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:var(--space-4);margin-block:var(--space-5)}
+  /* 입력칸은 담는 값만큼만 넓다. 화면 폭을 채우면 짧은 값(30)도 긴 칸에 놓여 무엇을 고르는지 흐려진다. */
+  .inputs{display:flex;flex-wrap:wrap;align-items:end;gap:var(--space-4);margin-block:var(--space-5)}.inputs>label{flex:0 1 340px;min-width:190px}.inputs input[type=number]{max-width:9rem}
   label{display:grid;gap:var(--space-2);font-weight:650;font-size:var(--font-small)}
   select,input{width:100%;min-width:0;padding:var(--space-3);border:1px solid var(--color-border);
     border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-ink)}

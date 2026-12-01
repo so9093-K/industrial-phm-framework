@@ -45,9 +45,9 @@ export function caughtUp(lead: FleetChange, group: FleetGroup, until: number, an
   return {...lead, to: last.x, current: {...lead.current, value: last.value, ratioLabel}};
 }
 
-/** '약 62 A 운전 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
+/** '약 62 A 운전 비율 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
 export const shareText = (row: {name: string; before: number; after: number}) =>
-  row.name + " " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
+  row.name + " 비율 " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
 
 export function changeRange(change: FleetChange, axis: FleetGroup["axis"]): string {
   // 운전 방식은 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').

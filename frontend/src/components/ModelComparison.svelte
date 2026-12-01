@@ -23,7 +23,7 @@
   let exploreFeature=$state("");
   let failed=$state(false),rangeFailed=$state(false),loading=$state(false);
   let preview:{position:number;feature:string|null}|null=$state(null);
-  const rows=$derived.by(() => { const flow: ModelRange | null = range; return flow ? [{name:"primary",label:"모델 점수",shape:flow.primary},...flow.features] : []; });
+  const rows=$derived.by(() => { const flow: ModelRange | null = range; return flow ? [{name:"primary",label:"이상 점수",shape:flow.primary},...flow.features] : []; });
   // Rows with a change point to open come first; the rest are named once instead of repeated.
   const marked=$derived(rows.filter(row=>row.shape.shift||row.shape.largest));
   const quiet=$derived(rows.filter(row=>!row.shape.shift&&!row.shape.largest));
@@ -93,7 +93,7 @@
   {:else if failed}<StatusNotice kind="uncertain" message="측정 비교를 읽지 못했습니다. 이전 비교로 대신하지 않습니다."/>
   {:else if comparison}
     {#if compare===null}<p class="context">비교할 이전 분석이 없어 한 시점의 측정값을 보여 줍니다.</p>{:else if !told}
-    <p class="context">모델 점수 {num(comparison.previousScore,"기록 없음")} → {num(typeof run.output.score==="number"?run.output.score:null,"기록 없음")} · {place(compare)} → {place(run.position)}</p>{/if}
+    <p class="context">이상 점수 {num(comparison.previousScore,"기록 없음")} → {num(typeof run.output.score==="number"?run.output.score:null,"기록 없음")} · {place(compare)} → {place(run.position)}</p>{/if}
     <div class="views" role="group" aria-label="측정 변화 살펴보기">
       <button type="button" class="ui-button" aria-pressed={view==="summary"} onclick={()=>view="summary"}>주요 측정값</button>
       <button type="button" class="ui-button" aria-pressed={view==="values"} onclick={()=>view="values"}>전체 특징 비교</button>
@@ -108,7 +108,7 @@
       {#if primary[0] && exploration(primary[0].feature)}<a class="ui-button" href={exploration(primary[0].feature)!}>이 특징의 구간 비교하기 →</a>{/if}
     {:else if view==="values"}<div class="values-column"><div class="scroll"><table>
       <caption>측정 특징 비교 · 많이 변한 순서 · 이름을 누르면 원본을 봅니다</caption>
-      <thead><tr><th>측정값</th><th>비교 측정</th><th>고른 측정</th><th>변화율</th><th>평소·학습값 범위와 비교</th></tr></thead>
+      <thead><tr><th>측정값</th><th>비교 측정</th><th>선택한 측정</th><th>변화율</th><th>평소·학습값 범위와 비교</th></tr></thead>
       <tbody>{#each visible as feature(feature.feature)}
         <tr><th scope="row"><button class="text-button" aria-label={shown(feature.label) + " 원본 확인"} onclick={()=>open(run.position,feature.feature)}>{shown(feature.label)}</button></th>
           <td>{num(feature.previous,"—")}{feature.previous!==null&&feature.unit?" "+feature.unit:""}</td><td>{num(feature.current)}{feature.unit?" "+feature.unit:""}</td><td>{feature.relativePercent===null?"—":(feature.relativePercent>0?"+":"")+feature.relativePercent.toLocaleString("ko-KR",{maximumFractionDigits:1})+"%"}</td>

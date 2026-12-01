@@ -73,15 +73,15 @@
   }
   async function build() {
     if (!stream || !period || !writable || busy || !chosen.length || selectedUnavailable) return;
-    busy = true; failed = false; message = "기준 기간의 기록을 읽고 모델을 학습하고 있습니다.";
+    busy = true; failed = false; message = "학습 기간의 기록을 읽고 모델을 학습하고 있습니다.";
     try {
       const result = await buildHistoryModel({assetId, stream, channels: chosen,
         from: period.from, to: period.to, windowSeconds}, new AbortController().signal);
       if (!result.built) { failed = true; message = result.reason; return; }
       message = result.reused
-        ? "같은 신호·기준 기간·구간 길이로 만든 모델이 이미 있어 그 모델을 연결했습니다 · 기준 구간 "
+        ? "같은 신호·학습 기간·구간 길이로 만든 모델이 이미 있어 그 모델을 연결했습니다 · 학습 구간 "
           + result.referenceWindows + "개로 학습한 모델입니다."
-        : "모델을 만들어 연결했습니다 · 기준 구간 " + result.referenceWindows + "개로 학습"
+        : "모델을 만들어 연결했습니다 · 학습 구간 " + result.referenceWindows + "개로 학습"
           + (result.skippedWindows ? " (값이 부족한 구간 " + result.skippedWindows + "개 제외)" : "")
           + (result.levels ? " · 운전 수준별로 " + levelsText(result.levels) : "")
           + ". 분석 서비스가 기록을 구간마다 채점하면 점수가 나타납니다.";
@@ -103,14 +103,14 @@
 {:else if stream}
   <details class="build" open={!hasModel}>
     <summary>{hasModel ? "이 설비 데이터로 다른 모델 만들기" : "이 설비 데이터로 모델 만들기"}</summary>
-    <p class="context">평소 운전이 담긴 기간과 신호를 고르세요. 이후 측정이 그때와 얼마나 다른지 점수로 볼 수 있습니다.</p>
+    <p class="context">평소 운전이 담긴 기간과 신호를 선택하세요. 이후 측정이 그때와 얼마나 다른지 점수로 볼 수 있습니다.</p>
     {#if streams.length > 1}
       <label class="field">데이터 출처<select value={streamIndex} disabled={busy}
         onchange={(event) => pick(Number(event.currentTarget.value))}>
         {#each streams as item, index (index)}<option value={index}>{streamLabel(item)}</option>{/each}</select></label>
     {/if}
     <fieldset>
-      <legend>기준 기간 · 기록 {clock(stream.startAt)} ~ {clock(stream.endAt)}</legend>
+      <legend>학습 기간 · 기록 {clock(stream.startAt)} ~ {clock(stream.endAt)}</legend>
       <label class="check"><input type="radio" bind:group={choice} value="first-30" disabled={busy} /> 기록 처음 30%</label>
       <label class="check"><input type="radio" bind:group={choice} value="first-50" disabled={busy} /> 기록 처음 50%</label>
       <label class="check"><input type="radio" bind:group={choice} value="custom" disabled={busy} /> 직접 지정 (KST)</label>
@@ -127,7 +127,7 @@
         {@const unavailable = eligible !== null && !eligible.has(channel)}
         {#if !unavailable || chosen.includes(channel)}
           <label class="check"><input type="checkbox" checked={chosen.includes(channel)} disabled={busy}
-            onchange={(event) => toggle(channel, event.currentTarget.checked)} /> {signalName(names, channel)}{#if unavailable}<small> · 기준 기간에 값 없음</small>{/if}</label>
+            onchange={(event) => toggle(channel, event.currentTarget.checked)} /> {signalName(names, channel)}{#if unavailable}<small> · 학습 기간에 값 없음</small>{/if}</label>
         {/if}
       {/each}
     </fieldset>
@@ -139,8 +139,8 @@
     {/if}
     <label class="field">구간 길이<select bind:value={windowSeconds} disabled={busy}>
       {#each WINDOW_CHOICES as item (item.seconds)}<option value={item.seconds}>{item.label}</option>{/each}</select></label>
-    {#if selectedUnavailable}<p role="status">기준 기간에 값이 없는 신호의 선택을 풀거나 기간을 바꾸세요.</p>
-    {:else if choice === "custom" && !period}<p role="status">기준 기간의 시작과 끝을 확인하세요.</p>{/if}
+    {#if selectedUnavailable}<p role="status">학습 기간에 값이 없는 신호의 선택을 풀거나 기간을 바꾸세요.</p>
+    {:else if choice === "custom" && !period}<p role="status">학습 기간의 시작과 끝을 확인하세요.</p>{/if}
     {#if writable}
       <button type="button" class="ui-button ui-button-primary" disabled={busy || !period || !chosen.length || selectedUnavailable} onclick={() => void build()}>
         {busy ? "만드는 중" : "이 기간으로 모델 만들기"}</button>

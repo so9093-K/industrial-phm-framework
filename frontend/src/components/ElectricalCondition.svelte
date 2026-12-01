@@ -10,7 +10,6 @@
     EXCLUDED_TEXT, METRICS, STATE_TEXT, firstChecks, insights, patternCounts, shiftedPeriod, kstTime, measured, readCondition, segments,
     type Condition, type ConditionPeriod, type ConditionSource, type Metric, type PeriodSummary, type TimelinePoint,
   } from "../electrical-condition";
-  import CautionNote from "./CautionNote.svelte";
   import StatusNotice from "./StatusNotice.svelte";
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
@@ -64,9 +63,9 @@
     &&Date.parse(analyzed.referenceEnd)-Date.parse(analyzed.referenceStart)===Date.parse(analyzed.targetEnd)-Date.parse(analyzed.targetStart));
   const coverage = $derived(analyzed ? patternCounts(analyzed.pattern) : null);
   const coverageRows = $derived(coverage ? [
-    {label:"기준과 다름", count:coverage.different, tone:"different"},
-    {label:"기준 범위 안", count:coverage.within, tone:"within"},
-    {label:"비교할 기준 없음", count:coverage.unscored, tone:"unscored"},
+    {label:"균형이 다름", count:coverage.different, tone:"different"},
+    {label:"비교 기간 범위 안", count:coverage.within, tone:"within"},
+    {label:"비교 불가", count:coverage.unscored, tone:"unscored"},
   ] : []);
   const visibleTimeline=$derived.by(()=>{
     const current:Analyzed|null=analyzed;if(!current)return [];
@@ -177,13 +176,13 @@
     const signal = METRICS[metric];
     return {
       "조회 범위": "분석 " + dateTimeRange(analyzed.targetStart, analyzed.targetEnd, "minute")
-        + " · 기준 " + dateTimeRange(analyzed.referenceStart, analyzed.referenceEnd, "minute"),
+        + " · 비교 기간 " + dateTimeRange(analyzed.referenceStart, analyzed.referenceEnd, "minute"),
       ...(analyzed.pattern.scored ? {"3상 비교": coverageRows.map(row=>row.label+" "+row.count+"개").join(" · ")} : {}),
       "표시 신호": phased ? "R·S·T 상별 전류" : signal.label,
       ...(selected ? {"선택한 측정": kstTime(selected.at) + " · " + signal.label + " " + measured(selected[metric], signal.unit)} : {}),
       // 상끼리의 차이는 이 화면의 카드와 선택 시점의 상별 값이 보여 준다. 그 값을 같은 말로 넘긴다.
-      "전압 불평형 · 최고": measured(analyzed.target.voltageUnbalanceMax, "%") + " (기준 기간 " + measured(analyzed.reference.voltageUnbalanceMax, "%") + ")",
-      "전류 불평형 · 높은 쪽 5% 시작값": measured(analyzed.target.currentUnbalanceP95, "%") + " (기준 기간 " + measured(analyzed.reference.currentUnbalanceP95, "%") + ")",
+      "전압 불평형 · 최고": measured(analyzed.target.voltageUnbalanceMax, "%") + " (비교 기간 " + measured(analyzed.reference.voltageUnbalanceMax, "%") + ")",
+      "전류 불평형 · 높은 쪽 5% 시작값": measured(analyzed.target.currentUnbalanceP95, "%") + " (비교 기간 " + measured(analyzed.reference.currentUnbalanceP95, "%") + ")",
       ...(selected?.voltage ? {"선택 시점의 상별 전압": phaseText(selected.voltage, " V")} : {}),
       ...(selected?.current ? {"선택 시점의 상별 전류": phaseText(selected.current, " A")} : {}),
       ...Object.fromEntries(insights(analyzed).slice(0, selected ? 1 : 2).map((line, index) => [`비교 결과 ${index + 1}`, line])),
@@ -192,10 +191,10 @@
 </script>
 
 {#snippet card(title: string, target: number | null, reference: number | null, unit: string)}
-  <article class="card"><span>{title}</span><strong>{measured(target, unit)}</strong><small>기준 기간 {measured(reference, unit)}</small></article>
+  <article class="card"><span>{title}</span><strong>{measured(target, unit)}</strong><small>비교 기간 {measured(reference, unit)}</small></article>
 {/snippet}
 {#snippet summaryCards(target: PeriodSummary, reference: PeriodSummary)}
-  <div class="cards" role="group" aria-label="기준 기간과 비교한 값">
+  <div class="cards" role="group" aria-label="비교 기간과 비교한 값">
     {@render card("관측 평균 전류", target.currentMean, reference.currentMean, " A")}
     {@render card("전류가 흐른 시간 · 관측 기준", target.currentAboveFloorHours, reference.currentAboveFloorHours, " h")}
     {@render card("전압 불평형 · 최고", target.voltageUnbalanceMax, reference.voltageUnbalanceMax, "%")}
@@ -204,7 +203,7 @@
 {/snippet}
 
 {#snippet settingsPanel()}
-<AnalysisControls title="분석·기준 기간">{#snippet children(close)}
+<AnalysisControls title="분석·비교 기간">{#snippet children(close)}
   <p class="purpose">3상 전류·전압과 불평형을 앞선 기간과 비교합니다. 전류 수준은 기계적 부하의 측정값이 아닙니다.</p>
   <form class="controls" onsubmit={(event) => { event.preventDefault(); close(); void analyze(); }}>
     <label>분석 기간
@@ -224,17 +223,17 @@
       </label>
     {/if}
     <details class="custom" open={period==="custom"}>
-      <summary>분석·기준 기간 직접 지정</summary>
+      <summary>분석·비교 기간 직접 지정</summary>
       <div class="times">
         {#if period==="custom"}<label>분석 시작 시각 (KST)<input type="datetime-local" step="1" bind:value={custom.start} /></label>{/if}
         <label>분석 끝 시각 (KST)<input type="datetime-local" step="1" bind:value={custom.end} /></label>
-        <label>비교 기준<select bind:value={referenceMode}>
-          <option value="previous">분석 앞의 같은 길이</option><option value="fixed">직접 지정한 기준 유지</option>
+        <label>비교 기간<select bind:value={referenceMode}>
+          <option value="previous">분석 앞의 같은 길이</option><option value="fixed">직접 지정한 기간 유지</option>
         </select></label>
-        <label>기준 기간 시작 (KST)<input type="datetime-local" step="1" bind:value={custom.referenceStart} disabled={referenceMode !== "fixed"} /></label>
-        <label>기준 기간 끝 (KST)<input type="datetime-local" step="1" bind:value={custom.referenceEnd} disabled={referenceMode !== "fixed"} /></label>
+        <label>비교 기간 시작 (KST)<input type="datetime-local" step="1" bind:value={custom.referenceStart} disabled={referenceMode !== "fixed"} /></label>
+        <label>비교 기간 끝 (KST)<input type="datetime-local" step="1" bind:value={custom.referenceEnd} disabled={referenceMode !== "fixed"} /></label>
       </div>
-      <p class="context">분석 기간은 최대 24시간입니다. {period==="custom"?"시작과 끝을 입력하세요.":"끝 시각을 비우면 마지막 저장 기록까지 봅니다."} 직접 정한 기준 기간은 분석 기간을 옮겨도 유지합니다.</p>
+      <p class="context">분석 기간은 최대 24시간입니다. {period==="custom"?"시작과 끝을 입력하세요.":"끝 시각을 비우면 마지막 저장 기록까지 봅니다."} 직접 정한 비교 기간은 분석 기간을 옮겨도 유지합니다.</p>
     </details>
     <button class="ui-button ui-button-primary" type="submit" disabled={loadState === "loading" || period==="custom"&&(!custom.start||!custom.end)}>분석하기</button>
   </form>
@@ -247,7 +246,7 @@
     <div class="analysis-body stack">
     {#if !analyzed}{@render settingsPanel()}{/if}
   {#if loadState === "loading"}
-    <StatusNotice message="고른 기간의 3상 측정값을 분석하고 있습니다." />
+    <StatusNotice message="선택한 기간의 3상 측정값을 분석하고 있습니다." />
   {:else if loadState === "failed"}
     <StatusNotice kind="failure" title="3상 전력·불평형을 분석하지 못했습니다" message={error}
       actionLabel="같은 조건으로 다시 분석하기" onAction={() => void analyze()} />
@@ -257,7 +256,7 @@
       actionHref={condition.state === "no-history" || condition.state === "unsupported-signals" ? systemUrl("connections") : undefined} />
   {:else if analyzed}
     <div class="range-row"><p class="range">{lastDayOfChange?"변화 마지막 24시간":"분석 기간"} {dateTimeRange(analyzed.targetStart,analyzed.targetEnd,"minute")}
-      <span>{precedingReference?"직전 비교 기간":"비교 기준"} {dateTimeRange(analyzed.referenceStart,analyzed.referenceEnd,"minute")}</span></p>
+      <span>{precedingReference?"직전 비교 기간":"비교 기간"} {dateTimeRange(analyzed.referenceStart,analyzed.referenceEnd,"minute")}</span></p>
     <div class="shift">
       {@render settingsPanel()}
       <button type="button" class="ui-button" onclick={() => void shift(analyzed!, -1)}>← 이전 기간</button>
@@ -265,7 +264,7 @@
     </div></div>
     {#if analyzed.pattern.scored && coverage}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
-        <p class="result-statement">비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}의 3상 패턴이 기준과 달랐습니다.</p>
+        <p class="result-statement">{analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}에서 세 상의 균형이 비교 기간과 다름 (3상 패턴 이탈)</p>
         <div class="coverage-bar" aria-hidden="true">
           {#each coverageRows as row (row.tone)}{#if row.count > 0}<i class={row.tone} style:flex-grow={row.count}></i>{/if}{/each}
         </div>
@@ -290,11 +289,11 @@
           <label class="toggle"><input type="checkbox" bind:checked={byPhase} /> R·S·T 상별로 보기</label>
         {/if}</div>
       </div>
-      {#if metric === "patternScore"}<p class="context">기준 기간 대비 전력 패턴의 차이입니다. 기록 변화나 모델 이상 점수와는 다른 척도입니다.</p>{/if}
+      {#if metric === "patternScore"}<p class="context">비교 기간과 견준 전력 패턴의 차이입니다. 이상 점수와는 다른 척도입니다.</p>{/if}
       {#if !runs.length}
         <p class="context">이 값으로 그릴 관측이 없습니다. 전류가 1A 미만인 관측의 불평형은 계산하지 않습니다.</p>
       {:else}
-        <p class="axis-note">최고 {measured(scale.high, METRICS[metric].unit)} · 최저 {measured(scale.low, METRICS[metric].unit)}{#if threshold !== null}<span class="dash"> · 점선: {analyzed.pattern.byLevel ? "같은 운전 상태의 기준 기간 점수 99% (점수는 이 기준선의 배수)" : "기준 기간 점수 99% " + measured(threshold)}</span>{/if}</p>
+        <p class="axis-note">최고 {measured(scale.high, METRICS[metric].unit)} · 최저 {measured(scale.low, METRICS[metric].unit)}{#if threshold !== null}<span class="dash"> · 점선: {analyzed.pattern.byLevel ? "같은 운전 상태의 비교 기간 점수 99% (점수는 이 기준선의 배수)" : "비교 기간 점수 99% " + measured(threshold)}</span>{/if}</p>
         <ValueAxis ticks={scale.ticks} height={H} unit={METRICS[metric].unit.trim() || null}>
         <svg viewBox={"0 0 " + W + " " + H} preserveAspectRatio="none" role="img"
           aria-label={(phased ? "R·S·T 상별 전류" : METRICS[metric].label) + " · " + kstTime(new Date(scale.start).toISOString()) + "부터 " + kstTime(new Date(scale.end).toISOString()) + "까지. 빠진 값과 시간 공백은 잇지 않습니다."}>
@@ -324,11 +323,11 @@
     </div><div class="electrical-inspector"><section class="block" aria-labelledby="condition-first">
       <h3 id="condition-first">우선 확인 시점</h3>
       {#if !(analyzed.pattern.scored && analyzed.pattern.notable.length)}
-        <p class="context">{analyzed.pattern.scored ? "기준 점수 범위를 넘은 시각은 없습니다." : "기준 패턴 점수가 없어 벗어남을 평가하지 않았습니다."}
+        <p class="context">{analyzed.pattern.scored ? "세 상의 균형이 비교 기간과 다른 시점 없음" : "비교 기간 데이터 부족으로 비교하지 않음"}
           가장 큰 관측값의 시각을 확인할 수 있습니다.</p>
       {/if}
-      <label>살펴볼 시점<select value={firstChecks(analyzed).findIndex(check=>check.at===selectedAt)} onchange={event=>{const check=firstChecks(analyzed!)[Number(event.currentTarget.value)];if(check)void choose(check.at,check.metric,true,true);}}>
-        <option value={-1}>그래프에서 선택하거나 시점을 고르세요</option>
+      <label>시점<select value={firstChecks(analyzed).findIndex(check=>check.at===selectedAt)} onchange={event=>{const check=firstChecks(analyzed!)[Number(event.currentTarget.value)];if(check)void choose(check.at,check.metric,true,true);}}>
+        <option value={-1}>그래프에서 선택하거나 시점을 선택하세요</option>
         {#each firstChecks(analyzed) as check,index(check.at+check.label)}<option value={index}>{check.label}</option>{/each}
       </select></label>
     </section>
@@ -349,7 +348,7 @@
           {@const spread=Math.max(1e-9,...known.map(value=>Math.abs(value-mean)))}
           <div class="phase-values" aria-label={metric==="voltageUnbalance"?"선택 시점의 상별 전압":"선택 시점의 상별 전류"}>
             {#each PHASES as phase,index(phase)}{@const off=phaseValues[index]===null?0:(phaseValues[index]!-mean)/spread}<div><span>{phase}상</span><div class="phase-track" aria-hidden="true"><i style:left={(off<0?50+off*50:50)+"%"} style:width={Math.abs(off)*50+"%"}></i></div><strong>{measured(phaseValues[index],metric==="voltageUnbalance"?" V":" A")}</strong></div>{/each}
-            <p class="context">막대 · 세 상 평균 {measured(mean,metric==="voltageUnbalance"?" V":" A")}에서 벗어난 쪽과 정도</p>
+            <p class="context">막대 · 3상 평균({measured(mean,metric==="voltageUnbalance"?" V":" A")}) 대비 편차</p>
           </div>
         {/if}
         <details><summary>비교 조건·다른 측정값</summary>
@@ -377,19 +376,18 @@
         <div><dt>데이터 출처</dt><dd>{analyzed.sourceId}</dd></div>
         <div><dt>측정 위치</dt><dd>{analyzed.pointId ?? "지정 없음"}</dd></div>
         <div><dt>마지막 관측</dt><dd>{kstTime(analyzed.lastObservedAt)}</dd></div>
-        <div><dt>관측 수 · 기준 기간</dt><dd>{measured(analyzed.target.samples)} · {measured(analyzed.reference.samples)}</dd></div>
+        <div><dt>관측 수 · 비교 기간</dt><dd>{measured(analyzed.target.samples)} · {measured(analyzed.reference.samples)}</dd></div>
         <div><dt>전류 관측 시간</dt><dd>{measured(analyzed.target.currentObservedHours, " h")}</dd></div>
         <div><dt>전류가 작아 불평형을 계산하지 않은 관측</dt><dd>{measured(analyzed.target.lowCurrentSamples)}</dd></div>
-        <div><dt>제외한 관측</dt><dd>분석 기간 {excluded(analyzed.details.excluded.target)} · 기준 기간 {excluded(analyzed.details.excluded.reference)}</dd></div>
+        <div><dt>제외한 관측</dt><dd>분석 기간 {excluded(analyzed.details.excluded.target)} · 비교 기간 {excluded(analyzed.details.excluded.reference)}</dd></div>
         <div><dt>시각 근거</dt><dd>{analyzed.details.timeEvidence.join(" · ") || "입력의 관측 시각을 그대로 사용 · 장비 시계가 맞는지는 확인하지 않음"}</dd></div>
         <div><dt>센서 품질</dt><dd>{analyzed.details.fileQuality ? "원본 기록에 품질 판정이 없음" : "관측별 원본 상태를 사용"}</dd></div>
-        <div><dt>패턴 비교 모델</dt><dd>{analyzed.pattern.scored ? (analyzed.pattern.model ?? "기록 없음") + " · 학습 관측 " + measured(analyzed.pattern.fitSamples) : "기준 데이터 부족으로 실행하지 않음"}</dd></div>
-        <div><dt>비교 기준</dt><dd>고른 앞선 기간의 측정값으로 학습하고 점수 기준을 계산합니다.{#if analyzed.pattern.byLevel} 운전 상태(3상 평균 전류 수준)마다 따로 학습해, 같은 상태의 관측끼리 견줍니다.{/if}</dd></div>
+        <div><dt>패턴 비교 모델</dt><dd>{analyzed.pattern.scored ? (analyzed.pattern.model ?? "기록 없음") + " · 학습 관측 " + measured(analyzed.pattern.fitSamples) : "비교 기간 데이터 부족으로 실행하지 않음"}</dd></div>
+        <div><dt>비교 방법</dt><dd>비교 기간의 측정값으로 패턴을 학습하고, 그 기간과 다른 정도를 점수로 셉니다.{#if analyzed.pattern.byLevel} 운전 상태(3상 평균 전류 수준)마다 따로 학습해, 같은 상태의 관측끼리 견줍니다.{/if}</dd></div>
         <div><dt>불평형 계산</dt><dd>세 상 값의 평균에서 가장 먼 값까지의 차이 ÷ 평균 × 100 · 전압 50V 미만, 전류 1A 미만은 제외</dd></div>
         <div><dt>저장 시점</dt><dd>{analyzed.details.snapshotId ?? "기록 없음"}</dd></div>
       </dl>
     </details>
-    <CautionNote message="운전 조건이 바뀐 것은 고장이 아닙니다. 기준 기간은 정상으로 확인된 기간이 아니며, 기준 패턴과의 차이도 원인이나 고장을 뜻하지 않습니다." />
   {/if}
   </div></div>
 </section>

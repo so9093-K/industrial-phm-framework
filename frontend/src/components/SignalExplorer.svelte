@@ -98,7 +98,8 @@
     return listed ? phaseSiblings(listed.ids, selectedChannel).filter((id) => !companions.includes(id)) : [];
   });
 
-  const recorded = (at: string | null) => at ? clockText(at, "second") : "관측 시각 없음";
+  // 화면의 시각은 분까지. 초는 표의 원본 시각에서만 본다.
+  const recorded = (at: string | null) => at ? clockText(at) : "관측 시각 없음";
 
   async function loadChannels() {
     channelAbort?.abort();
@@ -364,14 +365,14 @@
   {@const before = grid && covers(grid, previousSpan(span)) ? summarize(group, previousSpan(span)) : null}
   {@const periods = periodsBefore(span)}
   <section class="pick" bind:this={cards[group.key]} aria-label={(single ? "선택한 시점" : "선택한 구간") + " · " + sourceLabel(sources, group.sourceId, shownSources)}>
-    <div class="pick-head"><h4>{single ? "선택한 시점" : "선택한 구간"}</h4><span>{spanText(span)}</span></div>
+    <div class="pick-head"><h4>{single ? "선택 시점" : "선택 구간"}</h4><span>{spanText(span)}</span></div>
     {#if !now || now.mean === null}
-      <p>고른 {single ? "시점" : "구간"}에 쓸 수 있는 측정이 없습니다. 빈 곳을 0으로 채우지 않습니다.</p>
+      <p>선택한 {single ? "시점" : "구간"}에 쓸 수 있는 측정이 없습니다. 빈 곳을 0으로 채우지 않습니다.</p>
     {:else}
       <p class="pick-value">평균 · {now.usable}개 측정 <strong>{measure(now.mean, unit)}</strong>
-        {#if now.minimum !== null && now.maximum !== null}<span> · 최소~최대 {measure(now.minimum, unit)} ~ {measure(now.maximum, unit)}</span>{/if}</p>
+        {#if now.minimum !== null && now.maximum !== null}<span> · 최소~최대 {measure(now.minimum, null)}~{measure(now.maximum, unit)}</span>{/if}</p>
       {#if before?.mean != null}
-        <p>바로 앞 같은 길이 기간 평균 {measure(before.mean, unit)} · 차이 <strong>{change(now.mean, before.mean, unit)}</strong></p>
+        <p>직전 구간 대비 <strong>{change(now.mean, before.mean, unit)}</strong> · 직전 구간 평균 {measure(before.mean, unit)}</p>
       {:else if grid && !covers(grid, previousSpan(span))}
         <p class="context">바로 앞 같은 길이 기간은 지금 그래프 범위 밖입니다. 두 기간 비교에서 확인하세요.</p>
       {:else}
@@ -383,7 +384,7 @@
         <div><dt>{signalName(channels?.names,item.id)}</dt><dd>{read?.mean!=null?measure(read.mean,unitOf(item.id,item.group)):"측정 없음"}</dd></div>
       {/each}
     </dl></div>{/if}
-    {#if grid && !covers(grid, span)}<p class="context">고른 {single ? "시점" : "구간"}의 일부가 지금 그래프 범위 밖이라 범위 안의 측정만 합했습니다.</p>{/if}
+    {#if grid && !covers(grid, span)}<p class="context">선택한 {single ? "시점" : "구간"}의 일부가 지금 그래프 범위 밖이라 범위 안의 측정만 합했습니다.</p>{/if}
     {#if now&&(now.missing||now.nonGood||now.conflict)}<p class="context">결측 {now.missing} · 품질 불량 {now.nonGood} · 값 충돌 {now.conflict}</p>{/if}
     <div class="pick-actions">
       {#if periods}
@@ -392,7 +393,7 @@
           <a class="ui-button" href={linkTo(assetTabUrl(assetId, "change", "relation", "history"), {...periodParams(periods), relation_x: selectedChannel}, group)}>다른 신호와 관계 보기 →</a>
         {/if}
       {:else}
-        <span class="context">31일 이하로 고르면 바로 앞 기간과 비교할 수 있습니다.</span>
+        <span class="context">31일 이하로 선택하면 바로 앞 기간과 비교할 수 있습니다.</span>
       {/if}
       {#if zoomWindow(span) && !finest}<button type="button" class="ui-button" onclick={() => zoomTo(span)}>이 {single ? "시점 주변" : "구간"} 확대</button>{/if}
       <button type="button" class="ui-button quiet" onclick={() => picked = null}>선택 해제</button>
@@ -426,7 +427,7 @@
       <label for="history-range">조회 기간
         <select id="history-range" value={range}
           onchange={(event) => { range = event.currentTarget.value as RangePreset; zoom = null; rememberChannel(); void loadTrend(); }}>
-          {#if range === "window"}<option value="window" disabled>그래프에서 고른 구간</option>{/if}
+          {#if range === "window"}<option value="window" disabled>그래프에서 선택한 구간</option>{/if}
           <option value="all">저장된 전체 기록</option>
           <option value="15m">최근 15분</option><option value="1h">최근 1시간</option>
           <option value="24h">최근 24시간</option><option value="7d">최근 7일</option>
@@ -435,7 +436,7 @@
       {#if range !== "all" && range !== "window"}<label for="history-anchor">기간 기준
         <select id="history-anchor" value={anchor}
           onchange={(event) => { anchor = event.currentTarget.value as TimeAnchor; rememberChannel(); void loadTrend(); }}>
-          <option value="latest">마지막 저장 기록</option>
+          <option value="latest">마지막 측정까지</option>
           <option value="now">지금</option>
         </select>
       </label>{/if}
@@ -445,7 +446,7 @@
       <StatusNotice kind="uncertain" message="신호가 많아 일부만 표시합니다." />
     {/if}
       {#if focus}
-        <p class="zoomed"><button type="button" class="ui-button" onclick={() => { focus = null; rememberChannel(); void loadTrend(); }}>출처 제한 해제</button></p>
+        <p class="zoomed"><button type="button" class="ui-button" onclick={() => { focus = null; rememberChannel(); void loadTrend(); }}>모든 출처 보기</button></p>
       {/if}
     <AnalysisControls title="함께 볼 신호" action={companions.length?"함께 볼 신호 "+companions.length+"개 변경":"함께 볼 신호 추가"}>
     <div class="with">
@@ -460,7 +461,7 @@
             {signalName(channels.names, id)}</label>
         {/each}
       </div>
-      <p class="context">최대 {MAX_COMPANIONS}개를 같은 시간축에 함께 그립니다. 그래프에서 고른 시점·구간과 확대는 모든 신호에 함께 적용됩니다.</p>
+      <p class="context">최대 {MAX_COMPANIONS}개를 같은 시간축에 함께 그립니다. 그래프에서 선택한 시점·구간과 확대는 모든 신호에 함께 적용됩니다.</p>
     </div>
     </AnalysisControls>
 
@@ -469,24 +470,24 @@
     </div>
     <div class="analysis-body">
     {#if trendState === "loading"}
-      <StatusNotice message="고른 신호의 측정 기록과 품질을 불러오고 있습니다." />
+      <StatusNotice message="선택한 신호의 측정 기록과 품질을 불러오고 있습니다." />
     {:else if trendState === "failed"}
       <StatusNotice kind="failure" title="측정 기록을 불러오지 못했습니다" message={error}
         actionLabel="다시 불러오기" onAction={() => void loadTrend()} />
     {:else if trendState === "empty"}
       <StatusNotice title="이 기간에 표시할 측정이 없습니다"
-        message="고른 기간에 저장된 측정이 없습니다. 다른 기간이나 신호를 고르세요." />
+        message="선택한 기간에 저장된 측정이 없습니다. 다른 기간이나 신호를 선택하세요." />
     {:else if trend}
       <div class="range-heading"><p class="context">
         {recorded(trend.startAt)} ~ {recorded(range === "all" ? recordEnd(trend) ?? trend.endAt : trend.endAt)}
-        · {range === "all" ? "저장된 전체 기록" : range === "window" ? "그래프에서 고른 구간을 확대" : anchor === "latest" ? "마지막 저장 기록 기준" : "지금 기준"}
+        · {range === "all" ? "저장된 전체 기록" : range === "window" ? "선택 구간 확대" : anchor === "latest" ? "마지막 측정까지" : "지금까지"}
       </p>
       {#if range === "window"}
         <button type="button" class="ui-button" onclick={unzoom}>전체 기록 보기</button>
       {/if}
       </div>
       {#if groups.length === 0}
-        <StatusNotice kind="uncertain" message="고른 기간에 그릴 구간은 없지만 아래에 마지막 저장값이 있을 수 있습니다." />
+        <StatusNotice kind="uncertain" message="선택한 기간에 그릴 값은 없지만 아래에 마지막 측정값이 있을 수 있습니다." />
       {/if}
       {#each groups as group, index (group.key)}
         {@const chart = signalChart(group, trend.startAt, trend.endAt, trend.bucketSeconds, frame)}
@@ -535,7 +536,7 @@
       {/each}
       {#if trend.latest.length}
         <section class="latest">
-          <h3>마지막 저장값</h3>
+          <h3>마지막 측정값</h3>
           <p class="context">지금 수신 중인 값이 아니라 마지막으로 저장된 값입니다.</p>
           <ul>
             {#each trend.latest as item (JSON.stringify([item.sourceId,item.pointId,item.channelId]))}
@@ -552,7 +553,7 @@
       <span>이 신호로 이어서 보기</span>
       <a href={linkTo(assetTabUrl(assetId, "anomaly", "baseline", null, selectedChannel), {})}>기록 변화 찾기 →</a>
       <a href={linkTo(assetTabUrl(assetId, "change", "compare", "history", selectedChannel), picked&&periodsBefore(picked)?periodParams(periodsBefore(picked)!):{})}>두 기간 비교 →</a>
-      <a href={linkTo(assetTabUrl(assetId, "outlook", null, "history", selectedChannel), {})}>기준 도달 전망 →</a>
+      <a href={linkTo(assetTabUrl(assetId, "outlook", null, "history", selectedChannel), {})}>전망 →</a>
     </nav>
     </div></div>
 
@@ -569,7 +570,7 @@
   .context { color: var(--color-ink-muted); overflow-wrap: anywhere; }
   .continue { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block: var(--space-4); align-items: baseline; }
   .continue span { color: var(--color-ink-muted); font-size: var(--font-small); }
-  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 320px)); gap: var(--space-3); }
   label { display: grid; gap: var(--space-1); font-weight: 650; font-size: var(--font-small); }
   select {
     min-width: 0;

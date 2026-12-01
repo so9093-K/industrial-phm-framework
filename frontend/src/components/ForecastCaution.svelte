@@ -14,9 +14,10 @@
   // 과거에 단순 지속보다 나았던 예측(전압처럼 오르내리는 값)은 마지막 값을 쫓지 않는 것이 맞다.
   const apart=$derived(forecastApart(fit,start,checks));
 </script>
-{#if apart&&fit}
+<!-- 그리지 않은 예측의 사정은 말하지 않는다. 그래프에는 최근 속도 선이 대신 그려진다. -->
+{#if apart&&fit&&!omitted}
   <p class="forecast-caution" role="status">
-    <strong>{lastLabel} {measure(fit.observed,unit)} · 예측 시작 {measure(fit.modeled,unit)}</strong> — 예측이 최근 측정을 따라가지 못{omitted?"해 그래프에 그리지 않았습니다":"합니다"}.
+    <strong>{lastLabel} {measure(fit.observed,unit)} · 예측 시작 {measure(fit.modeled,unit)}</strong> — 예측이 최근 측정을 따라가지 못합니다.
     {#if href}<a href={href}>최근 측정의 변화 보기 →</a>{/if}
   </p>
 {/if}

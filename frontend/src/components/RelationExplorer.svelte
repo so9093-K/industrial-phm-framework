@@ -258,7 +258,7 @@
       <StatusNotice kind="uncertain" title="비교할 기록이 없습니다" message={error}/>
     {:else if resultState==="empty"}
       <StatusNotice title={!relation?"선택한 조건으로 관계를 계산하세요":focus?"선택한 출처에서는 함께 기록된 신호가 없습니다":"조건에 맞는 측정 짝이 없습니다"}
-        message={!relation?"신호나 기간을 바꿨습니다. 관계 계산하기를 눌러 확인하세요.":focus?"고른 신호·기간에서 같은 시각의 측정 짝을 찾지 못했습니다. 신호·기간을 바꾸거나 다른 출처의 기록을 확인하세요.":"시각이나 출처가 다른 측정은 짝짓지 않습니다. 기간이나 신호를 바꿔 보세요."}/>
+        message={!relation?"신호나 기간을 바꿨습니다. 관계 계산하기를 눌러 확인하세요.":focus?"선택한 신호·기간에서 같은 시각의 측정 짝을 찾지 못했습니다. 신호·기간을 바꾸거나 다른 출처의 기록을 확인하세요.":"시각이나 출처가 다른 측정은 짝짓지 않습니다. 기간이나 신호를 바꿔 보세요."}/>
       {#if focus && relation}<button type="button" class="ui-button" onclick={()=>{focus=null;remember();void compare();}}>다른 출처의 기록 보기</button>{/if}
     {:else if relation}
       {#each pairs as pair(pair.key)}
@@ -272,7 +272,7 @@
         {@const moved=movedAtSameX(ranges,summaryBand)}
         {@const sameX=moved?sameXText(moved,{name:signalName(names,x),unit:xUnit},{name:signalName(names,y),unit:yUnit},spanNames):null}
         {@const message=relation?relationMessage(relation.x,relation.y,side(pair.a),side(pair.b),null,[],
-          sameX,spanNames):null}
+          sameX,spanNames,{x:signalName(names,relation.x),y:signalName(names,relation.y)}):null}
         {@const explained=sameX&&moved?{...(message??{meaning:null,next:[]}),headline:sameX,
           certainty:"이 범위에서 비교한 측정 수는 "+spanNames.a+" "+moved.shown.a.pairs+"개 · "+spanNames.b+" "+moved.shown.b.pairs+"개입니다."}:message}
         <section class="group">
@@ -344,7 +344,7 @@
           {#each [pair.a,pair.b] as group,i(i)}
             {#if group}
               <details>
-                <summary>{spanNames[group.period]} · 같은 시각 측정 짝 보기 ({group.points.length}개)</summary>
+                <summary>{spanNames[group.period]} 측정값 표 ({group.points.length}개)</summary>
                 <div class="table-scroll"><table>
                   <caption>각 행은 같은 출처·측정 위치·시각에 저장된 실제 측정 짝입니다</caption>
                   <thead><tr><th scope="col">시각 (KST)</th><th scope="col">{signalName(names,x)}</th><th scope="col">{signalName(names,y)}</th></tr></thead>

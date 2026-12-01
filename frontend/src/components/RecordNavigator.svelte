@@ -18,16 +18,15 @@
   const x = (at: number) => width * Math.min(1, Math.max(0, (at - record.from) / (record.to - record.from)));
   const y = (value: number) => high === low ? height / 2 : height - 4 - (value - low) / (high - low) * (height - 8);
   const path = $derived(tracePath(points.map(point => ({x: x(point.x), y: y(point.value), join: point.join === true}))));
-  const viewLabel = $derived(view.from === record.from && view.to === record.to
-    ? "전체 범위 표시 중" : place(view.from) + " ~ " + place(view.to));
+  const viewLabel = $derived(place(view.from) + " ~ " + place(view.to));
 </script>
 
 {#if points.length > 1 && record.to > record.from}
   <div class="navigator">
-    <div class="caption"><strong>기록 전체</strong><span>현재 보기 · {viewLabel}</span></div>
+    <div class="caption"><strong>기록 전체</strong><span>표시 범위 · {viewLabel}</span></div>
     <PlotCursor {positions} value={position ?? (view.from + view.to) / 2} lo={record.from} hi={record.to}
       label="기록 전체에서 볼 구간 이동" formatValue={place} onSelect={onMove}>
-      <svg viewBox="0 0 1000 36" preserveAspectRatio="none" role="img" aria-label="전체 기록에서 변화와 현재 보기의 위치">
+      <svg viewBox="0 0 1000 36" preserveAspectRatio="none" role="img" aria-label="기록 전체에서 특이사항과 표시 범위의 위치">
         <rect x={x(change.from)} y="0" width={Math.max(2, x(change.to) - x(change.from))} {height} class="change"/>
         <path d={path}/>
         <rect x={x(view.from) + 1} y="1" width={Math.max(2, x(view.to) - x(view.from) - 2)} height={height - 2} rx="3" class="view"/>

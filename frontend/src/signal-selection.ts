@@ -138,9 +138,9 @@ export function periodsBefore(span: Span): Periods | null {
 export type PeriodOrigin = "signal" | "departure" | "previous" | "summary" | "observation";
 export const ORIGIN_TEXT: Record<PeriodOrigin, string> = {
   observation: "관측에서 고정한 비교 기준을 기간 A로, 선택한 구간을 기간 B로 가져왔습니다.",
-  signal: "신호 그래프에서 고른 구간을 기간 B로, 바로 앞 같은 길이를 기간 A로 가져왔습니다.",
-  previous: "특이사항 구간과 바로 앞 같은 길이의 직전 구간을 비교합니다.",
-  departure: "기록 변화 찾기에서 고른 구간을 기간 B로, 그때 쓴 기준 구간을 기간 A로 가져왔습니다.",
+  signal: "신호 그래프의 선택 구간을 같은 길이의 직전 구간과 비교합니다.",
+  previous: "특이사항 구간과 같은 길이의 직전 구간을 비교합니다.",
+  departure: "초기 범위 이탈 구간을 초기와 비교합니다.",
   summary: "초기는 기록 처음 30%, 특이사항 구간은 모니터링 화면의 특이사항과 같은 기간입니다.",
 };
 export type PeriodNames = {a: string; b: string};

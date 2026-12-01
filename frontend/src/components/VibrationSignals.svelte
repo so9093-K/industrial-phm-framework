@@ -109,18 +109,18 @@
         {#each options.features as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
       </select>
     </label>
-    <p class="context">{options.first}~{options.last}번째 측정 · 분석 {options.count}회{options.recordedPeriod === null ? "" : " · 기록된 측정 간격 " + elapsedText(options.recordedPeriod)}</p>
+    <p class="context">{options.first}–{options.last}번째 측정 · {options.count}회{options.recordedPeriod === null ? "" : " · 측정 간격 " + elapsedText(options.recordedPeriod)}</p>
     </div>
     <div class="analysis-body">
     {#if trendState === "loading"}
-      <StatusNotice message="고른 특징의 기록을 불러오고 있습니다." />
+      <StatusNotice message="선택한 특징의 기록을 불러오고 있습니다." />
     {:else if trendState === "failed" || !trend}
-      <StatusNotice kind="uncertain" message="고른 특징의 기록을 불러오지 못했습니다. 다른 특징을 고르거나 다시 열어 주세요." />
+      <StatusNotice kind="uncertain" message="선택한 특징의 기록을 불러오지 못했습니다. 다른 특징을 선택하거나 다시 열어 주세요." />
     {:else}
       <h3 class="series-title">{plainLabel(trend.label,feature)}</h3>
       {#if chart}
         {@const period = trend.periodSeconds}
-        {@const axisNote = chart.first + "~" + chart.last + "번째 측정" + (period ? " · 기록 시작 후 경과 시간 · 측정 간격 " + elapsedText(period) : "")}
+        {@const axisNote = period ? "기록 시작 후 경과 시간" : chart.first + "~" + chart.last + "번째 측정"}
         <div class="signal-reading" class:has-selection={chosen!==null}><div>
         <figure class="chart">
           <p class="axis-note">최고 {measure(chart.high, trend.unit)} · 최저 {measure(chart.low, trend.unit)}{trend.sampled ? " · 측정이 많아 고르게 " + trend.points.length + "개를 그림" : ""}</p>
@@ -152,7 +152,7 @@
           <aside class="reading-inspector"><section class="pick" aria-label="선택한 측정">
             <h3 title={measurementLabel(chosen,period)}>{chosen}번째 측정</h3>
             <p class="reading-value">{chosenPoint ? measure(chosenPoint.value, trend.unit) : "값은 원본에서 확인"}</p>
-            {#if latest && latest.ordinal !== chosen}<p class="context">마지막 저장 · {latest.ordinal}번째 · {measure(latest.value,trend.unit)}</p>{/if}
+            {#if latest && latest.ordinal !== chosen}<p class="context">마지막 측정 · {latest.ordinal}번째 · {measure(latest.value,trend.unit)}</p>{/if}
             <p class="pick-links">
               {#each measurementLinks(assetId, chosen, {first: options.first, last: options.last, feature, bindingId: trend.bindingId}, "trend") as item (item.key)}
                 <a href={item.href}>{item.label} →</a>

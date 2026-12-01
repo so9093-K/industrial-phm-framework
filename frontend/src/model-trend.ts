@@ -151,13 +151,13 @@ export function exceedanceText(story: ExceedanceStory, place: (position: number)
   if (story.state === "none" || !story.anchor) return null;
   const at = place(story.anchor.pointer.position);
   const headline = story.state === "ongoing"
-    ? at + " 이후 기준 초과 " + story.ongoing!.steps + "회 · " + last + "은 " + (story.lastExceeds === false ? "기준 이하" : "기준 초과")
-    : story.state === "latest" ? last + "(" + at + ")에서 기준 초과"
-    : last + "은 기준 이하 · 마지막 기준 초과 " + at;
+    ? at + " 이후 임계값 초과 " + story.ongoing!.steps + "회 · " + last + "은 " + (story.lastExceeds === false ? "임계값 이하" : "임계값 초과")
+    : story.state === "latest" ? last + "(" + at + ")에서 임계값 초과"
+    : last + "은 임계값 이하 · 마지막 초과 " + at;
   const parts: string[] = [];
-  if (story.earlierCount) parts.push("기준 초과 " + story.earlierCount + "회");
+  if (story.earlierCount) parts.push("임계값 초과 " + story.earlierCount + "회");
   if (story.first && story.first.pointer.position < story.anchor.pointer.position)
-    parts.push("처음 기준 초과 " + place(story.first.pointer.position));
+    parts.push("처음 초과 " + place(story.first.pointer.position));
   return {headline, earlier: parts.length ? "그 전 · " + parts.join(" · ") : null};
 }
 
@@ -218,7 +218,7 @@ export function mergeSeries(raw:unknown,binding:ModelBinding,known:Map<number,Tr
   }
   const intervals=root.intervals.map((item:unknown):Interval=>{
     const row=object(item);
-    if(!row)invalid("기준 초과 구간");
+    if(!row)invalid("임계값 초과 구간");
     return {start:whole(row.start_position,"구간 시작"),end:whole(row.end_position,"구간 끝"),
       steps:whole(row.step_count,"구간 길이"),peak:finite(row.peak_score),open:row.open===true};
   });

@@ -98,7 +98,7 @@
       {#each visible as group (group.period)}
         <span><i class:a={group.period === "a"} style:--series={colors[group.period]}></i>{group.label}</span>
       {/each}
-      {#if band && zoom === null}<span class="band-key"><i></i>비교한 {xLabel} 범위</span>{/if}
+      {#if band && zoom === null}<span class="band-key"><i></i>공통 {xLabel} 범위</span>{/if}
     </div>
     <div class="zoom" role="group" aria-label="관계 그래프 확대">
       <button type="button" aria-pressed={zoom === null} onclick={() => chooseZoom(null)}>전체 비교</button>

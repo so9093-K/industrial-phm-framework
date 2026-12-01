@@ -110,7 +110,7 @@ export function previewProblems(table:CsvTable,timeIndex:number,channels:string[
   else{
     const timing=readTimes(table,timeIndex,offset);
     const column=table.columns.find(c=>c.index===timeIndex)!;
-    if(timing.naive&&!offset)list.push("시각에 시간대(+09:00, Z 등)가 없습니다. 어느 시간대의 시각인지 고르세요.");
+    if(timing.naive&&!offset)list.push("시각에 시간대(+09:00, Z 등)가 없습니다. 어느 시간대의 시각인지 선택하세요.");
     if(column.missing)list.push(column.firstMissing+"행의 시각이 비어 있습니다 (빈 시각 "+column.missing+"개).");
     if(column.firstNonIso)list.push(column.firstNonIso+"행의 시각을 읽을 수 없습니다. 예: 2026-10-11T09:00:00+09:00");
     if(timing.firstBackwards)list.push(timing.firstBackwards+"행의 시각이 앞 행보다 늦지 않습니다. 시간 순서로 정렬하고 중복 시각을 확인하세요.");
@@ -120,7 +120,7 @@ export function previewProblems(table:CsvTable,timeIndex:number,channels:string[
     const column=table.columns.find(c=>c.name===name);
     if(column?.missing)list.push(name+" 열의 "+column.firstMissing+"행이 비어 있습니다 (빈 값 "+column.missing+"개). 빈 측정값은 저장할 수 없습니다.");
   }
-  if(!channels.length)list.push("저장할 측정값 열을 하나 이상 고르세요.");
+  if(!channels.length)list.push("저장할 측정값 열을 하나 이상 선택하세요.");
   return list;
 }
 

@@ -452,7 +452,7 @@
 {/snippet}
 
 <div class="monitor">
-<section class="ui-panel facts-panel" aria-label="고른 변화" aria-busy={busy}>
+<section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
     <AssetTimeline context={evidenceFocus?context:undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
       episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} load={timelineLoad}
@@ -494,7 +494,7 @@
 </section>
 </div>
 
-<details class="ui-panel provenance"><summary>측정 현황·데이터 출처·계산 범위</summary>
+<details class="ui-panel provenance"><summary>데이터 출처·측정 현황</summary>
   <dl class="facts">
     <div><dt>마지막 측정</dt><dd>{lastMeasured}</dd></div>
     <div><dt>수신 상태</dt><dd>{flowLabel(asset.flow)}{#if asset.flow !== "stored-history" && asset.lastReceivedAt}

@@ -1,5 +1,7 @@
 <script lang="ts">
-  import {dateTime as showTime, kstInput as kst, kstInstant as isoKst} from "../date-format";
+  import {dateTime, dateTimeRange, kstInput as kst, kstInstant as isoKst} from "../date-format";
+  // 기간은 분까지 적는다. 초는 비교 결과를 읽는 데 쓰이지 않는다.
+  const showTime = (at: string) => dateTime(at, "minute");
   import {exposeAnalysis} from "../analysis-readout.svelte";
   import {observationSnapshot} from "../observation-context";
   import AnalysisControls from "./AnalysisControls.svelte";
@@ -62,8 +64,9 @@
   function facts(row: ProfileSeries, unit: string | null) {
     const a = row.periods.a, b = row.periods.b, qa = a.quantiles;
     const condition = level !== null && operation ? bandName(operation.names, level) : null;
+    // 같은 운전 수준끼리 견준 범위는 그 조건을 이름에 붙인다. 전망 화면의 초기 범위(모든 운전 수준)와 다른 범위다.
     const outside = rangeEvidence({usable: b.usable, outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null,
-      unit, percent: row.outsidePercent}, names);
+      unit, percent: row.outsidePercent}, condition ? {a: condition + " 중 " + names.a, b: names.b} : names);
     // 측정 수 기준 비율이다. 두 기간에서 10%p 넘게 다르면 값 차이에 운전 여부 차이가 섞였을 수 있다.
     const low = a.lowCurrent !== null && b.lowCurrent !== null && a.usable && b.usable
       && Math.abs(a.lowCurrent / a.usable - b.lowCurrent / b.usable) >= 0.1
@@ -288,7 +291,7 @@
 {/snippet}
 
 <section class="ui-panel compare" aria-labelledby="comparison-title">
-  <h2 class="visually-hidden" id="comparison-title">두 기간 비교</h2>
+  <h2 class="visually-hidden" id="comparison-title">기간 비교</h2>
   {#if sourceState === "loading"}
     <StatusNotice message="비교할 수 있는 신호를 불러오고 있습니다." />
   {:else if sourceState === "failed"}
@@ -299,15 +302,15 @@
       message="이 설비에는 저장된 시계열 기록이 없습니다."
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if sources && periods}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{signalName(names_,selected)}</h3><p>{names.a} · {showTime(periods.a.from)} ~ {showTime(periods.a.to)} / {names.b} · {showTime(periods.b.from)} ~ {showTime(periods.b.to)}</p></div><AnalysisControls title="비교 대상·기간"
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{signalName(names_,selected)}</h3><p>{names.a} {dateTimeRange(periods.a.from, periods.a.to, "minute")} · {names.b} {dateTimeRange(periods.b.from, periods.b.to, "minute")}</p></div><AnalysisControls title="비교 대상·기간"
      >{#snippet children(close)}{#if periods}
 
     {#if focus}<p class="context">선택한 데이터 출처{focus.point?" · 측정 위치 "+focus.point:""}의 기록을 비교합니다.</p>
       {#if compareState!=="empty"}<button type="button" class="ui-button" disabled={!!formError}
         onclick={()=>{focus=null;remember();close();void compare();}}>다른 출처의 기록 보기</button>{/if}{/if}
     <div class="period-summary" role="group" aria-label="현재 비교 기간">
-      <p><strong>{names.a} · {handedOver === "summary" ? "기록 처음 30%" : "비교 기준"}</strong><span>{showTime(periods.a.from)} ~ {showTime(periods.a.to)} (KST)</span></p>
-      <p><strong>{names.b}{handedOver === "summary" ? "" : " · 살펴볼 구간"}</strong><span>{showTime(periods.b.from)} ~ {showTime(periods.b.to)} (KST)</span></p>
+      <p><strong>{names.a} · {handedOver === "summary" ? "기록 처음 30%" : "비교 기간"}</strong><span>{showTime(periods.a.from)} ~ {showTime(periods.a.to)} (KST)</span></p>
+      <p><strong>{names.b}</strong><span>{showTime(periods.b.from)} ~ {showTime(periods.b.to)} (KST)</span></p>
     </div>
 
     {#if handedOver && handedOver !== "summary"}
@@ -326,7 +329,7 @@
     {#if compareState === "loading"}
       <StatusNotice message="두 기간의 측정값과 품질을 불러오고 있습니다." />
     {:else if compareState === "failed"}
-      <StatusNotice kind="failure" title="두 기간 비교를 불러오지 못했습니다" message={error}
+      <StatusNotice kind="failure" title="기간 비교를 불러오지 못했습니다" message={error}
         actionLabel="같은 조건으로 다시 불러오기" onAction={() => void compare()} />
     {:else if compareState === "edited"}
       <StatusNotice kind="uncertain" title="비교 조건이 변경되었습니다"
@@ -335,8 +338,8 @@
       <StatusNotice kind="uncertain" title="비교할 기록이 없습니다"
         message="이 설비에는 비교할 시계열 기록이 없습니다." />
     {:else if compareState === "empty"}
-      <StatusNotice title={focus?"선택한 출처에 비교할 측정이 없습니다":"고른 기간에 측정이 없습니다"}
-        message={focus?"고른 신호와 A/B 기간에 맞는 기록이 없습니다. 다른 출처의 기록을 확인하거나 기간·신호를 바꿔 다시 비교하세요.":"두 기간 모두 이 신호의 저장 측정이 없습니다. 기간이나 신호를 바꿔 다시 비교하세요."} />
+      <StatusNotice title={focus?"선택한 출처에 비교할 측정이 없습니다":"선택한 기간에 측정이 없습니다"}
+        message={focus?"선택한 신호와 A/B 기간에 맞는 기록이 없습니다. 다른 출처의 기록을 확인하거나 기간·신호를 바꿔 다시 비교하세요.":"두 기간 모두 이 신호의 저장 측정이 없습니다. 기간이나 신호를 바꿔 다시 비교하세요."} />
       {#if focus}<button type="button" class="ui-button" onclick={()=>{focus=null;remember();void compare();}}>다른 출처의 기록 보기</button>{/if}
     {:else if result}
       {#each result.series as row (row.key)}
@@ -372,7 +375,7 @@
               </tbody>
             </table>
           </div>
-            <p class="context">{names.a}의 90% 범위는 하위 5%와 상위 5%를 제외한 값의 범위입니다.</p>
+            <p class="context">{names.a} 범위는 {names.a} 값의 5~95%가 있는 범위입니다.</p>
             <details class="source-definition"><summary>기록 식별 정보</summary><p class="context">측정 의미 ID {row.interpretation}</p></details>
           </details>
         </section>

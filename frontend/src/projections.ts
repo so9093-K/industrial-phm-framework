@@ -125,7 +125,7 @@ export function parsePairedProjection(
     || forecast.horizon !== horizon
     || forecast.meaning !== "stored-flow-continued-not-failure-time-or-remaining-life"
     || outlook.meaning !== "remaining-margin-to-user-conditions-not-a-diagnosis") {
-    throw new Error("받은 결과가 고른 설비·신호와 맞지 않아 표시하지 않았습니다.");
+    throw new Error("받은 결과가 선택한 설비·신호와 맞지 않아 표시하지 않았습니다.");
   }
   const fVersion = str(forecast.measurement_version);
   const oVersion = str(outlook.measurement_version);
@@ -218,7 +218,7 @@ async function json(url: string, signal: AbortSignal): Promise<unknown> {
       || name==="forecast_unavailable" || name==="outlook_unavailable"){
       const reason=object(result)?.reason;
       throw new ProjectionUnavailable(
-        "고른 신호나 기간으로는 전망할 수 없습니다."
+        "선택한 신호나 기간으로는 전망할 수 없습니다."
         + (typeof reason==="string" ? " ("+reason+")" : "")
       );
     }

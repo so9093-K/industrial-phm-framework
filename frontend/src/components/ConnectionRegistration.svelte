@@ -25,7 +25,7 @@
   const declared = $derived(declaredRoles(roles));
   const csvProblem = $derived.by((): string | null => {
     if (!csv.sourceId.trim() || !csv.name.trim() || !csv.assetId.trim()) return "연결 ID, 이름, 설비를 입력하세요.";
-    if (!csvFile && !csv.filePath.trim()) return "파일을 고르거나 작업공간 안 CSV 경로를 입력하세요.";
+    if (!csvFile && !csv.filePath.trim()) return "파일을 선택하거나 작업공간 안 CSV 경로를 입력하세요.";
     if (!channelList.length || channelList.length > MAX_CHANNELS || new Set(channelList).size !== channelList.length)
       return "겹치지 않는 측정값 열 1~" + MAX_CHANNELS + "개를 쉼표로 입력하세요.";
     if (!csv.time.trim()) return "시각 열을 입력하세요.";
@@ -47,7 +47,7 @@
     csvChanged(); csvFile = null;
     if (!chosen) return;
     if (!/\.csv$/i.test(chosen.name) || !chosen.size || chosen.size > MAX_CSV_BYTES) {
-      csvFailed = true; csvMessage = "20MiB 이하의 비어 있지 않은 .csv 파일을 고르세요."; return;
+      csvFailed = true; csvMessage = "20MiB 이하의 비어 있지 않은 .csv 파일을 선택하세요."; return;
     }
     csvFile = chosen;
     try {
@@ -109,7 +109,7 @@
   const opcProblem = $derived.by((): string | null => {
     if (!opc.sourceId.trim() || !opc.name.trim() || !opc.assetId.trim()) return "연결 ID, 이름, 설비를 입력하세요.";
     if (!/^opc\.tcp:\/\/127\.0\.0\.1:\d+\/?/.test(opc.endpoint.trim())) return "이 컴퓨터(127.0.0.1)의 OPC UA 서버 주소를 입력하세요.";
-    if (!mappings.length || mappings.length > MAX_CHANNELS) return "가져올 변수를 1~" + MAX_CHANNELS + "개 고르세요.";
+    if (!mappings.length || mappings.length > MAX_CHANNELS) return "가져올 변수를 1~" + MAX_CHANNELS + "개 선택하세요.";
     if (mappings.some((item) => !/^[A-Za-z0-9_-]{1,64}$/.test(item.channel_id))) return "채널 ID는 영문·숫자·_·- 로 적으세요.";
     if (new Set(mappings.map((item) => item.channel_id)).size !== mappings.length) return "채널 ID가 겹칩니다.";
     return null;
@@ -189,7 +189,7 @@
 
   <details id="opcua-connect" open={location.hash==="#opcua-connect"}>
     <summary>OPC UA로 연결</summary>
-    <p class="context">이 컴퓨터(127.0.0.1)에서 실행 중인 익명 OPC UA 서버만 연결합니다. 변수를 찾아 고른 뒤 등록하고, 등록한 연결에서 1회 읽기로 확인합니다.</p>
+    <p class="context">이 컴퓨터(127.0.0.1)에서 실행 중인 익명 OPC UA 서버만 연결합니다. 변수를 찾아 선택한 뒤 등록하고, 등록한 연결에서 1회 읽기로 확인합니다.</p>
     <div class="grid">
       <label class="field">연결 ID<input maxlength="128" autocomplete="off" bind:value={opc.sourceId} /></label>
       <label class="field">연결 이름<input maxlength="128" autocomplete="off" bind:value={opc.name} /></label>

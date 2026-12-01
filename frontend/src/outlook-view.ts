@@ -102,7 +102,7 @@ export function limitSuggestions(unit: string | null, baseline: {median: number 
     && !(above && item.direction === "lower") && !(below && item.direction === "upper"));
   const suffix = unit ? " " + unit : "";
   if (ratio && above && latest > 0)
-    ahead.push({label: "지금의 2배 " + round3(latest * 2) + suffix, value: round3(latest * 2), direction: "upper",
+    ahead.push({label: "마지막 값의 2배 " + round3(latest * 2) + suffix, value: round3(latest * 2), direction: "upper",
       source: "마지막 값 " + round3(latest) + suffix + "의 두 배"});
   return ahead;
 }

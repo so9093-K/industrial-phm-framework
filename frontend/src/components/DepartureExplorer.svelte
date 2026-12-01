@@ -237,7 +237,7 @@
     </div>
     <div class="analysis-body">
     {#if analysisState === "loading"}
-      <StatusNotice message="고른 신호에서 달라진 구간을 찾고 있습니다." />
+      <StatusNotice message="선택한 신호에서 달라진 구간을 찾고 있습니다." />
     {:else if analysisState === "failed"}
       <StatusNotice kind="failure" title="달라진 구간을 확인하지 못했습니다" message={error}
         actionLabel="같은 조건으로 다시 불러오기" onAction={() => void analyze()} />
@@ -254,7 +254,7 @@
       </select></label>{/if}
       {#if result.scored.state === "short-baseline"}
         <StatusNotice kind="uncertain" title="기준 구간의 기록이 부족합니다"
-          message="이 신호는 고른 기준 구간의 기록이 적어 달라진 정도를 계산할 수 없습니다." />
+          message="이 신호는 선택한 기준 구간의 기록이 적어 달라진 정도를 계산할 수 없습니다." />
       {:else if result.scored.state === "constant"}
         <StatusNotice kind="uncertain" title="기준 구간의 값이 변하지 않았습니다"
           message="기준 기간과 이후 기록에서 같은 값이 유지됩니다." />
@@ -316,7 +316,7 @@
         message={{...told(result), meaning: ""}} />
       <details><summary>발견한 구간 {result.intervalCount}개 자세히 보기</summary>
         {#if result.intervalCount === 0}
-          <p class="context">고른 기록과 기준 구간에서는 기준을 넘는 차이를 찾지 못했습니다.</p>
+          <p class="context">선택한 기록과 기준 구간에서는 기준을 넘는 차이를 찾지 못했습니다.</p>
         {:else}
           <ol class="intervals">
             {#each result.intervals as interval, i (interval.start + interval.end + i)}

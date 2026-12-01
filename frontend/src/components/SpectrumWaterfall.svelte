@@ -46,7 +46,7 @@
   <h3>측정별 주파수 지도</h3>
   <div class="frequency-map" data-hz-from={domain.from} data-hz-to={domain.to}>
     <div class="rows" style:height={height+"px"} aria-hidden="true">
-      {#each ticks as row(row)}<span style:top={(100*(row+.5)/data.acquisitions.length)+"%"}>{data.acquisitions[row]}회</span>{/each}
+      {#each ticks as row(row)}<span style:top={(100*(row+.5)/data.acquisitions.length)+"%"}>{data.acquisitions[row]}번째</span>{/each}
     </div>
     <div class="map">
       <canvas use:paint={{data,channel,cells}} style:height={height+"px"}

@@ -81,7 +81,7 @@
     {#if destination(item)}<a href={destination(item)!}>상세 확인 →</a>{/if}</li>
 {/snippet}
 
-<section class="ui-panel attention" aria-label="운영 확인 항목">
+<section class="ui-panel attention" aria-label="연결·시스템 알림">
   <div class="head">
     <p class="context">수집·처리 상태 확인 {sourcesCheckedAt ? clock(sourcesCheckedAt) : "중"} · 약 1분마다 확인</p>
   </div>
@@ -93,7 +93,7 @@
     {#if sources === null}<StatusNotice kind="uncertain" message="데이터 연결 상태를 읽지 못해 수신 확인 항목은 빠져 있습니다." />{/if}
     {#if phm.truncated}<StatusNotice kind="uncertain" message="적용 모델이 많아 일부만 확인했습니다." />{/if}
   {/if}
-  {#if !snapshot.operationsAttention?.complete}<StatusNotice kind="uncertain" message="운영 확인 항목 전체를 읽지 못했습니다."/>{/if}
+  {#if !snapshot.operationsAttention?.complete}<StatusNotice kind="uncertain" message="연결·시스템 알림 전체를 읽지 못했습니다."/>{/if}
   {#if serviceItems.length}
     <h3>운영 서비스</h3>
     <ul>{#each serviceItems as item (item.id)}{@render operation(item)}{/each}</ul>
@@ -102,7 +102,7 @@
     <h3>수신·데이터 품질</h3>
     <ul>{#each dataItems as item (item.id)}{@render operation(item)}{/each}</ul>
   {/if}
-  {#if !serviceItems.length && !dataItems.length && snapshot.operationsAttention?.complete !== false}<p>운영 확인 항목 없음</p>{/if}
+  {#if !serviceItems.length && !dataItems.length && snapshot.operationsAttention?.complete !== false}<p>연결·시스템 알림 없음</p>{/if}
 </section>
 
 <style>

@@ -133,7 +133,7 @@ async function json(path:string,signal:AbortSignal):Promise<unknown>{
   if(response.status===404){
     const error:unknown=await response.json().catch(()=>null);
     if(record(error)?.error==="nothing_to_explore")
-      throw new SpectrumUnavailable("고른 측정에는 저장된 원본 파형이 없습니다.");
+      throw new SpectrumUnavailable("선택한 측정에는 저장된 원본 파형이 없습니다.");
   }
   if(response.status===409){
     const error:unknown=await response.json().catch(()=>null);

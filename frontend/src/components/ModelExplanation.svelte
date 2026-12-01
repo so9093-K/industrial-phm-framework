@@ -161,9 +161,9 @@
       <label class="compare">비교할 이전 측정
         <select value={compare === null ? "" : String(compare)} disabled={requesting}
           onchange={(event) => choose(event.currentTarget.value)}>
-          {#if compare !== null && !earlier.includes(compare)}<option value={String(compare)}>{place(compare)}{compare === suggested ? " · 기준 초과 직전" : ""}</option>{/if}
+          {#if compare !== null && !earlier.includes(compare)}<option value={String(compare)}>{place(compare)}{compare === suggested ? " · 임계값 초과 직전" : ""}</option>{/if}
           {#each earlier as position (position)}
-            <option value={String(position)}>{place(position)}{position === suggested ? " · 기준 초과 직전" : position === earlier[0] ? " · 바로 이전" : ""}</option>
+            <option value={String(position)}>{place(position)}{position === suggested ? " · 임계값 초과 직전" : position === earlier[0] ? " · 바로 이전" : ""}</option>
           {/each}
         </select>
       </label>
@@ -184,10 +184,10 @@
     {:else if loadState === "loading" && !records.length}
       <StatusNotice message="이 결과에 대한 해설을 확인하고 있습니다." />
     {:else if loadState === "failed"}
-      <StatusNotice kind="failure" title="해설을 확인하지 못했습니다" message={error + " 모델 점수는 그대로 볼 수 있습니다."}
+      <StatusNotice kind="failure" title="해설을 확인하지 못했습니다" message={error + " 이상 점수는 그대로 볼 수 있습니다."}
         actionLabel="다시 확인" onAction={() => { remaining = 240; void refresh(); }} />
     {:else if waiting}
-      <StatusNotice message="두 측정의 값과 모델 점수를 비교해 해설을 만들고 있습니다."
+      <StatusNotice message="두 측정의 값과 이상 점수를 비교해 해설을 만들고 있습니다."
         actionLabel="결과 다시 확인" onAction={() => { remaining = 240; void refresh(); }} />
     {:else if latest?.answer}
       <p class="question">질문 · {latest.question}</p>
@@ -198,13 +198,13 @@
           <button type="button" class="ui-button" disabled={requesting || waiting} onclick={() => {if (latest) void ask(latest.question, true);}}>AI로 다시 만들기</button></p>
       {/if}
       {#if latest.comparePosition !== null}
-        <p class="context">모델 점수 {num(latest.previousScore, "기록 없음")} → {num(score.score, "기록 없음")}
+        <p class="context">이상 점수 {num(latest.previousScore, "기록 없음")} → {num(score.score, "기록 없음")}
           ({place(latest.comparePosition)} → {place(run.position)})</p>
       {/if}
       {#if mentioned.length}
         <div class="scroll"><table>
           <caption>해설이 짚은 측정값</caption>
-          <thead><tr><th scope="col">측정값</th><th scope="col">비교 측정</th><th scope="col">고른 측정</th><th scope="col">변화</th></tr></thead>
+          <thead><tr><th scope="col">측정값</th><th scope="col">비교 측정</th><th scope="col">선택한 측정</th><th scope="col">변화</th></tr></thead>
           <tbody>
             {#each mentioned as {change, relation} (change.feature)}
               <tr><th scope="row">{shown(change.label)}</th><td>{num(change.previous, "—")}{change.previous !== null && change.unit ? " " + change.unit : ""}</td><td>{num(change.current)}{change.unit ? " " + change.unit : ""}</td>
@@ -220,7 +220,7 @@
         <details>
           <summary>저장된 측정값 비교 전체 ({latest.features.length}개)</summary>
           <div class="scroll"><table>
-            <thead><tr><th scope="col">측정값</th><th scope="col">비교 측정</th><th scope="col">고른 측정</th><th scope="col">변화율</th></tr></thead>
+            <thead><tr><th scope="col">측정값</th><th scope="col">비교 측정</th><th scope="col">선택한 측정</th><th scope="col">변화율</th></tr></thead>
             <tbody>
               {#each latest.features as row (row.feature)}
                 <tr><th scope="row">{shown(row.label)}</th><td>{num(row.previous, "—")}{row.previous !== null && row.unit ? " " + row.unit : ""}</td><td>{num(row.current)}{row.unit ? " " + row.unit : ""}</td>
@@ -232,14 +232,14 @@
       {/if}
     {:else}
       {#if newest?.status === "failed"}
-        <StatusNotice kind="uncertain" message="지난번 해설은 만들지 못했습니다. 모델 점수와 측정값은 그대로 볼 수 있습니다." />
+        <StatusNotice kind="uncertain" message="지난번 해설은 만들지 못했습니다. 이상 점수와 측정값은 그대로 볼 수 있습니다." />
       {/if}
       <p class="context">아직 이 비교에 대한 해설이 없습니다.</p>
       {#if writable}
         <button type="button" class="ui-button ui-button-primary" onclick={() => void ask(DEFAULT_QUESTION)}>해설 만들기</button>
       {/if}
     {/if}
-    {#if focus}<p class="context">질문 기준 지점 · {place(focus.position)} · {focus.series === "primary" ? "모델 점수" : focus.series ?? "측정값"}
+    {#if focus}<p class="context">질문 기준 지점 · {place(focus.position)} · {focus.series === "primary" ? "이상 점수" : focus.series ?? "측정값"}
       <button type="button" class="ui-button" disabled={requesting} onclick={() => {focus = null; remaining = 240; void refresh();}}>질문 기준 지점 해제</button></p>{/if}
     {#if !writable}
       <p class="context">보기 전용이라 해설을 만들 수 없습니다. 운영을 시작하면 만들 수 있습니다.</p>
