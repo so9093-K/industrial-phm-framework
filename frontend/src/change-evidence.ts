@@ -1,6 +1,6 @@
 /** 선택한 변화의 맥락과 두 기간 비교의 범위 이탈 요약. */
 import {countShare} from "./analysis-messages.ts";
-import {subject, topic} from "./change-story.ts";
+import {quantityName, rise, subject, topic} from "./change-story.ts";
 import {findingLinks, relatedSignalHref, type FoundInterval, type RecordFindings} from "./record-findings.ts";
 import {vibrationLinks, type VibrationChange, type VibrationFindings} from "./vibration-findings.ts";
 import {measure, significant} from "./chart-axis.ts";
@@ -75,12 +75,12 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
   // 현상 문장의 주어는 설비의 말이다('수평 진동이 커졌습니다', 'R상전압이 높아졌습니다'). 통계 이름(중앙값)은
   // 아래 수치 칸이 말한다. 진동 크기는 커지고 작아지며, 전압·전류 같은 값은 높아지고 낮아진다.
-  const spoken = signal.replace(/ 크기 \(RMS\)$/u, "");
-  const vibration = /진동/u.test(spoken);
+  // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다.
+  const spoken = quantityName(signal);
   const headline = range && b >= range.low && b <= range.high
     ? `${topic(spoken)} ${bandName} 안에 있습니다.`
     : gap === 0 ? `${topic(spoken)} ${names.a}와 같습니다.`
-    : `${subject(spoken)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${gap > 0 ? (vibration ? "커졌습니다." : "높아졌습니다.") : (vibration ? "작아졌습니다." : "낮아졌습니다.")}`;
+    : `${subject(spoken)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
   let evidence: string | null = null;
   if (usable && outside !== null && range) {
     const lead = `${names.b} 측정값 ${count(usable)}개`;

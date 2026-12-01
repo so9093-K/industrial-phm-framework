@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {changeEnded, lastNumber, toward, versusStart} from "./change-story.ts";
+import {changeEnded, changeSentence, lastNumber, quantityName, toward, versusStart} from "./change-story.ts";
 
 test("a change that ended well before the record's end is told apart from one that reached it", () => {
   // 마지막 두 구간 안에서 끝났으면 기록 끝까지 이어진 변화다.
@@ -25,4 +25,14 @@ test("a multiple reads with one decimal everywhere, like the monitor card", () =
   const facts = {label: "수평 진동 RMS", unit: "g", direction: "up" as const, reference: 0.716, typical: 3.3};
   assert.deepEqual(lastNumber(facts, 7.268, "마지막 측정 · 123번째 측정"),
     {caption: "마지막 측정 · 123번째 측정", value: "7.27 g", note: "초기의 약 10.2배"});
+});
+
+test("a change is said with the quantity people call it, the signal named below it", () => {
+  assert.equal(quantityName("R상전압"), "전압");
+  assert.equal(quantityName("전류평균"), "전류");
+  assert.equal(quantityName("수평 진동 크기 (RMS)"), "진동");
+  assert.equal(changeSentence("R상전압", 226.27, 222.01, "V", true), "전압이 초기보다 4.26 V(1.9%) 높아졌습니다.");
+  assert.equal(changeSentence("수평 진동 크기 (RMS)", 7.27, 0.716, "g", true), "진동이 초기의 약 10.2배로 커졌습니다.");
+  assert.equal(changeSentence("전류평균", 27, 30, "A", false), "전류가 초기보다 3 A(10%) 낮아졌습니다.");
+  assert.equal(changeSentence("전류평균", 20, 30, "A", false), "전류가 초기의 약 67%로 낮아졌습니다.");
 });

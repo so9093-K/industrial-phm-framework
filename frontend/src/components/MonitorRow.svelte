@@ -3,7 +3,7 @@
   import {clockText, dayText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
-  import {lastJump, measurementName, plainLabel, subject, vibrationDirection} from "../change-story";
+  import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
@@ -148,7 +148,7 @@
               <small class="change-values">{vibrationChange.when}</small>
               {#if now && vibrationChange.jump}<small class="change-values">{vibrationChange.latest}에서 {measure(vibrationChange.jump.before, group.unit)} → {measure(now.value, group.unit)}로 {lead.up ? "크게 올랐습니다." : "크게 줄었습니다."}</small>{/if}
             {:else}
-              <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식이 초기와 달랐습니다." : subject(changeName ?? lead.label) + (lead.up ? " 초기보다 높았습니다." : " 초기보다 낮았습니다.")}</strong>
+              <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식이 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong>
                 <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
               <span class="change-values">
                 {#if lead.kind === "operation"}
@@ -157,7 +157,7 @@
                   <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
                 {/if}
                 <small>
-                  {changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
+                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
                 </small>
               </span>
               {#if now}<small class="change-note">마지막 값은 초기의 약 {now.ratioLabel}입니다.</small>{/if}

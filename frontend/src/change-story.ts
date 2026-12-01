@@ -52,6 +52,35 @@ export function measurementName(label: string): string {
   return label;
 }
 
+/** 현상 문장의 주어: 신호 이름에서 사람이 부르는 양. R상전압 → 전압, 전류평균 → 전류,
+ * 수평 진동 크기 (RMS) → 진동. 어느 신호인지는 문장 아래 줄에 적는다. */
+export function quantityName(label: string): string {
+  if (/진동/u.test(label)) return "진동";
+  if (/고조파|전력량/u.test(label)) return label;
+  if (/역률/u.test(label)) return "역률";
+  if (/전력/u.test(label)) return "전력";
+  if (/전압/u.test(label)) return "전압";
+  if (/전류/u.test(label)) return "전류";
+  if (/온도/u.test(label)) return "온도";
+  if (/주파수/u.test(label)) return "주파수";
+  return label;
+}
+/** 진동 크기는 커지고 작아지며, 전압·전류 같은 값은 높아지고 낮아진다. */
+export function rise(label: string, up: boolean): string {
+  return /진동/u.test(label) ? (up ? "커졌습니다" : "작아졌습니다") : (up ? "높아졌습니다" : "낮아졌습니다");
+}
+/** '전압이 초기보다 4.26 V(1.9%) 높아졌습니다.' · '진동이 초기의 약 10.1배로 커졌습니다.' */
+export function changeSentence(label: string, value: number, reference: number | null, unit: string | null, up: boolean): string {
+  const noun = subject(quantityName(label));
+  const said = versusStart(value, reference, unit);
+  if (!said) return noun + " 초기보다 " + rise(label, up) + ".";
+  if (said.endsWith("배")) return noun + " " + said + "로 " + rise(label, true) + ".";
+  if (said.endsWith("%") && said.startsWith("초기의")) return noun + " " + said + "로 " + rise(label, false) + ".";
+  if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice(0, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
+  if (said.endsWith("같음")) return noun + " 초기와 같습니다.";
+  return noun + " " + said + ".";
+}
+
 /** 진동 센서의 측정 방향: 수평·수직. '가로 방향의 흔들림'처럼 풀어 쓰면 오히려 무엇을 잰 값인지 흐려진다. */
 export function vibrationDirection(label: string): string | null {
   if (/^수평(?: |$)/u.test(label)) return "수평";
