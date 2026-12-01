@@ -11,7 +11,8 @@ test("changes that overlap in time form one episode, in start order", () => {
 
 test("the zoomed window keeps context on both sides but stays inside the record", () => {
   assert.deepEqual(focusWindow({from: 0, to: 1000}, {from: 500, to: 510}), {from: 480, to: 530});
-  assert.deepEqual(focusWindow({from: 0, to: 1000}, {from: 5, to: 105}), {from: 0, to: 305});
+  assert.deepEqual(focusWindow({from: 0, to: 1000}, {from: 5, to: 105}), {from: 0, to: 230});
+  assert.deepEqual(focusWindow({from: 1, to: 123}, {from: 76, to: 123}), {from: 60.75, to: 123});
 });
 
 test("zoomed points use the finer reading where it exists and the record elsewhere", () => {

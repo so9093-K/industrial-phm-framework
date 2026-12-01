@@ -33,15 +33,16 @@ export function episodes<T>(items: T[], span: (item: T) => Span): (Span & {membe
   return out;
 }
 
-/** 변화 구간을 확대해 볼 범위: 시기 길이의 두 배씩 앞뒤를 더해 전후 맥락을 남긴다(기록 밖으로는 넓히지 않는다). */
+/** Keep some context on either side without expanding a long change back to the whole record. */
 export function focusWindow(record: Span, episode: Span): Span {
-  const length = Math.max(episode.to - episode.from, (record.to - record.from) / 200);
-  return {from: Math.max(record.from, episode.from - 2 * length), to: Math.min(record.to, episode.to + 2 * length)};
+  const duration = record.to - record.from;
+  const length = Math.max(episode.to - episode.from, duration / 200);
+  const pad = Math.min(2 * length, duration / 8);
+  return {from: Math.max(record.from, episode.from - pad), to: Math.min(record.to, episode.to + pad)};
 }
-/** 기록 전체에서 시기가 거의 보이지 않을 만큼(1/60 미만) 짧을 때만 확대해 시작한다. 그 밖에는 기록 전체가
- * 곧 맥락이다: 변화 전의 흐름, 운전 상태가 바뀐 때, 측정값의 변화 양상을 한 화면에 보여 준다. */
+/** Short changes are easier to see in the focused view. */
 export function startsZoomed(record: Span, episode: Span): boolean {
-  return episode.to - episode.from < (record.to - record.from) / 60;
+  return episode.to - episode.from < (record.to - record.from) / 4;
 }
 
 

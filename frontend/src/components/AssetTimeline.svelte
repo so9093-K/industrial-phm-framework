@@ -34,20 +34,25 @@
   let rail=$state<"context"|"assistant">("context");
   const chatting=$derived(rail==="assistant"&&!!assistant);
   const focused=$derived(lanes.find(lane=>lane.focus)??lanes[0]);
+  const focusFrom = $derived(focused?.interval.from ?? episode.from);
+  const focusTo = $derived(focused?.interval.to ?? episode.to);
+  const window = $derived.by(() => {
+    const span = focusWindow(record, {from: focusFrom, to: focusTo});
+    return axis === "acquisition" ? {from: Math.floor(span.from), to: Math.ceil(span.to)} : span;
+  });
+  const canZoom = $derived(window.from > record.from || window.to < record.to);
   // 마지막까지 변화가 관찰된 경우 관제 카드와 같은 마지막 측정값을 쓴다.
   const now=$derived(axis==="acquisition"&&ongoing ? focused?.values?.latest ?? null : null);
   $effect(() => {
-    // 특이사항이 기록의 1/4보다 짧으면 확대해서 연다(진동 측정도 시간 기록과 같다). 전체 보기에서는 커지는 모양이 읽히지 않는다.
-    zoomed = startsZoomed(record, episode) || episode.to - episode.from < (record.to - record.from) / 4;
+    zoomed = canZoom && startsZoomed(record, {from: focusFrom, to: focusTo});
     centeredAt = null;
   });
-  const window = $derived(focusWindow(record, episode));
   const range = $derived.by(() => {
-    if (!zoomed) return record;
+    if (!zoomed || !canZoom) return record;
     if (centeredAt === null) return window;
-    // A broad change can fill most of the record. The overview still lets the user navigate a shorter window.
-    const width = Math.min(window.to - window.from, (record.to - record.from) / 3);
-    const from = Math.max(record.from, Math.min(record.to - width, centeredAt - width / 2));
+    const width = window.to - window.from;
+    const start = centeredAt - width / 2;
+    const from = Math.max(record.from, Math.min(record.to - width, axis === "acquisition" ? Math.round(start) : start));
     return {from, to: from + width};
   });
   function moveWindow(at: number) {
@@ -141,11 +146,11 @@
     </div>
   </header>
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
-  <div class="toolbar"><div class="choices" role="group" aria-label="보는 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>기록 전체</button><button type="button" aria-pressed={zoomed && centeredAt === null} onclick={() => { zoomed = true; centeredAt = null; }}>특이사항 확대</button></div>
+  <div class="toolbar">{#if canZoom}<div class="choices" role="group" aria-label="그래프 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>전체 기록</button><button type="button" aria-pressed={zoomed && range.from === window.from && range.to === window.to} onclick={() => { zoomed = true; centeredAt = null; }}>변화 구간</button></div>{/if}
     {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
     <ul class="legend" aria-label="그래프 읽는 법">
-      <li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li><li><i class="change-key"></i>특이사항</li>
-      {#if focused.halves}<li><i class="half-key"></i>특이사항 구간 전반·후반 변화량</li>{/if}
+      <li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li><li><i class="change-key"></i>변화 구간</li>
+      {#if focused.halves}<li><i class="half-key"></i>구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
   </div>
@@ -157,7 +162,7 @@
       </div>
       <TrendChart group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
         reference={chart.main===focused?focused.values?.before??null:null} band={chart.main===focused?focused.usual:null}
-        marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:240):76}
+        marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:280):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
         guide={cursor ?? (selected === null ? changePoint : null)} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
     {/each}
@@ -181,7 +186,7 @@
       <p class="load-pending">{loadFailed ? load.label+" 추이를 읽지 못했습니다." : "선택한 기간에 "+load.label+" 측정값이 없습니다."}</p>
     {/if}
     <div class="strip"><span></span><XAxis {lo} {hi} {scale}/></div>
-    {#if zoomed}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} position={centeredAt} {scale} {place} onMove={moveWindow}/>{/if}
+    {#if zoomed && canZoom}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} {scale} {place} onMove={moveWindow}/>{/if}
   </div>
   {#if chatting && assistant}
     <aside class="dock" aria-label="특이사항의 값과 AI 질문">

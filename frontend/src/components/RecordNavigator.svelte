@@ -5,8 +5,8 @@
   import PlotCursor from "./PlotCursor.svelte";
   import XAxis from "./XAxis.svelte";
 
-  let {points, record, view, change, position, scale, place, onMove}: {
-    points: TimelinePoint[]; record: Span; view: Span; change: Span; position: number | null; scale: XScale;
+  let {points, record, view, change, scale, place, onMove}: {
+    points: TimelinePoint[]; record: Span; view: Span; change: Span; scale: XScale;
     place: (at: number) => string; onMove: (at: number) => void;
   } = $props();
 
@@ -23,12 +23,14 @@
 
 {#if points.length > 1 && record.to > record.from}
   <div class="navigator">
-    <div class="caption"><strong>기록 전체</strong><span>표시 범위 · {viewLabel}</span></div>
-    <PlotCursor {positions} value={position ?? (view.from + view.to) / 2} lo={record.from} hi={record.to}
-      label="기록 전체에서 볼 구간 이동" formatValue={place} onSelect={onMove}>
-      <svg viewBox="0 0 1000 36" preserveAspectRatio="none" role="img" aria-label="기록 전체에서 특이사항과 표시 범위의 위치">
+    <div class="caption"><strong>전체 기록에서 구간 이동</strong><span>위 그래프 범위 · {viewLabel}</span></div>
+    <PlotCursor {positions} value={(view.from + view.to) / 2} lo={record.from} hi={record.to}
+      label="전체 기록에서 그래프 범위 이동" formatValue={place} onSelect={onMove}>
+      <svg viewBox="0 0 1000 36" preserveAspectRatio="none" role="img" aria-label="전체 기록에서 변화 구간과 현재 보는 범위">
         <rect x={x(change.from)} y="0" width={Math.max(2, x(change.to) - x(change.from))} {height} class="change"/>
         <path d={path}/>
+        <rect x="0" y="0" width={x(view.from)} {height} class="outside"/>
+        <rect x={x(view.to)} y="0" width={width - x(view.to)} {height} class="outside"/>
         <rect x={x(view.from) + 1} y="1" width={Math.max(2, x(view.to) - x(view.from) - 2)} height={height - 2} rx="3" class="view"/>
       </svg>
     </PlotCursor>
@@ -42,6 +44,7 @@
   .caption strong { color:var(--color-ink); }
   svg { display:block; width:100%; height:36px; border-radius:4px; overflow:hidden; background:var(--color-surface-selected); }
   .change { fill:var(--color-change-fill); }
+  .outside { fill:var(--color-surface); opacity:.65; }
   .view { fill:none; stroke:var(--color-action); stroke-width:1.5; }
   path { fill:none; stroke:var(--color-ink-muted); stroke-width:1; }
   path,.view { vector-effect:non-scaling-stroke; }
