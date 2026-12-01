@@ -172,7 +172,7 @@
     const crest = axis&&whole(ga)&&whole(gb)
       ? {a:middle(ga.points.map(p=>p[axis])),b:middle(gb.points.map(p=>p[axis]))} : null;
     return relationMessage(read.x,read.y,side(ga),side(gb),crest,[read.x,read.y].map(id=>({
-      label:featureLabel(id)+" 두 기간 비교",href:featureCompareHref(assetId,id,read.spans)})),null,names);
+      label:featureLabel(id)+" 두 기간 비교",href:featureCompareHref(assetId,id,read.spans)})),null,names,{x:featureLabel(read.x),y:featureLabel(read.y)});
   });
   onMount(()=>{void load();return()=>{sourceAbort?.abort();relationAbort?.abort();};});
 
@@ -202,7 +202,7 @@
     <StatusNotice kind="uncertain" title="비교할 진동 특징이 부족합니다"
       message={error||"같은 적용 모델에서 나온 서로 다른 특징이 두 개 이상 필요합니다."}/>
   {:else if source && spans}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{featureLabel(x)} × {featureLabel(y)}</h3><p>{names.a} · {spans.a.from}–{spans.a.to}회 / {names.b} · {spans.b.from}–{spans.b.to}회</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{featureLabel(x)} × {featureLabel(y)}</h3><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
     <p class="purpose">두 진동 특징이 함께 움직이는 방식이 달라졌는지 같은 측정의 특징값끼리 비교합니다. 계산식으로 연결된 특징의 높은 상관은 새로운 현상을 뜻하지 않을 수 있습니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)}</p>
@@ -239,7 +239,7 @@
       <StatusNotice kind="failure" title="진동 특징 관계를 불러오지 못했습니다" message={error}
         actionLabel="같은 조건으로 다시 불러오기" onAction={()=>void compare()}/>
     {:else if resultState==="unavailable"}
-      <StatusNotice kind="uncertain" title="고른 측정에 분석된 특징이 없습니다" message={error}/>
+      <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={error}/>
     {:else if relation}
       {#if message}<p class="relationship-summary">{message.headline}</p>{/if}
       <div class="relation-workspace"><div class="pair">
@@ -262,7 +262,7 @@
               message="짝이 부족하거나 값이 변하지 않아 관계를 계산할 수 없습니다."/>
           {/if}
           <details><summary>상관계수와 측정 수</summary>
-          {#if group.pearson!==null}<p class="headline">{strength(group.pearson)}</p>{/if}
+          {#if group.pearson!==null}<p class="headline">{strength(group.pearson,featureLabel(x),featureLabel(y))}</p>{/if}
           <dl>
             <div><dt>분석한 측정</dt><dd>{group.analyzed}회</dd></div>
             <div><dt>쓸 수 있는 특징 짝</dt><dd>{group.pairs}개</dd></div>

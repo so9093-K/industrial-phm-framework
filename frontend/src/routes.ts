@@ -13,18 +13,19 @@ export type DataKind = "history" | "vibration";
 export type Route = {page: Page; assetId: string; tab: Tab; method: Method | null; data: DataKind | null};
 
 export const PAGE_INFO: Record<Page, {label: string; description: string}> = {
-  monitor: {label: "모니터링", description: "설비별 특이사항과 고른 설비의 그래프 · 분석"},
-  assets: {label: "설비·신호", description: "설비별 모니터링과 변화 분석 · 이상 징후 · 원본 신호 · 신호 추세 전망"},
+  monitor: {label: "모니터링", description: "설비별 특이사항과 선택한 설비의 그래프 · 분석"},
+  assets: {label: "설비·신호", description: "설비별 특이사항과 실측 신호 · 기간 비교 · 이상 점수 · 전망"},
   investigations: {label: "분석 기록", description: "분석 결과별 입력 · 모델 · 분석 시각"},
   maintenance: {label: "정비 검토", description: "특이사항과 분석 결과, 전망에 남긴 판단 · 메모"},
   system: {label: "운영 관리", description: "로컬 서비스 실행 상태 · 데이터 연결 · 저장소 조회 상태"},
 };
+// 화면의 탭 이름과 같은 말. AI 질문 칸 제목·문서 제목도 이 이름을 쓴다.
 export const TAB_INFO: Record<Tab, string> = {
-  summary: "모니터링", anomaly: "이상 징후", signals: "원본 신호", change: "변화 분석", outlook: "신호 추세 전망",
+  summary: "특이사항 요약", anomaly: "이상 점수", signals: "실측 신호", change: "변화 분석", outlook: "전망",
 };
 export const METHOD_INFO: Record<Method, string> = {
-  model: "모델 이상 점수", baseline: "기록 변화 찾기",
-  compare: "두 기간 비교", relation: "신호 관계", spectrum: "주파수 분석", electrical: "3상 전력·불평형",
+  model: "이상 점수", baseline: "초기 범위 이탈",
+  compare: "기간 비교", relation: "신호 관계", spectrum: "주파수", electrical: "3상 전력",
 };
 export const DATA_INFO: Record<DataKind, string> = {history: "시계열 기록", vibration: "진동 측정"};
 

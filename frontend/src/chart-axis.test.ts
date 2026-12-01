@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {measure, niceTicks, tickLabel, yTicks} from "./chart-axis.ts";
+
+test("a value axis never keeps a single label", () => {
+  // 모니터링 진동 그래프: 0.56~7.27 g에 여백. 예전에는 '5 g' 하나만 남았다.
+  assert.deepEqual(niceTicks(0.02, 7.81, 3), [2, 4, 6]);
+  assert.deepEqual(yTicks(0.02, 7.81, 4, 196, 3).map(tick => tick.value), [2, 4, 6]);
+});
+
+test("a round step that already gives enough labels stays", () => {
+  assert.deepEqual(niceTicks(0, 10, 4), [0, 2.5, 5, 7.5, 10]);
+  assert.deepEqual(niceTicks(213, 227, 4), [215, 220, 225]);
+});
+
+test("values keep three significant digits and ticks stay short", () => {
+  assert.equal(measure(3.3, "g"), "3.30 g");
+  assert.equal(measure(0.8, "g"), "0.800 g");
+  assert.equal(measure(226.4, "V"), "226 V");
+  assert.equal(measure(17.5, "%"), "17.5%");
+  assert.equal(tickLabel(2.5, "g"), "2.5 g");
+  assert.equal(tickLabel(220, "V"), "220 V");
+  // 2.5 간격 눈금은 반올림하지 않는다(222.5가 223이 되면 간격이 들쭉날쭉해 보인다).
+  assert.equal(tickLabel(222.5, null), "222.5");
+});

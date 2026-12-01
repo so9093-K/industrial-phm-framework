@@ -32,7 +32,8 @@
   // The selected interval also fixes the scope of the next question.
   let selected = $state.raw<ChangeActivity | null>(null);
   let chatPoint = $state.raw<MonitorChatPoint | null>(null);
-  let panelOpen = $state(matchMedia("(min-width: 1101px)").matches);
+  // 오른쪽 칸은 카드에서 AI에게 질문할 때 연다. 특이사항 목록은 카드가 이미 보여 주므로 되풀이하지 않는다.
+  let panelOpen = $state(false);
   let panel: HTMLElement | undefined = $state(), rowList: HTMLOListElement | undefined = $state(), panelToggle: HTMLButtonElement | undefined = $state();
   let focusRequest = $state(0), focusSequence = 0;
   function clearSelection() {
@@ -205,7 +206,7 @@
     }
     return found;
   });
-  const activities = $derived(monitorActivities(snapshot, members, [...changes.values()], fraction !== null));
+  const activities = $derived(monitorActivities(snapshot, members, [], fraction !== null));
 
   // 변화 판정: 설비마다 한 번에 하나, 끝나면 그때의 재생 위치로 다시. 가장 최근 판정만 표시한다.
   const judging = new Map<string, AbortController>(), requested = new Map<string, number>(), started = new Map<string, number>();
@@ -315,7 +316,7 @@
         <div class="transport" class:with-progress={fraction !== null} aria-label="저장 기록 모니터링">
           <button type="button" class="ui-button play" class:on={playing} onclick={() => playing ? playing = false : play()}>
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>{playing ? "일시정지" : fraction !== null && fraction < 1 ? "이어서 재생" : "기록 재생"}</button>
-          <select bind:value={seconds} aria-label="재생 속도"><option value={20}>전체 20초</option><option value={60}>전체 1분</option><option value={120}>전체 2분</option></select>
+          <select bind:value={seconds} aria-label="재생 시간"><option value={20}>20초 동안</option><option value={60}>1분 동안</option><option value={120}>2분 동안</option></select>
           {#if fraction !== null}
             <input type="range" aria-label="재생 시점" min="0.01" max="1" step="0.001" value={fraction} oninput={event => seek(Number(event.currentTarget.value))}/>
             {#if clock !== null}<output>{position(legend, clock)}</output>{/if}
@@ -332,7 +333,7 @@
         </div>
       {/if}
       <button type="button" class="guide" onclick={()=>guideOpen=true}>설비·데이터 안내</button>
-      {#if !panelOpen}<button type="button" class="ui-button quiet" bind:this={panelToggle} onclick={() => void setPanel(true)}>관제 활동 열기</button>{/if}
+      {#if !panelOpen}<button type="button" class="ui-button quiet" bind:this={panelToggle} onclick={() => void setPanel(true)}>알림·AI 질문 열기</button>{/if}
     </div>
 
     <div class="board" class:with-activity={panelOpen}>
@@ -374,7 +375,7 @@
         {/if}
       {/each}
     </ol>
-    <aside class="activity-rail" aria-label="관제 활동" tabindex="-1" bind:this={panel} hidden={!panelOpen}>
+    <aside class="activity-rail" aria-label="알림·AI 질문" tabindex="-1" bind:this={panel} hidden={!panelOpen}>
       <MonitorActivityPanel {activities} chosen={selected} point={chatPoint} reading={!firstRead || fraction !== null && rows.some(row => row.card?.read?.group && replay(row.card) && row.card.analyzed === null)}
         {focusRequest} {writable} onChoose={item => void selectActivity(item)} onCollapse={() => void setPanel(false)}
         onPause={() => playing = false} onUnpoint={() => { chatPoint?.clear(); chatPoint = null; }}/>

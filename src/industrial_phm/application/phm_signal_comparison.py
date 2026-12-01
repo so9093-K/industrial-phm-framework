@@ -164,15 +164,17 @@ def feature_label(name: str) -> str:
         electrical[f"voltage.phase_{phase}.mean_v"] = f"{phase.upper()}상 평균 전압(V)"
     if name in electrical:
         return electrical[name]
+    # 화면과 AI가 같은 이름을 쓴다. 계산 이름만으로 뜻이 바로 오지 않는 특징은
+    # 무엇을 재는지 앞에, 계산 이름을 괄호에 둔다.
     labels = {
-        "rms": "RMS",
+        "rms": "크기 (RMS)",
         "mean": "평균",
         "standard_deviation": "표준편차",
         "absolute_peak": "절대 피크",
         "peak_to_peak": "피크-피크",
-        "crest_factor": "파고율",
-        "skewness": "왜도",
-        "excess_kurtosis": "초과 첨도",
+        "crest_factor": "피크 배율 (파고율)",
+        "skewness": "치우침 (왜도)",
+        "excess_kurtosis": "충격성 (첨도)",
     }
     # Stored-history window statistics (ADR-0032): "<channel>.<mean|std|min|max>".
     channel, _, statistic = name.rpartition(".")

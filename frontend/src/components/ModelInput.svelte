@@ -57,7 +57,7 @@
 
 <section class="input" aria-labelledby={"input-" + binding.bindingId + "-" + position}>
   <h3 id={"input-" + binding.bindingId + "-" + position}>{place(position)} 원본 {binding.stepKind === "acquisition-snapshot" ? "파형" : "관측"}</h3>
-  {#if feature}<p class="context">선택한 측정 특징 · {feature === "primary" ? "모델 점수" : feature}</p>{/if}
+  {#if feature}<p class="context">선택한 측정 특징 · {feature === "primary" ? "이상 점수" : feature}</p>{/if}
   {#if loadState === "loading"}
     <StatusNotice message="이 측정의 원본을 확인하고 있습니다." />
   {:else if loadState === "failed" || !input}

@@ -28,8 +28,8 @@ export async function readHistoryStreams(assetId: string, signal: AbortSignal): 
 export function referencePeriod(choice: ReferenceChoice, facts: Pick<HistoryStream, "startAt" | "endAt">,
   custom: {from: string; to: string} | null = null): {from: string; to: string} {
   if (choice === "custom") {
-    if (!custom || !custom.from || !custom.to) throw new Error("기준 기간의 시작과 끝을 입력하세요.");
-    if (Date.parse(custom.to) <= Date.parse(custom.from)) throw new Error("기준 기간의 끝이 시작보다 뒤여야 합니다.");
+    if (!custom || !custom.from || !custom.to) throw new Error("학습 기간의 시작과 끝을 입력하세요.");
+    if (Date.parse(custom.to) <= Date.parse(custom.from)) throw new Error("학습 기간의 끝이 시작보다 뒤여야 합니다.");
     return custom;
   }
   const start = Date.parse(facts.startAt), end = Date.parse(facts.endAt);
@@ -71,14 +71,14 @@ export function learnedLevels(raw: unknown): LearnedLevels | null {
 // '약 62 A 운전을', '정지를': 마지막 이름의 받침에 맞춘 조사.
 const particle = (names: string[], withFinal: string, without: string) =>
   names.at(-1)?.endsWith("정지") ? without : withFinal;
-/** "약 62 A 운전을 판정 · 약 11 A·31 A 운전은 기준 기간에 없어 판정하지 않음". */
+/** "약 62 A 운전을 판정 · 약 11 A·31 A 운전은 학습 기간에 없어 판정하지 않음". */
 export function levelsText(levels: LearnedLevels): string {
   const parts = [levels.judged.join("·") + particle(levels.judged, "을", "를")
     + (levels.judged.length > 1 ? " 각각" : "") + " 판정"];
   const absent = levels.unjudged.filter(row => row.windows === 0).map(row => row.name);
-  if (absent.length) parts.push(absent.join("·") + particle(absent, "은", "는") + " 기준 기간에 없어 판정하지 않음");
+  if (absent.length) parts.push(absent.join("·") + particle(absent, "은", "는") + " 학습 기간에 없어 판정하지 않음");
   for (const row of levels.unjudged.filter(row => row.windows > 0))
-    parts.push(row.name + particle([row.name], "은", "는") + " 기준 기간에 " + row.windows + "개뿐이라 판정하지 않음");
+    parts.push(row.name + particle([row.name], "은", "는") + " 학습 기간에 " + row.windows + "개뿐이라 판정하지 않음");
   return parts.join(" · ");
 }
 

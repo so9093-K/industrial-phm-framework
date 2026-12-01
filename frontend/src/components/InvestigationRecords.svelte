@@ -183,7 +183,7 @@
                 </details>
               {/if}
             {/if}
-            <details class="optional-review" ontoggle={(event)=>{if(event.currentTarget.open)void loadReviewFor(item.assetId);}}><summary>{current ? "저장된 검토 보기" : "검토 기록에 남기기 (선택)"}</summary>
+            <details class="optional-review" ontoggle={(event)=>{if(event.currentTarget.open)void loadReviewFor(item.assetId);}}><summary>{current ? "저장된 검토 보기" : "판단·메모 남기기"}</summary>
               {#if current}<span class="badge">{STATUS[current.status]}</span>{/if}
               {#if loadingReviewAssets[item.assetId] && !current}
                 <p class="context" role="status">검토 기록을 확인하고 있습니다.</p>
@@ -231,7 +231,7 @@
 
 <section class="ui-panel" aria-labelledby="applied-models-title">
   <h2 id="applied-models-title">적용한 이상 탐지 모델</h2>
-  <p class="context">모델 점수와 AI 해설은 설비 화면의 이상 징후 탭에서 볼 수 있습니다.</p>
+  <p class="context">이상 점수와 AI 해설은 설비 화면의 이상 징후 탭에서 볼 수 있습니다.</p>
   {#if bindingState === "loading"}
     <StatusNotice message="적용한 모델을 확인하고 있습니다." />
   {:else if bindingState === "failed"}
@@ -246,7 +246,7 @@
         {#each models as model (model.bindingId)}
           <tr><th scope="row">{assetLabel(snapshot.assets, model.assetId)}</th><td class="wrap">{names.get(model.bindingId)}</td><td>{sourceLabel(sourceNames, model.sourceId)}</td>
             <td>{model.lastAnalyzed === null ? "아직 없음" : (model.stepKind === "acquisition-snapshot" ? model.lastAnalyzed + "번째 측정" : windowLabel(model.lastAnalyzed))}</td>
-            <td><a href={assetTabUrl(model.assetId, "anomaly", "model")}>모델 점수 보기 →</a></td></tr>
+            <td><a href={assetTabUrl(model.assetId, "anomaly", "model")}>이상 점수 보기 →</a></td></tr>
         {/each}
       </tbody>
     </table></div>

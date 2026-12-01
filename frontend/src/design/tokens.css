@@ -53,7 +53,8 @@
   --font-body: 1rem;
   --font-section: 1.125rem;
   --font-workspace-title: clamp(1.25rem, 1.6vw, 1.5rem);
-  --font-page: clamp(1.6rem, 2.5vw, 2.3rem);
+  /* 페이지 제목은 모니터링·정비 검토·운영 관리가 같은 크기다(1440 폭에서 24px). */
+  --font-page: clamp(1.25rem, 1.6vw, 1.5rem);
   --radius-control: .625rem;
   --radius-panel: .75rem;
   --measure-page: 1500px;

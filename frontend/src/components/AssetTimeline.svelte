@@ -124,12 +124,12 @@
     series:[{key:"load",channel:"load",label:load.label,short:load.label,points:loadPoints}]});
 </script>
 {#if focused}
-<section class="timeline" aria-label="선택한 변화">
+<section class="timeline" aria-label="특이사항">
   <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식 · {shareText(focused.shares[0])}{:else}{focused.label} · {now?.ratioLabel?"초기의 약 "+now.ratioLabel:focused.values&&focused.values.after!==null?versusStart(focused.values.after,focused.values.before,focused.unit):"초기보다 "+(focused.up?"높음":"낮음")}{/if}</h2>
     <p>{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     {#if measurementMap}<MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/>{/if}
     <div class="head-tools">
-      <label class="signal-choice">조사할 신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
+      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
       {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
       {#if decisionAction}{@render decisionAction()}{/if}
@@ -137,10 +137,10 @@
   </header>
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
   <div class="toolbar"><div class="choices" role="group" aria-label="보는 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>기록 전체</button><button type="button" aria-pressed={zoomed && centeredAt === null} onclick={() => { zoomed = true; centeredAt = null; }}>특이사항 확대</button></div>
-    {#if episodes.length>1}<div class="choices" role="group" aria-label="변화 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
+    {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
     <ul class="legend" aria-label="그래프 읽는 법">
       <li><i class="band-key"></i>초기 범위</li><li><i class="dash"></i>초기 수준</li><li><i class="change-key"></i>특이사항</li>
-      {#if focused.halves}<li><i class="half-key"></i>특이사항 앞·뒤 절반에 움직인 값</li>{/if}
+      {#if focused.halves}<li><i class="half-key"></i>특이사항 구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
   </div>
@@ -148,7 +148,7 @@
     {#each charts as chart,index(chart.group.focus)}
       <div class="lane-heading" class:main={index===0}>
         <strong>{chart.group.label}</strong>
-        {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?" · 확대 범위의 끝":" · 마지막"):""}</small>{/if}</span>{/if}
+        {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
       <TrendChart group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
         reference={chart.main===focused?focused.values?.before??null:null} band={chart.main===focused?focused.usual:null}
@@ -168,7 +168,7 @@
     {:else if load&&axis==="time"&&loadPoints===null&&!loadFailed}
       <p class="load-pending" role="status">{load.label} 추이 불러오는 중</p>
     {:else if operation}
-      <!-- 관제 화면과 같은 운전 수준 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 고르면 그 날들을 띠 위에 표시한다. -->
+      <!-- 관제 화면과 같은 운전 수준 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
       <div class="lane-heading"><strong>운전 수준</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
       <OperationLane {operation} {lo} {hi} height={28} axis={false} guide={cursor} picked={selected}
         marks={focused.shares?[focused.interval]:[]} onHover={at=>cursor=at} onPick={at=>onSelect?.(at)}/>
@@ -176,10 +176,10 @@
       <p class="load-pending">{loadFailed ? load.label+" 추이를 읽지 못했습니다." : "선택한 기간에 "+load.label+" 측정값이 없습니다."}</p>
     {/if}
     <div class="strip"><span></span><XAxis {lo} {hi} {scale}/></div>
-    <RecordNavigator points={focused.points} {record} view={range} change={focused.interval} position={centeredAt} {scale} {place} onMove={moveWindow}/>
+    {#if zoomed}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} position={centeredAt} {scale} {place} onMove={moveWindow}/>{/if}
   </div>
   {#if chatting && assistant}
-    <aside class="dock" aria-label="변화에 대한 질문">
+    <aside class="dock" aria-label="특이사항의 값과 AI 질문">
       {@render assistant({colorOf,labelOf,close:()=>rail="context"})}
     </aside>
   {:else}
@@ -188,7 +188,7 @@
         <span class="name">운전 수준별 측정 비율 · 초기 → 특이사항 구간</span>
         <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
       </div>
-      {:else if focused.values}<div class="focus-values" aria-label={"고른 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
+      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
         <span class="name">{focused.label}</span>
         <div class="pair"><span><small>초기</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"특이사항 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
       </div>{/if}

@@ -77,7 +77,7 @@
   const loadPoint = $derived(readAt !== null && load[0] ? pointInBucket(load[0].points, readAt, companion?.bucketMs ?? null) : null);
   const distinctLines = $derived(group.axis === "time" && series.length === 3);
   const onsetLink = $derived(lead && activity && lead.from >= lo && lead.from <= hi && series.some(row => row.points.length)
-    ? {href: activity.href, label: name + " 변화 구간 조사", title: short(lead.from) + "부터의 변화 조사", onOpen: onPause} : undefined);
+    ? {href: activity.href, label: name + " 특이사항 상세", title: short(lead.from) + "부터의 특이사항", onOpen: onPause} : undefined);
   function chatPoint(at: number | null): MonitorChatPoint | null {
     if (at === null) return null;
     const label = group.axis === "time" ? clockText(at) : Math.floor(at) + "번째 측정";
@@ -115,7 +115,7 @@
               </small>
             </span>
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
-            {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
+            {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 변화 · {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
             <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
             {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
           </div>
@@ -124,7 +124,7 @@
               <button type="button" class="ui-button ai" onclick={() => onQuestion(activity!, chatPoint(picked))}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>
             {/if}
-            {#if !onsetLink}<a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause} aria-label={name + " 변화 구간 조사"}>변화 구간 조사 →</a>{/if}
+            {#if !onsetLink}<a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause} aria-label={name + " 특이사항 상세"}>특이사항 상세 →</a>{/if}
           </div>
         </section>
       {/if}
@@ -140,7 +140,7 @@
         <h2>{plainLabel(group.label, group.focus)}{group.unit ? " · " + group.unit : ""}</h2>
         <div class="reading">
           {#if stamp !== null}
-            <span>{group.axis === "time" ? (cursor === null ? "마지막 구간 평균" : "구간 평균")
+            <span>{group.axis === "time" ? (cursor === null ? "마지막 값" : "선택 시점")
               : (cursor === null ? "마지막 측정" : "선택 측정")}</span>
             <span class="stamp">{short(stamp)}</span>
           {:else}<span>표시할 측정 없음</span>{/if}
@@ -148,7 +148,7 @@
         </div>
         {#if (lead && shownBefore !== null) || otherPeriods.length}<span class="reference-key">
           {#if lead && shownBefore !== null}<span><i></i>초기 수준</span>{/if}
-          {#if otherPeriods.length}<span><i class="other-key"></i>다른 변화 시기</span>{/if}</span>{/if}
+          {#if otherPeriods.length}<span><i class="other-key"></i>다른 특이사항</span>{/if}</span>{/if}
       </div>
       <div class="chart-readings">
         <dl class="values">
@@ -158,7 +158,7 @@
               class:dashed={distinctLines && index === 1} class:dotted={distinctLines && index === 2}></i>{series.length>1?row.short:group.label}</dt>
               <dd title={point?"":"해당 구간에 측정값 없음"}>{point?measure(point.value,group.unit,group.unit==="V"?4:3):"—"}</dd></div>
           {/each}
-          {#if operation}<div class="load"><dt>운전</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
+          {#if operation}<div class="load"><dt>운전 수준</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
           {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{companion.label}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
         </dl>
       </div>

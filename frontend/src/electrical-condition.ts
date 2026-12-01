@@ -37,12 +37,12 @@ export type Condition=
 
 export const STATE_TEXT:Record<string,string>={
   "no-history":"저장된 측정값이 없습니다. 데이터를 연결하고 측정 이력을 저장하세요.",
-  "select-source":"데이터 출처가 여러 개입니다. 분석할 출처와 측정 위치를 고르세요.",
+  "select-source":"데이터 출처가 여러 개입니다. 분석할 출처와 측정 위치를 선택하세요.",
   "unsupported-signals":"전압·전류의 R/S/T 역할과 단위가 확인되지 않아 분석할 수 없습니다. 데이터 연결에서 3상 역할을 지정해 등록하세요.",
   "ambiguous-phase-roles":"한 측정 위치에 같은 상 역할의 신호가 여러 개 있습니다. 역할 지정을 확인하세요.",
-  "changed-measurement-meaning":"기준 기간과 분석 기간 사이에 측정 의미가 바뀌었습니다. 같은 의미의 기간을 고르세요.",
+  "changed-measurement-meaning":"비교 기간과 분석 기간 사이에 측정 의미가 바뀌었습니다. 같은 의미의 기간을 선택하세요.",
   "no-usable-target":"빠진 값·충돌·품질 문제로 분석할 수 있는 관측이 없습니다. 원본 신호와 수집 상태를 확인하세요.",
-  "no-target-observations":"고른 기간에 관측이 없습니다. 분석 끝 시각을 확인하세요.",
+  "no-target-observations":"선택한 기간에 관측이 없습니다. 분석 끝 시각을 확인하세요.",
   "too-many-sources":"데이터 출처가 너무 많습니다. 분석할 출처를 좁혀 주세요.",
   "unknown-event-time":"관측 시각을 확인할 수 없습니다.",
   unavailable:"분석할 데이터를 읽지 못했습니다.",
@@ -82,7 +82,7 @@ export function parseCondition(raw:unknown,assetId:string,expected:Pick<Conditio
   if(!sourceId)invalid();
   // The answer must be about the chosen source and point, never another one.
   if(expected&&(expected.sourceId!==sourceId||expected.pointId!==text(root.point_id)))
-    throw new Error("고른 데이터 출처와 다른 분석 결과가 돌아왔습니다. 다시 분석하세요.");
+    throw new Error("선택한 데이터 출처와 다른 분석 결과가 돌아왔습니다. 다시 분석하세요.");
   const pattern=object(root.pattern)??{};
   const timeline=(Array.isArray(root.timeline)?root.timeline:[]).map((item:unknown):TimelinePoint=>{
     const row=object(item);const at=text(row?.at);
@@ -140,7 +140,7 @@ export async function readCondition(
   if(source){query.set("source_id",source.sourceId);query.set("point_id",source.pointId??"");}
   if(custom.start)query.set("start_at",kstInstant(custom.start));
   if(custom.end)query.set("end_at",kstInstant(custom.end));
-  if(Boolean(custom.referenceStart)!==Boolean(custom.referenceEnd))throw new Error("기준 기간의 시작과 끝을 모두 입력하세요.");
+  if(Boolean(custom.referenceStart)!==Boolean(custom.referenceEnd))throw new Error("비교 기간의 시작과 끝을 모두 입력하세요.");
   if(custom.referenceStart){query.set("reference_start",kstInstant(custom.referenceStart));query.set("reference_end",kstInstant(custom.referenceEnd));}
   const unread="분석할 데이터를 읽지 못했습니다. 이전 결과는 보여 주지 않습니다. 고주파 데이터는 기간을 줄이세요.";
   let response:Response;
@@ -148,7 +148,7 @@ export async function readCondition(
   catch(error){if(signal.aborted)throw error;throw new Error(unread);}
   if(!response.ok){
     await response.body?.cancel().catch(()=>{});
-    throw new Error(response.status===400?"분석 기간과 그보다 앞선 기준 기간을 확인하세요. 시각은 한국 시각입니다.":unread);
+    throw new Error(response.status===400?"분석 기간과 그보다 앞선 비교 기간을 확인하세요. 시각은 한국 시각입니다.":unread);
   }
   return parseCondition(await response.json().catch(()=>null) as unknown,assetId,source);
 }
@@ -206,27 +206,27 @@ export function insights(condition:Extract<Condition,{analyzed:true}>):string[]{
       const difference=target.currentAboveFloorHours-reference.currentAboveFloorHours;
       const floor="전류 "+measured(target.currentFloor," A")+" 이상이 관측된 시간";
       // Below the displayed precision there is no change to report.
-      if(Math.abs(difference)<0.005)lines.push(floor+"은 기준 기간과 같습니다.");
-      else lines.push(floor+"이 기준 기간보다 "+measured(Math.abs(difference)," h")
+      if(Math.abs(difference)<0.005)lines.push(floor+"은 비교 기간과 같습니다.");
+      else lines.push(floor+"이 비교 기간보다 "+measured(Math.abs(difference)," h")
         +(difference>0?" 늘었습니다.":" 줄었습니다.")+" 운전 시간이나 부하 일정이 달라졌는지 확인하세요.");
     }else{
       const percent=(value:number|null)=>value===null?null:value*100;
-      lines.push("전류가 흐른 관측 비율: 기준 기간 "+measured(percent(reference.currentAboveFloorFraction),"%")+" → 분석 기간 "
+      lines.push("전류가 흐른 관측 비율: 비교 기간 "+measured(percent(reference.currentAboveFloorFraction),"%")+" → 분석 기간 "
         +measured(percent(target.currentAboveFloorFraction),"%")+". 두 기간의 길이가 달라 비율로 비교합니다.");
     }
     lines.push("가장 큰 3상 평균 전류는 "+measured(target.currentPeak," A")+" ("+kstTime(target.currentPeakAt)+")입니다.");
   }
   const split=pattern.byLevel;
   if(pattern.scored){
-    // '99% 점수 범위' 같은 계산 용어 대신, 기준 기간과 견줘 무엇이 몇 개였는지 말한다.
-    lines.push((split?"같은 운전 상태끼리 비교했을 때 ":"")+"기준 기간의 3상 패턴과 크게 다른 관측 "+pattern.above.toLocaleString("ko-KR")+"개 (관측 "
+    // '99% 점수 범위' 같은 계산 용어 대신, 비교 기간과 견줘 무엇이 몇 개였는지 말한다.
+    lines.push((split?"같은 운전 상태끼리 비교했을 때 ":"")+"비교 기간의 3상 패턴과 크게 다른 관측 "+pattern.above.toLocaleString("ko-KR")+"개 (관측 "
       +pattern.scoredSamples.toLocaleString("ko-KR")+"개 중 "+measured(pattern.percent,"%")+").");
     if(!pattern.above)lines.push("이번 기간에는 기준 점수 범위를 넘은 관측이 없습니다.");
-  }else lines.push((split?"같은 운전 상태의 ":"")+"기준 기간 데이터가 부족하거나 거의 일정해 패턴을 비교하지 않았습니다. 기준 기간을 바꾸면 비교할 수 있습니다.");
+  }else lines.push((split?"같은 운전 상태의 ":"")+"비교 기간 데이터가 부족하거나 거의 일정해 패턴을 비교하지 않았습니다. 비교 기간을 바꾸면 비교할 수 있습니다.");
   // Levels the reference period hardly ran at have nothing to be compared with; say how much of the period that was.
   const apart=split?split.parts.filter(part=>!part.scored&&part.targetSamples>0):[];
-  if(split&&apart.length)lines.push("기준 기간에 거의 없던 운전 상태라 비교하지 않은 관측: "+apart.map(part=>bandName(split.names,part.band)
-    +" "+part.targetSamples+"개(기준 기간 "+part.referenceSamples+"개)").join(", ")+".");
+  if(split&&apart.length)lines.push("비교 기간에 거의 없던 운전 상태라 비교하지 않은 관측: "+apart.map(part=>bandName(split.names,part.band)
+    +" "+part.targetSamples+"개(비교 기간 "+part.referenceSamples+"개)").join(", ")+".");
   return lines;
 }
 
@@ -246,7 +246,7 @@ function mergeAdjacent(checks:{at:string;label:string;detail:string;metric:Metri
 export function firstChecks(condition:Extract<Condition,{analyzed:true}>):{at:string;label:string;detail:string;metric:Metric}[]{
   const notable=condition.pattern.scored?condition.pattern.notable:[];
   if(notable.length)return mergeAdjacent(notable.map(item=>{
-    const unit=" "+item.unit,range="기준 기간 값의 90%가 있던 범위("+measured(item.low)+"~"+measured(item.high,unit)+")";
+    const unit=" "+item.unit,range="비교 기간 범위("+measured(item.low)+"~"+measured(item.high,unit)+")";
     // The server names the one phase farthest from its range. Alone it reads like a lost phase
     // even when all three phases read 0 A, so the same moment's R/S/T values come with it.
     const point=condition.timeline.find(row=>Date.parse(row.at)===Date.parse(item.at));

@@ -29,12 +29,12 @@ export function selectedScoreMessage(summary: {score: number | null; threshold: 
     && short(summary.score) === short(summary.threshold);
   const score = summary.score === null ? "" : equalDisplay ? String(summary.score) : short(summary.score);
   const threshold = summary.threshold === null ? "" : equalDisplay ? String(summary.threshold) : short(summary.threshold);
-  const numbers = summary.score === null ? "이 측정의 모델 점수가 기록되지 않았습니다."
-    : "이 측정의 모델 점수는 " + score
-      + (summary.threshold === null ? "이며, 비교 기준값은 기록되지 않았습니다." : ", 모델 기준은 " + threshold + "입니다.");
+  const numbers = summary.score === null ? "이 측정의 이상 점수가 기록되지 않았습니다."
+    : "이 측정의 이상 점수는 " + score
+      + (summary.threshold === null ? "이며, 비교 기준값은 기록되지 않았습니다." : ", 임계값은 " + threshold + "입니다.");
   const judged = summary.score !== null && summary.threshold !== null && summary.exceeds !== null;
   return {
-    headline: judged ? "선택한 측정이 이 모델의 기준을 " + (summary.exceeds ? "넘었습니다." : "넘지 않았습니다.") : "이 측정의 기준 초과 여부를 확인할 수 없습니다.",
+    headline: judged ? "선택한 측정이 이 모델의 기준을 " + (summary.exceeds ? "넘었습니다." : "넘지 않았습니다.") : "이 측정의 임계값 판정을 확인할 수 없습니다.",
     meaning: numbers,
     certainty: judged && summary.exceeds
       ? "같은 측정의 원본 값과 앞선 측정의 차이를 함께 확인하세요."
@@ -94,13 +94,20 @@ export function tie(side: RelationSide): Tie | null {
   if (s !== null && Math.sign(p) !== Math.sign(s) && Math.max(Math.abs(p), Math.abs(s)) >= 0.3) return {kind: "unclear"};
   return {kind: p > 0 ? "same" : "opposite", strong: Math.abs(p) >= 0.7};
 }
-const way = (t: Tie) => t.kind === "same" || t.kind === "opposite"
-  ? (t.kind === "same" ? "같은 방향으로" : "반대 방향으로") + " 함께 움직" : null;
-const was = (t: Tie) => way(t) ? way(t) + "였고" : t.kind === "none" ? "뚜렷한 관계가 없었고" : "관계가 분명하지 않았고";
-const is = (t: Tie) => way(t) ? way(t) + "입니다" : t.kind === "none" ? "뚜렷한 관계가 없습니다" : "관계가 분명하지 않습니다";
+// 상관은 이 두 신호에서 무슨 뜻인지 먼저 말하고('R상전압이 높을수록 S상전압도 높음'), 용어는 수치와 함께 괄호에 둔다.
+const term = (t: Tie) => t.kind === "same" || t.kind === "opposite"
+  ? (t.strong ? "강한 " : "") + (t.kind === "same" ? "양의 상관" : "음의 상관")
+  : t.kind === "none" ? "뚜렷한 상관 없음" : "상관 불분명";
+function relationMeaning(t: Tie, x: string, y: string, sentence = false): string {
+  const end = (noun: string, verb: string) => sentence ? verb : noun;
+  if (t.kind === "same") return subject(x) + " 높을수록 " + y + end("도 높음", "도 높습니다");
+  if (t.kind === "opposite") return subject(x) + " 높을수록 " + topic(y) + end(" 낮음", " 낮습니다");
+  return withAnd(x) + " " + y + (t.kind === "none" ? end(" 사이에 뚜렷한 관계 없음", " 사이에 뚜렷한 관계가 없습니다")
+    : end("의 관계가 일정하지 않음", "의 관계가 일정하지 않습니다"));
+}
 function coefficients(side: RelationSide, t: Tie): string {
   // 통계 이름(피어슨·스피어먼) 대신 무엇으로 계산했는지 말한다: 값 그대로와 크기 순위.
-  return "상관계수 " + side.pearson!.toFixed(2) + (t.kind === "unclear" && side.spearman !== null ? " · 순위로 본 상관계수 " + side.spearman.toFixed(2) : "");
+  return "상관계수 " + side.pearson!.toFixed(2) + (t.kind === "unclear" && side.spearman !== null ? " · 순위 상관계수 " + side.spearman.toFixed(2) : "");
 }
 
 /** How far apart the two periods' Pearson coefficients are, described and not tested: consecutive
@@ -157,13 +164,13 @@ export function sameXText(moved: {shown: {low: number; high: number; a: {median:
 
 export function relationMessage(x: string, y: string, a: RelationSide, b: RelationSide,
   crest: {a: number | null; b: number | null} | null, next: NextStep[] = [], sameX: string | null = null,
-  names: PeriodNames = PLAIN_PERIODS): AnalysisMessage | null {
+  names: PeriodNames = PLAIN_PERIODS, labels: {x: string; y: string} = {x: "첫 값", y: "둘째 값"}): AnalysisMessage | null {
   const ta = tie(a), tb = tie(b);
   if (!ta && !tb) return null;
   let headline: string;
   if (!ta || !tb) {
     const [name, side, t] = ta ? [names.a, a, ta] as const : [names.b, b, tb!] as const;
-    headline = name + "에서 두 값은 " + is(t) + " (" + coefficients(side, t) + "). 다른 기간은 짝이 부족해 계산하지 못했습니다.";
+    headline = name + "에서 " + relationMeaning(t, labels.x, labels.y, true) + " (" + term(t) + " · " + coefficients(side, t) + "). 다른 기간은 측정 짝이 부족해 계산하지 못했습니다.";
   } else {
     // Two coefficients both too small to call a relation are no change of one, however far apart.
     const neither = ta.kind === "none" && tb.kind === "none";
@@ -171,11 +178,14 @@ export function relationMessage(x: string, y: string, a: RelationSide, b: Relati
       && (!("strong" in ta) || !("strong" in tb) || ta.strong === tb.strong) && Math.abs(a.pearson! - b.pearson!) < 0.2;
     // Moving together as strongly says nothing of where y sits at the same x; a shift there is
     // a change of the relation the coefficients cannot show.
+    // 현상(관계가 그대로인지, 달라졌는지)을 먼저, 그 관계가 두 신호에서 무슨 뜻인지를 다음에, 용어와 계수는 괄호에.
+    const pair = withAnd(labels.x) + " " + labels.y + "의 관계";
     headline = kept
-      ? "두 기간 모두 두 값은 " + is(tb) + " (" + names.a + " " + coefficients(a, ta) + " · " + names.b + " " + coefficients(b, tb) + ")."
+      ? pair + "는 " + names.a + "와 같습니다. 두 기간 모두 " + relationMeaning(tb, labels.x, labels.y, true)
+        + " (" + term(tb) + " · " + names.a + " " + coefficients(a, ta) + " · " + names.b + " " + coefficients(b, tb) + ")."
         + (sameX ? " 다만 " + sameX : "")
-      : "두 값의 관계가 달라졌습니다. " + names.a + "에서는 " + was(ta) + "(" + coefficients(a, ta) + "), " + names.b + "에서는 " + is(tb)
-        + "(" + coefficients(b, tb) + ")." + (sameX ? " " + sameX : "");
+      : pair + "가 달라졌습니다. " + names.a + ": " + relationMeaning(ta, labels.x, labels.y) + "(" + coefficients(a, ta) + ") → "
+        + names.b + ": " + relationMeaning(tb, labels.x, labels.y) + "(" + coefficients(b, tb) + ")." + (sameX ? " " + sameX : "");
   }
   const link = formulaLink(x, y);
   let meaning: string | null = null;
@@ -323,7 +333,7 @@ export function comparisonMessage(score: {previous: number | null; current: numb
   let headline = score.previous !== null && score.current !== null
     ? "이상 점수가 " + short(score.previous) + " → " + short(score.current)
       + (ratio !== null && (ratio >= 1.5 || ratio <= 1 / 1.5) ? "로 약 " + times(ratio) + "가 됐습니다" : "입니다")
-      + (score.exceeds === true ? "(모델 기준 초과)." : ".")
+      + (score.exceeds === true ? "(임계값 초과)." : ".")
     : "";
   // Farthest outside first, measured in the width of the range.
   const far = (value: number, range: {low: number; high: number}) => {

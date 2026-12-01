@@ -140,7 +140,7 @@
   // The review sits below the explanation; it names the result it would leave for review.
   const reviewSubject=(current:ModelBinding,run:ModelRun)=>{
     const exceeds=scoreSummary(run.output).exceeds;
-    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"기준 초과":"기준 이하"].join(" · ");
+    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"임계값 초과":"임계값 이하"].join(" · ");
   };
   // The recent list, plus a step chosen from the trend that is older than it.
   function adjacent(direction:number):StepPointer|undefined {
@@ -360,8 +360,8 @@
     const {score, threshold, exceeds} = scoreSummary(result.output);
     const raised = scoreRaisers(result.output.feature_contributions).map(row=>row.signal).join(" · ");
     return {...context,
-      "모델 점수": num(score, "기록 없음"), "모델 기준": num(threshold, "기록 없음"),
-      "기준 대비": exceeds === null ? "판단 정보 없음" : exceeds ? "기준 초과" : "기준 이하",
+      "이상 점수": num(score, "기록 없음"), "임계값": num(threshold, "기록 없음"),
+      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "임계값 초과" : "임계값 이하",
       ...(raised ? {"점수를 올린 신호": raised} : {})};
   });
 
@@ -371,13 +371,13 @@
     if (!points) {changeResponse=null;return;}
     const judged=points.filter(point=>point.score!==null&&point.exceeds!==null);
     const crossed=judged.filter(point=>point.exceeds);
-    const counted=investigation?.kind==="history"?"입력 구간":"진동 측정";
+    const counted=investigation?.kind==="history"?"분석":"측정";
     const level=scoreMedian(judged);
     changeResponse=(truncated?"읽은 점수만 · ":"")+(judged.length
-      ? (usual!==null&&level!==null?"모델 점수 중앙값 기록 처음 30% "+num(usual)+" → 변화 구간 "+num(level)+" · ":"")
-        +"같은 모델로 분석한 "+counted+" "+judged.length+"개 중 "+crossed.length+"개의 점수가 모델 기준을 넘음"
-      : "선택한 변화에 해당하는 모델 점수 없음");
-    if (points.length>judged.length) changeResponse+=" · 판정하지 않은 입력 "+(points.length-judged.length)+"개";
+      ? "특이사항 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 임계값 초과"
+        +(usual!==null&&level!==null?" · 이상 점수 중앙값 초기 "+num(usual)+" → 특이사항 구간 "+num(level):"")
+      : "특이사항 구간의 이상 점수 없음");
+    if (points.length>judged.length) changeResponse+=" · 판정하지 않은 "+(points.length-judged.length)+"회";
     if (followLatest && overviewPosition===null) {
       followLatest=false;
       const initial=crossed[0]??judged.at(-1)??points[0];
@@ -388,7 +388,7 @@
 </script>
 
 <section class="ui-panel model-panel" aria-labelledby="model-evidence-title">
-  <h2 class="visually-hidden" id="model-evidence-title">모델 이상 점수</h2>
+  <h2 class="visually-hidden" id="model-evidence-title">이상 점수</h2>
   {#if connectedNotice}<StatusNotice message={connectedNotice}/>{/if}
   {#if listState==="loading"}
     <StatusNotice message="이 설비에 적용한 모델을 확인하고 있습니다."/>
@@ -417,7 +417,7 @@
         · {binding.stepKind==="acquisition-snapshot"?"진동 측정마다 계산":"시간 구간마다 계산"}{binding.recordedReplay?" · 저장 기록 데이터":""}</p>
       {#if builtModelNote(binding)}<p class="context">{builtModelNote(binding)}</p>{/if}
       {#if trace}
-      <p class="context">{followLatest?"최신 결과를 3초마다 확인합니다. 측정을 고르거나 질문을 시작하면 그 결과에 고정합니다.":"고른 결과에 고정했습니다."}
+      <p class="context">{followLatest?"최신 결과를 3초마다 확인합니다. 측정을 선택하거나 질문을 시작하면 그 결과에 고정합니다.":"선택한 결과에 고정했습니다."}
         <button type="button" class="ui-button" onclick={()=>{followLatest=!followLatest;if(followLatest)void poll();}}>{followLatest?"최신 결과 따라보기 멈추기":"최신 결과 따라보기"}</button></p>
       {/if}
       {/if}{/snippet}</AnalysisControls>
@@ -452,7 +452,7 @@
       {:else if traceState==="empty"}
         <StatusNotice kind="uncertain" message="아직 모델이 분석한 측정이 없습니다. 기록을 읽지 못한 경우와는 다릅니다."/>
       {:else if trace}
-        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(모델 기준), 넘은 구간. 시간축 옆에 열려도 보인다. -->
+        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(임계값), 넘은 구간. 시간축 옆에 열려도 보인다. -->
         {#key binding.bindingId+":"+binding.lastProcessed}
           <ScoreTrend {binding} {period} change={modelChange} selected={selectedStep?.position??null} place={timelinePlace}
             signal={reason?.rows[0]??null} onSelect={inspectStep} onLoaded={receiveTrend}/>
@@ -468,7 +468,7 @@
               if(item)inspectStep(item);
             }}>
             {#each choices as item(item.runId)}
-              <option value={String(item.position)} selected={selectedStep?.position===item.position}>{place(item.position)} · {item.state==="analyzed"?"분석함":isUnjudged(item.reason??null)?"판정 안 함":"분석에서 제외"}</option>
+              <option value={String(item.position)} selected={selectedStep?.position===item.position}>{place(item.position)}{item.state==="analyzed"?"":isUnjudged(item.reason??null)?" · 판정 안 함":" · 분석에서 제외"}</option>
             {/each}
           </select>
         </label>
@@ -486,8 +486,8 @@
               message={skipReasonText(result.reason)}/>
           {:else}
             {@const summary=scoreSummary(result.output)}
-            <div class="selected-result"><h3>{place(result.position)}{summary.exceeds===null?"":summary.exceeds?" · 기준 초과":" · 기준 이하"}</h3>
-              <span class="context">점수 {num(summary.score,"기록 없음")} · 모델 기준 {num(summary.threshold,"기록 없음")}</span>
+            <div class="selected-result"><h3>{place(result.position)}{summary.exceeds===null?"":summary.exceeds?" · 임계값 초과":" · 임계값 이하"}</h3>
+              <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 임계값 {num(summary.threshold,"기록 없음")}</span>
             </div>
             {#if reason}<ScoreReason {reason}/>{/if}
           {/if}
@@ -505,9 +505,9 @@
             <details><summary>점수·판정 상세</summary>
           <p class="context">{selectedScoreMessage(summary).meaning}</p>
           <div class="score" role="group" aria-label={place(result.position)+" 모델 결과"} data-model-position={result.position} data-model-event-start={result.eventStart ?? ""}>
-            <div><span>모델 점수</span><strong>{num(summary.score,"기록 없음")}</strong></div>
-            <div><span>모델 기준</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
-            <div><span>기준 대비</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"기준 초과":"기준 이하"}</strong></div>
+            <div><span>이상 점수</span><strong>{num(summary.score,"기록 없음")}</strong></div>
+            <div><span>임계값</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
+            <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"임계값 초과":"임계값 이하"}</strong></div>
           </div>
           </details>
           {/if}
@@ -544,11 +544,11 @@
           {#if result.state!=="skipped"}
             {#key result.runId}
               <details class="optional-review" ontoggle={event=>explanationRun=event.currentTarget.open ? result?.runId ?? null : null}>
-                <summary>이 구간의 측정 비교·AI 해설</summary>
+                <summary>측정 비교·AI 해설</summary>
                 {#if explanationRun === result.runId}<ModelExplanation {binding} run={result} {earlier} {suggested} {writable} {place}
                   onInteract={()=>followLatest=false} onExplained={id=>explanationId=id}/>{/if}
               </details>
-              <details id="model-review" bind:this={reviewPanel} class="optional-review" open={location.hash==="#model-review"} ontoggle={(event)=>reviewRun=event.currentTarget.open && result ? result.runId : null}><summary>검토 기록에 남기기 (선택)</summary>
+              <details id="model-review" bind:this={reviewPanel} class="optional-review" open={location.hash==="#model-review"} ontoggle={(event)=>reviewRun=event.currentTarget.open && result ? result.runId : null}><summary>판단·메모 남기기</summary>
                 {#if reviewRun === result.runId}<ModelReviewRequest {binding} run={result} {explanationId} {writable}
                   subject={reviewSubject(binding, result)}/>{/if}
               </details>

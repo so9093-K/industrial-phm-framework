@@ -133,14 +133,14 @@
   const analysisTabs=$derived.by(()=>{
     const input=kind??defaultKind(data),available=methodsFor("change",data,capabilities,input);
     const rows:{label:string;tab:Tab;method:Method|null;kind:DataKind|null}[]=[];
-    if(data?.history||data?.vibration)rows.push({label:"실측 신호",tab:"signals",method:null,kind:null});
-    if(available.includes("compare"))rows.push({label:"기간 비교",tab:"change",method:"compare",kind:input});
-    if(available.includes("relation"))rows.push({label:"신호 관계",tab:"change",method:"relation",kind:input});
-    if(available.includes("spectrum"))rows.push({label:"주파수",tab:"change",method:"spectrum",kind:null});
-    if(available.includes("electrical"))rows.push({label:"3상 전력",tab:"change",method:"electrical",kind:null});
-    rows.push({label:"이상 점수",tab:"anomaly",method:"model",kind:null});
-    if (route.tab === "anomaly" && method === "baseline") rows.push({label:"기록 변화 찾기",tab:"anomaly",method:"baseline",kind:null});
-    rows.push({label:"전망·예상 여유",tab:"outlook",method:null,kind:input});
+    if(data?.history||data?.vibration)rows.push({label:TAB_INFO.signals,tab:"signals",method:null,kind:null});
+    if(available.includes("compare"))rows.push({label:METHOD_INFO.compare,tab:"change",method:"compare",kind:input});
+    if(available.includes("relation"))rows.push({label:METHOD_INFO.relation,tab:"change",method:"relation",kind:input});
+    if(available.includes("spectrum"))rows.push({label:METHOD_INFO.spectrum,tab:"change",method:"spectrum",kind:null});
+    if(available.includes("electrical"))rows.push({label:METHOD_INFO.electrical,tab:"change",method:"electrical",kind:null});
+    rows.push({label:METHOD_INFO.model,tab:"anomaly",method:"model",kind:null});
+    if (route.tab === "anomaly" && method === "baseline") rows.push({label:METHOD_INFO.baseline,tab:"anomaly",method:"baseline",kind:null});
+    rows.push({label:TAB_INFO.outlook,tab:"outlook",method:null,kind:input});
     return rows;
   });
   let backLink: HTMLAnchorElement | null = $state(null);
@@ -206,7 +206,7 @@
   {:else}
   <section class="analysis-view" aria-labelledby="analysis-view-title" tabindex="-1" bind:this={analysisView}>
     <header class="analysis-view-head">
-      <!-- 설비 이름은 바로 위 줄에 있다. 여기서는 조사 화면으로 돌아가는 길과 고른 변화만. -->
+      <!-- 설비 이름은 바로 위 줄에 있다. 여기서는 조사 화면으로 돌아가는 길과 선택한 변화만. -->
       <div class="selection-context">
         {#key route.tab+":"+method+":"+kind}<InvestigationContext search={location.search}/>{/key}</div>
       <h2 id="analysis-view-title" class="visually-hidden">{analysisTitle}</h2>
@@ -222,9 +222,9 @@
           {/if}
         </div>
       {/if}
-    <nav class="analysis-tabs" aria-label="선택한 변화의 분석">
+    <nav class="analysis-tabs" aria-label="특이사항 분석">
       <a class="back" href={at("summary")} bind:this={backLink} onclick={retainSelection}
-        onauxclick={retainSelection} oncontextmenu={retainSelection}>← 변화 조사</a>
+        onauxclick={retainSelection} oncontextmenu={retainSelection}>← {TAB_INFO.summary}</a>
       {#each analysisTabs as item(item.label)}
         <a href={at(item.tab,item.method,item.kind)} onclick={retainSelection}
           onauxclick={retainSelection} oncontextmenu={retainSelection}
@@ -309,7 +309,7 @@
     </div>
   </section>
   {/if}
-  <details><summary>설비·기록 상세</summary><p>{facts}</p><p>설비 ID: {asset.assetId}</p></details>
+  <details><summary>설비 정보</summary><p>{facts}</p><p>설비 ID: {asset.assetId}</p></details>
 </div>
 
 <style>

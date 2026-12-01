@@ -23,13 +23,13 @@ export type ModelBinding={
 };
 const kstShort=(iso:string)=>clockText(iso);
 /** A model someone built from their own record learned a period they chose, not one confirmed
- * normal in the field; its "기준 초과/이하" is read against that choice. */
+ * normal in the field; its "임계값 초과/이하" is read against that choice. */
 export function builtModelNote(binding:{reference?:string}):string|null{
-  return binding.reference?"직접 고른 기준 기간으로 만든 모델 · 현장 검증 전 · "+binding.reference:null;
+  return binding.reference?"직접 선택한 학습 기간으로 만든 모델 · 현장 검증 전 · "+binding.reference:null;
 }
 /** "기준 10. 15. 00:00~10. 16. 06:36 · 신호 2개": the period an operator-built model learned (ADR-0032). */
 export function referenceLabel(start:string,end:string,channels:number):string{
-  return "기준 "+kstShort(start)+"~"+kstShort(end)+" · 신호 "+channels+"개";
+  return "학습 기간 "+kstShort(start)+"~"+kstShort(end)+" · 신호 "+channels+"개";
 }
 const BUILT_RECIPES=["operator-history-iforest-v1","operator-history-iforest-by-level-v1"];
 function referenceOf(summary:Record<string,unknown>|null):string|undefined{
@@ -49,7 +49,7 @@ function levelsOf(summary:Record<string,unknown>|null):string|undefined{
  * named as the screens name levels; another reason is kept as recorded. */
 export function skipReasonText(reason:string|null):string{
   const level=/^operating level not learned: (stopped|(.+) A)$/.exec(reason??"");
-  if(level)return "기준 기간에 적었던 운전 수준("+(level[1]==="stopped"?"정지":"약 "+level[2]+" A 운전")+")이라 판정하지 않았습니다.";
+  if(level)return "학습 기간에 적었던 운전 수준("+(level[1]==="stopped"?"정지":"약 "+level[2]+" A 운전")+")이라 판정하지 않았습니다.";
   return reason??"제외 사유가 기록되지 않았습니다.";
 }
 export const isUnjudged=(reason:string|null)=>(reason??"").startsWith("operating level not learned");
@@ -202,12 +202,12 @@ export function parseModelTrace(raw:unknown,binding:ModelBinding):ModelTrace{
 export function parseModelRun(raw:unknown,binding:ModelBinding,expected:StepPointer):ModelRun{
   const root=obj(raw);
   if(!root||root.schema_version!==1||root.binding_id!==binding.bindingId)
-    throw new Error("고른 적용 모델과 다른 결과가 돌아왔습니다.");
+    throw new Error("선택한 적용 모델과 다른 결과가 돌아왔습니다.");
   const step=pointer(root.step);
   if(step.position!==expected.position||step.runId!==expected.runId
     ||step.stepKey!==expected.stepKey||step.state!==expected.state
     ||step.changeSeq!==expected.changeSeq)
-    throw new Error("고른 측정의 모델 실행 기록과 결과가 맞지 않습니다.");
+    throw new Error("선택한 측정의 모델 실행 기록과 결과가 맞지 않습니다.");
   const row=obj(root.step);
   if(!row||typeof row.replay!=="boolean")throw new Error("모델 실행 기록의 상태가 올바르지 않습니다.");
   const ref=safeRecord(row.input_reference);
@@ -218,18 +218,18 @@ export function parseModelRun(raw:unknown,binding:ModelBinding,expected:StepPoin
   if(binding.stepKind==="acquisition-snapshot"){
     if(ref.ordinal!==step.position||typeof ref.sha256!=="string"
       ||!/^[a-f0-9]{64}$/i.test(ref.sha256))
-      throw new Error("모델 입력 파일이 고른 측정과 맞지 않아 표시하지 않았습니다.");
+      throw new Error("모델 입력 파일이 선택한 측정과 맞지 않아 표시하지 않았습니다.");
   }else if(binding.stepKind==="history-window"){
     // A stored-history window names its period and the snapshot it was read at, not a window ID.
     if(ref.measurement_point_id!==point||typeof ref.window_start!=="string"||typeof ref.window_end!=="string"
       ||!Number.isSafeInteger(ref.snapshot_id)||typeof ref.input_digest!=="string"
       ||!/^[a-f0-9]{64}$/i.test(ref.input_digest))
-      throw new Error("모델 입력 구간이 고른 측정 위치와 맞지 않아 표시하지 않았습니다.");
+      throw new Error("모델 입력 구간이 선택한 측정 위치와 맞지 않아 표시하지 않았습니다.");
   }else{
     if(ref.measurement_point_id!==point||typeof ref.window_id!=="string"
       ||!ref.window_id||typeof ref.input_digest!=="string"
       ||!/^[a-f0-9]{64}$/i.test(ref.input_digest))
-      throw new Error("모델 입력 구간이 고른 측정 위치와 맞지 않아 표시하지 않았습니다.");
+      throw new Error("모델 입력 구간이 선택한 측정 위치와 맞지 않아 표시하지 않았습니다.");
   }
   if(step.state==="skipped"&&row.features!==null)
     throw new Error("제외된 단계에 계산 특징이 포함됐습니다.");
@@ -249,7 +249,7 @@ async function get(url:string,signal:AbortSignal):Promise<unknown>{
   if(response.status===404){
     const body:unknown=await response.json().catch(()=>null);
     if(obj(body)?.error==="unknown_binding"||obj(body)?.error==="invalid_phm_query")
-      throw new NoModelEvidence("고른 모델 결과를 더 이상 찾을 수 없습니다.");
+      throw new NoModelEvidence("선택한 모델 결과를 더 이상 찾을 수 없습니다.");
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});

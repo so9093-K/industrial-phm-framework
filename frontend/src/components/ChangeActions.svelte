@@ -15,14 +15,15 @@
     return {compare: own.compare, signal: own.signal, spectrum: own.spectrum, outlook: own.outlook,
       };
   });
+  // 이름은 분석 화면의 탭 이름과 같게 둔다. 눌러서 간 화면의 탭이 같은 이름이어야 어디로 왔는지 안다.
   const rows = $derived(focus.kind==="history"?[
-    {label:"변화 구간의 실측 추이",href:links.signal},
-    {label:"전후 분포 비교",href:links.compare},
-    {label:"추세 전망·기준 도달",href:links.outlook},
+    {label:"실측 신호",note:"특이사항 구간 실측값",href:links.signal},
+    {label:"기간 비교",note:"초기와 특이사항 구간",href:links.compare},
+    {label:"전망",note:"기준 도달",href:links.outlook},
   ]:[
-    {label:"달라진 주파수 대역",href:links.spectrum},
-    {label:"전후 진동 비교",href:links.compare},
-    {label:"추세 전망·기준 도달",href:links.outlook},
+    {label:"주파수",note:"변화 대역",href:links.spectrum},
+    {label:"기간 비교",note:"초기와 특이사항 구간",href:links.compare},
+    {label:"전망",note:"기준 도달",href:links.outlook},
   ]);
 </script>
 <!-- 다른 화면에서 이어 볼 분석: 같은 폭·같은 높이의 줄로. 판단은 이 아래 따로 둔다. -->
@@ -30,7 +31,7 @@
   <h3>관련 분석</h3>
   <ul>
     {#each rows as row(row.label)}{#if row.href}<li><a href={row.href}
-      onclick={event=>{onInvestigate?.();event.currentTarget.href=tabSelectionUrl(event.currentTarget.href,location.href);}}><span>{row.label}</span><i aria-hidden="true">→</i></a></li>{/if}{/each}
+      onclick={event=>{onInvestigate?.();event.currentTarget.href=tabSelectionUrl(event.currentTarget.href,location.href);}}><span>{row.label}<small>{row.note}</small></span><i aria-hidden="true">→</i></a></li>{/if}{/each}
   </ul>
 </nav>
 <style>
@@ -42,4 +43,5 @@
   a:hover{background:var(--color-surface-selected)}
   a:focus-visible{outline:2px solid var(--color-action);outline-offset:-2px}
   i{font-style:normal;color:var(--color-ink-muted)}
+  small{margin-left:8px;font-weight:400;color:var(--color-ink-muted)}
 </style>

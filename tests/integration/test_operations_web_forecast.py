@@ -433,7 +433,7 @@ def test_a_vibration_only_asset_shows_its_stored_feature_per_acquisition(tmp_pat
         feature = "feature.Horizontal_vibration_signals.rms"
         status, body = get("/api/v1/acquisition/trend", asset_id="bearing-a", feature=feature)
         assert status == 200
-        assert body["label"] == "수평 진동 RMS" and body["analyzed"] == 5
+        assert body["label"] == "수평 진동 크기 (RMS)" and body["analyzed"] == 5
         # Amplitude features carry the declared unit; ratios such as the crest factor do not.
         assert body["unit"] == "g"
         ratio = "feature.Horizontal_vibration_signals.crest_factor"

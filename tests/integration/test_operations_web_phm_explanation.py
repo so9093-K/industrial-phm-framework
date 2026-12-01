@@ -27,7 +27,7 @@ def test_explanation_and_review_lifecycle_are_readable_without_touching_model_ou
     analyze(workspace)
     model = ScriptedModel(
         {
-            "summary": "이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다.",
+            "summary": "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다.",
             "observations": [
                 {"feature": "feature.Horizontal_vibration_signals.rms", "change": "증가"}
             ],
@@ -65,9 +65,8 @@ def test_explanation_and_review_lifecycle_are_readable_without_touching_model_ou
         (record,) = body["explanations"]
         assert record["id"] == job["explanation_id"] and record["status"] == "complete"
         assert record["model"] == "local-main"
-        assert (
-            record["answer"]["summary"] == "이상 점수가 증가했고 수평 진동 RMS가 함께 커졌습니다."
-        )
+        expected = "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."
+        assert record["answer"]["summary"] == expected
         assert record["answer"]["observations"] == [
             {"feature": "feature.Horizontal_vibration_signals.rms", "relation": "increased"}
         ]

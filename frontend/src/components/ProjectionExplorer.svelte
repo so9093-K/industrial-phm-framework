@@ -145,7 +145,7 @@
       if (abort.signal.aborted) return;
       options=data;
       if (!data.channels.length){optionsState="empty";return;}
-      if(channel&&!data.channels.includes(channel))throw new Error("고른 신호가 이 설비에 없습니다.");
+      if(channel&&!data.channels.includes(channel))throw new Error("선택한 신호가 이 설비에 없습니다.");
       if(!channel){
         // The change the summary leads with, in its own record; else the main signal.
         const picked=await defaultSignal(assetId,data.channels,abort.signal);
@@ -208,7 +208,8 @@
       }
       save();
       selectionLoading=false;
-      if (autoCalculate && !pastChange) await calculate();
+      // 특이사항에서 왔어도 열자마자 마지막 측정부터 예측한다. 탭 이름이 약속한 답을 버튼 뒤에 두지 않는다.
+      if (autoCalculate) await calculate();
     } catch(cause:unknown) {
       if(abort.signal.aborted)return;
       resultState="failed";
@@ -246,7 +247,7 @@
 </script>
 
 <section class="ui-panel projection" aria-labelledby="projection-title">
-  <h2 class="visually-hidden" id="projection-title">추세·기준 도달 전망</h2>
+  <h2 class="visually-hidden" id="projection-title">전망</h2>
   {#if optionsState === "loading"}
     <StatusNotice message="전망할 수 있는 신호와 기간을 불러오고 있습니다." />
   {:else if optionsState === "failed"}
@@ -272,7 +273,7 @@
       </label>{/if}
       <label for="projection-horizon">예측 기간
         <select id="projection-horizon" value={horizon} disabled={selectionLoading||!selectionReady}
-          onchange={e=>{horizon=e.currentTarget.value as Horizon;horizonChosen=true;horizonNotice="";invalidate();if(!pastChange)void calculate();}}>
+          onchange={e=>{horizon=e.currentTarget.value as Horizon;horizonChosen=true;horizonNotice="";invalidate();void calculate();}}>
           {#each horizons as value (value)}
             <option value={value} disabled={options.horizons[value]!==null}>{HORIZON_LABEL[value]}
               {options.horizons[value]===null?"":" (기록이 짧아 불가)"}</option>
@@ -281,11 +282,11 @@
       </label>
       <button type="button" class="ui-button ui-button-primary"
         onclick={()=>void calculate()} disabled={selectionLoading||!selectionReady||!horizons.some(key=>options?.horizons[key]===null)}>
-        {pastChange ? "마지막 측정부터 전망" : "계산하기"}
+        다시 계산
       </button>
     </div>
 
-    <AnalysisControls title="모델 설정">{#snippet children(close)}{#if options}
+    <AnalysisControls title="예측 설정">{#snippet children(close)}{#if options}
     <ForecastSettings value={settings} expanded={customSettings} onChange={value=>{const changed=settings.trainingPoints!==value.trainingPoints;settings=value;customSettings=true;invalidate();if(changed)void loadSelectedOptions(false);}}/>
     <p class="purpose">조건을 바꾸면 결과는 지워지고 다시 계산해야 합니다.</p>
 
@@ -361,7 +362,7 @@
           <summary>예측값 표 · {HORIZON_LABEL[projection.horizon]}</summary>
           {#if projection.future.length}
             <div class="scroll"><table>
-              <caption>예측 기간 전체에서 고르게 고른 8개 · 예측 범위는 계산상 범위이며 고장 신뢰구간이 아닙니다</caption>
+              <caption>예측 기간 전체에서 고르게 선택한 8개 · 예측 범위는 계산상 범위이며 고장 신뢰구간이 아닙니다</caption>
               <thead><tr><th scope="col">예측 시각</th><th scope="col">예측값</th>
                 <th scope="col">범위 하한</th><th scope="col">범위 상한</th></tr></thead>
               <tbody>
@@ -416,7 +417,7 @@
             resultState="unverified";
             error="해설을 확인하는 사이 데이터가 바뀌었습니다. 다시 계산하세요.";
           }}/>
-          <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && projection ? projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel : null}><summary>검토 기록에 남기기 (선택)</summary>
+          <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && projection ? projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel : null}><summary>판단·메모 남기기</summary>
             {#if reviewSelection === projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel}<ReviewRequest {projection} onEvidenceChanged={message=>{
             requestProjection?.abort();
             projection=null;
@@ -432,8 +433,8 @@
     {/if}
     </div>
     {#if !pastChange || projection}
-    <aside class="forecast-inspector" aria-label="기준 도달·예상 여유">
-      <h3 class="inspector-title">기준 도달·예상 여유</h3>
+    <aside class="forecast-inspector" aria-label="기준 도달">
+      <h3 class="inspector-title">기준 도달</h3>
 
       {#if projection}
         {@const current=projection.scenarios.find(item=>item.id==="current")??projection.scenarios[0]}
@@ -456,7 +457,7 @@
           </div>
         {/if}
       {/if}
-      {#if suggestions.length}<div class="suggest" aria-label="기준 제안"><p>{appliedCriteria?"다른 기준":"기준을 고르면 바로 계산합니다"}</p>
+      {#if suggestions.length}<div class="suggest" aria-label="기준 제안"><p>{appliedCriteria?"다른 기준":"기준 선택"}</p>
         {#each suggestions as item (item.label)}<button type="button" class="chip" title={item.source} aria-pressed={projection?.conditions.management===item.value&&projection?.conditions.direction===item.direction}
           onclick={() => suggest(item.value, item.direction)}>{item.label}</button>{/each}</div>{/if}
       <button type="button" class="ui-button criteria-button" disabled={!projection} onclick={() => criteriaOpen = true}>기준값 직접 입력</button>
@@ -490,7 +491,7 @@
   .forecast-workspace{grid-template-columns:minmax(0,1fr) 260px;gap:var(--space-5)}
   .forecast-controls{grid-column:1/-1;grid-row:1;display:flex;align-items:end;flex-wrap:wrap;gap:var(--space-3);border-bottom:1px solid var(--color-border);padding-bottom:var(--space-3)}
   .forecast-controls>.controls{flex:1 1 500px;min-width:0;display:flex;flex-wrap:wrap;align-items:end;margin:0;gap:var(--space-3)}
-  .forecast-controls>.controls>label{flex:1 1 160px;min-width:0}.forecast-controls>.controls>label:first-child{flex:1.3 1 240px}.forecast-controls>.controls>button{flex:none}
+  .forecast-controls>.controls>label{flex:0 1 220px;min-width:0}.forecast-controls>.controls>label:first-child{flex:0 1 340px}.forecast-controls>.controls>button{flex:none}
   .forecast-controls :global(.analysis-controls){flex:none;margin:0}
   .criteria-button{min-height:40px;justify-self:start}
 

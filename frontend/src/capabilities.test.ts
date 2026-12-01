@@ -33,7 +33,7 @@ test("each analysis opens its own place with the asset and data kind kept",()=>{
   assert.match(place(ask,"motor")!,/tab=outlook/);
   assert.match(fact(measurements,parsed),/^시계열 신호 2개 · 10월 14일\(수\) 09:00/);
   assert.equal(fact(relation,parsed),"시계열 신호 3개 중 2개 선택");
-  assert.equal(fact(anomaly,parsed),"모델 없이 기준 구간에서 벗어난 값 찾기 · 맞는 모델 2개 연결 가능");
+  assert.equal(fact(anomaly,parsed),"모델 없이 초기 범위 이탈 탐지 · 맞는 모델 2개 연결 가능");
   assert.equal(fact(spectrum,parsed),"원본 진동 파형 없음");
 });
 
@@ -81,7 +81,7 @@ test("available baseline exploration still discloses a waiting model result",()=
   const parsed=parseCapabilities(body([
     item("anomaly","ready","explore",{packages:0,model_waiting:true},{view:"anomaly",goal:"baseline"}),
   ]),"motor");
-  assert.equal(fact(parsed.items[0],parsed),"모델 없이 기준 구간에서 벗어난 값 찾기 · 모델 결과 대기 중");
+  assert.equal(fact(parsed.items[0],parsed),"모델 없이 초기 범위 이탈 탐지 · 모델 결과 대기 중");
   assert.match(place(parsed.items[0],"motor")!,/tab=anomaly&method=baseline/);
 });
 

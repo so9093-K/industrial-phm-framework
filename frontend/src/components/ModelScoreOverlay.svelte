@@ -23,7 +23,7 @@
   const selectedModel=$derived(bindings.find(binding=>binding.bindingId===selected));
   const point=(binding:ModelBinding|undefined,at:number|null)=>trends.get(binding?.bindingId??"")?.points.find(point=>point.pointer.position===at)??null;
   function verdict(point:TrendPoint|null):string {
-    return !point?"분석 기록 없음":point.pointer.state==="skipped"?"분석 제외":point.exceeds===null?"판단 정보 없음":point.exceeds?"기준 초과":"기준 이하";
+    return !point?"분석 기록 없음":point.pointer.state==="skipped"?"분석 제외":point.exceeds===null?"판단 정보 없음":point.exceeds?"임계값 초과":"임계값 이하";
   }
   const x=(at:number)=>800*(at-(positions[0]??0))/Math.max(1,(positions.at(-1)??1)-(positions[0]??0));
   onMount(()=>{
@@ -64,13 +64,13 @@
       {/each}</tbody>
     </table></div>
     <details><summary>조회한 기록의 모델별 판단 추이</summary>
-      <p class="context">주황 · 기준 초과　파랑 · 기준 이하　회색 · 분석 제외 또는 판단 정보 없음. 빈 구간은 분석 기록이 없습니다.</p>
+      <p class="context">주황 · 임계값 초과　파랑 · 임계값 이하　회색 · 분석 제외 또는 판단 정보 없음. 빈 구간은 분석 기록이 없습니다.</p>
       {#if period}<p class="context">가로축 · 기록 시작 후 경과 시간 · 측정 간격 {elapsedText(period)}</p>{/if}
       {#each bindings as binding(binding.bindingId)}
         {@const read=trends.get(binding.bindingId)}
         {@const story=read&&!read.truncated?exceedanceText(exceedanceStory(read),place):null}
-        <p><strong>{names.get(binding.bindingId)}</strong> · {read?.truncated?"일부 기록 · "+(read.points.length?place(read.points[0].pointer.position)+" ~ "+place(read.points.at(-1)!.pointer.position):"조회한 값 없음"):story?.headline??"기준 초과 흐름을 확인할 수 없습니다"}</p>
-        <svg viewBox="0 0 800 32" preserveAspectRatio="none" role="img" aria-label={(names.get(binding.bindingId)??"모델")+"의 측정별 기준 초과 여부"}>
+        <p><strong>{names.get(binding.bindingId)}</strong> · {read?.truncated?"일부 기록 · "+(read.points.length?place(read.points[0].pointer.position)+" ~ "+place(read.points.at(-1)!.pointer.position):"조회한 값 없음"):story?.headline??"임계값 초과 흐름을 확인할 수 없습니다"}</p>
+        <svg viewBox="0 0 800 32" preserveAspectRatio="none" role="img" aria-label={(names.get(binding.bindingId)??"모델")+"의 측정별 임계값 판정"}>
           {#each read?.points??[] as point(point.pointer.position)}
             <line x1={x(point.pointer.position)} x2={x(point.pointer.position)} y1="5" y2="27"
               class:over={point.exceeds===true} class:under={point.exceeds===false}>

@@ -1,12 +1,12 @@
 <script lang="ts">
   import type {Snippet} from "svelte";
-  import {measure, type Tick} from "../chart-axis";
+  import {tickLabel, type Tick} from "../chart-axis";
 
   /** Value labels to the left of a stretched chart: the ticks sit at the chart's own heights,
    * so they line up with the grid lines drawn inside the SVG. */
   let {ticks, height, unit, children, footer, format}: {ticks: Tick[]; height: number; unit: string | null; children: Snippet;
     footer?: Snippet; format?: (value: number) => string} = $props();
-  const labels = $derived(ticks.map((tick) => ({...tick, text: format?.(tick.value) ?? measure(tick.value, unit)})));
+  const labels = $derived(ticks.map((tick) => ({...tick, text: format?.(tick.value) ?? tickLabel(tick.value, unit)})));
   const widest = $derived(labels.reduce((best, item) => item.text.length > best.length ? item.text : best, ""));
 </script>
 

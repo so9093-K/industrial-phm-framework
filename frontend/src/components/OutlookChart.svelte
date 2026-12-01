@@ -63,7 +63,7 @@
 
 <figure class="outlook-chart" class:unreliable>
   <p class="readout" aria-live="off">{#if read}
-    <span>{place(read.point.x)}{read.kind === "measured" && bucketMeans ? (hover === null ? " · 마지막 구간 평균" : " · 구간 평균")
+    <span>{place(read.point.x)}{read.kind === "measured" && bucketMeans ? (hover === null ? " · 마지막 값" : "")
       : hover === null ? " · 마지막 측정" : ""}</span>
     {#if read.kind === "measured"}<b><i class="key measured"></i>{measure(read.point.value, unit)}</b>
     {:else}<b><i class="key estimate"></i>예측 {measure(read.point.estimate, unit)}</b>{#if read.point.lower !== null && read.point.upper !== null}<small>범위 {measure(read.point.lower, unit, 3)} ~ {measure(read.point.upper, unit, 3)}</small>{/if}{/if}
@@ -110,10 +110,10 @@
     {#snippet footer()}<XAxis lo={view.from} hi={view.to} {scale}/>{/snippet}
   </ValueAxis>
   <figcaption class="legend">
-    <span><i class="key measured"></i>{bucketMeans ? "측정값의 구간 평균" : "측정값"}</span>
+    <span><i class="key measured"></i>측정값</span>
     {#if baseline?.median != null}<span><i class="key reference"></i>초기 수준</span>{/if}
     {#if baseline?.low != null}<span><i class="key baseline"></i>초기 범위</span>{/if}
-    {#if change}<span><i class="key change"></i>조사한 변화</span>{/if}
+    {#if change}<span><i class="key change"></i>특이사항 구간</span>{/if}
     {#if drawn.length}<span><i class="key estimate"></i>예측</span>{/if}
     {#if band}<span><i class="key band"></i>예측 범위</span>{/if}
     {#if paced && pace}<span><i class="key pace"></i>{pace.label}</span>{/if}

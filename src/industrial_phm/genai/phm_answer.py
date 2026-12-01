@@ -67,7 +67,7 @@ def model_name(package_id: str, task: object, step_kind: object = None) -> str:
 def _reference(output: dict[str, Any]) -> str | None:
     """A model's stored threshold verdict at one result, in the screen's words."""
     exceeds = output.get("exceeds_threshold")
-    return None if not isinstance(exceeds, bool) else "모델 기준 " + ("초과" if exceeds else "이하")
+    return None if not isinstance(exceeds, bool) else "임계값 " + ("초과" if exceeds else "이하")
 
 
 def _ratio(output: dict[str, Any]) -> float | None:
@@ -127,7 +127,7 @@ def _word(direction: str | None) -> str | None:
 
 
 def _channel_name(channel: str) -> str:
-    return feature_label(f"feature.{channel}.rms").removesuffix(" RMS")
+    return feature_label(f"feature.{channel}.rms").removesuffix(" 크기 (RMS)")
 
 
 def _usual_word(row: dict[str, Any]) -> str:
@@ -173,10 +173,10 @@ def range_reading(rows: list[dict[str, Any]], twins: dict[str, list[str]]) -> st
     if not unlearned:
         return "고른 측정의 특징값은 모두 이 설비의 평소 범위 안이고 학습값의 주된 범위 안입니다."
     return (
-        "고른 측정의 특징값은 모두 이 설비의 평소 범위 안이지만, 모델이 기준 기간에 학습한 값의 "
+        "고른 측정의 특징값은 모두 이 설비의 평소 범위 안이지만, 모델이 학습 기간에 학습한 값의 "
         "주된 범위를 벗어난 값이 있습니다: "
         + ", ".join(f"{row['label']}({_learned_word(row)})" for row in unlearned[:4])
-        + ". 기준 기간에 이런 값이 드물었을 수 있으니, 기준 기간의 운전 상태 구성과 이 측정의 "
+        + ". 학습 기간에 이런 값이 드물었을 수 있으니, 학습 기간의 운전 상태 구성과 이 측정의 "
         "운전 조건을 먼저 확인할 일입니다."
     )
 
@@ -218,9 +218,7 @@ def answer_input(context: dict[str, Any]) -> dict[str, Any]:
         "change": _word(relation(previous.get("score"), output.get("score"))),
     }
     if task == "anomaly-score":
-        primary["reference"] = "모델 기준 " + (
-            "초과" if output.get("exceeds_threshold") else "이하"
-        )
+        primary["reference"] = "임계값 " + ("초과" if output.get("exceeds_threshold") else "이하")
         primary["threshold_ratio"] = _ratio(output)
     rows = [
         row for row in signals.get("features", []) if isinstance(row.get("previous"), (int, float))
@@ -407,9 +405,9 @@ _INSTRUCTIONS = (
     "사이에 어떻게 달라졌는지 말하고, 같은 두 시점에서 함께 달라진 측정 특징을 연결하세요. "
     "특징을 나열하지 말고 같은 채널의 진폭 특징(RMS·표준편차·피크)은 '수평 진동의 진폭'처럼 묶어 "
     "가장 관련 있는 두세 가지만 말하세요. 다음 탐색 제안은 summary가 아니라 next_step에만 쓰세요. "
-    "질문이 원인이나 점수가 오른 이유를 물으면, contribution_order가 있을 때 모델 점수를 올린 "
+    "질문이 원인이나 점수가 오른 이유를 물으면, contribution_order가 있을 때 이상 점수를 올린 "
     "신호와 그 몫으로 먼저 답하고 함께 달라진 측정 특징을 이어서 말하세요. "
-    "질문이 다른 모델의 결과를 물으면 related_models의 reference(기준 초과/이하)와 change로 "
+    "질문이 다른 모델의 결과를 물으면 related_models의 reference(임계값 초과/이하)와 change로 "
     "답하세요. 두 모델의 판단이 다르면 각 모델의 reference를 함께 말하세요. "
     "threshold_ratio는 점수를 그 모델의 기준으로 나눈 값이라 숫자로 쓰지 말고 '기준에 가깝다', "
     "'기준을 크게 넘었다'처럼만 말하세요. "
@@ -418,7 +416,7 @@ _INSTRUCTIONS = (
     "좋은지 한 문장입니다. "
     "규칙: 숫자를 쓰지 마세요. 값과 변화율은 화면이 함께 보여줍니다. 시점은 positions와 range에 "
     "있는 라벨(예: #42)을 그대로 쓸 수 있습니다. "
-    "설비 운영자가 읽는 문장입니다. 모델 내부 용어나 영어 약어 대신 '모델 점수', '기준'처럼 "
+    "설비 운영자가 읽는 문장입니다. 모델 내부 용어나 영어 약어 대신 '이상 점수', '임계값'처럼 "
     "쉬운 말로 쓰세요. "
     "두 시점의 동반 변화는 원인이 아닙니다. '때문', '기인', '유발', '원인' 같은 인과 표현 대신 "
     "'함께 증가했습니다', '같은 두 시점에서 달라졌습니다'처럼 쓰세요. "
@@ -428,12 +426,12 @@ _INSTRUCTIONS = (
     "기간 표현 없이 두 시점의 비교와 level_shift_at·largest_step으로만 말하세요. "
     "range가 없으면 기간 전체 표현을 쓰지 마세요. "
     "질문이 언제·어디서·흐름을 물으면 range.level_shifts의 라벨을 직접 인용해 답하세요 "
-    "(예: '이상 점수의 수준은 #10에서 높아졌고 수평 진동 RMS는 #17에서 높아졌습니다'). "
+    "(예: '이상 점수의 수준은 #10에서 높아졌고 수평 진동 크기 (RMS)는 #17에서 높아졌습니다'). "
     "flow_basis가 sampled-results이면 흐름과 수준 변화는 표본에 기반한 근사입니다. "
     "largest_step은 전체 구간의 인접한 분석 결과를 별도로 확인한 값입니다. "
     "급변을 물으면 largest_step을 쓰세요. level_shift_at이 없는 항목을 '그 지점부터 달라졌다'고 "
     "하지 말고 구간의 흐름(trend)으로 말하세요. "
-    "contribution_order는 모델 점수를 올린 신호와 그 몫(share)이고, largest는 그 신호에서 가장 "
+    "contribution_order는 이상 점수를 올린 신호와 그 몫(share)이고, largest는 그 신호에서 가장 "
     "크게 올린 특징입니다. 설비 고장의 원인은 아닙니다. 반영·기여를 말할 때는 contribution_order "
     "앞쪽의 신호만 쓰고, 비어 있으면 말하지 마세요. "
     "size가 '뚜렷함'인 특징을 우선 언급하고, size가 없는 특징은 분포 모양의 변화라고만 쓰세요. "
@@ -459,13 +457,13 @@ _TASK = {
         "결과입니다. "
         "왜 기준을 넘었는지, 설비가 평소와 다른지 물으면 두 시점의 변화보다 range_reading을 "
         "먼저 말하세요. "
-        "learned는 모델이 기준 기간에 학습한 값의 주된 범위(학습값의 5~95%)에 견준 위치입니다. "
+        "learned는 모델이 학습 기간에 학습한 값의 주된 범위(학습값의 5~95%)에 견준 위치입니다. "
         "그 밖이라도 모델이 학습 중에 비슷한 값을 봤을 수 있고 특징의 조합은 확인하지 않았으니, "
         "'배운 적 없다'고 단정하지 마세요. 값이 '평소 범위 안'인데 학습값 주된 범위 밖이면 "
-        "기준 기간에 이런 값이 드물었을 수 있다고 말하고, 기준 기간의 운전 상태 구성과 이 측정의 "
+        "학습 기간에 이런 값이 드물었을 수 있다고 말하고, 학습 기간의 운전 상태 구성과 이 측정의 "
         "운전 조건을 확인하라고 하세요. 설비 이상이라고 말하지 마세요. "
         "기준 비교는 primary.reference와 related_models의 reference에 맞게 쓰세요. "
-        "'기준을 넘었습니다', '기준 아래입니다'처럼 자연스럽게 써도 되지만 "
+        "'임계값을 초과했습니다', '임계값 이하입니다'처럼 써도 되지만 "
         "방향이 달라서는 안 됩니다."
     ),
 }
@@ -506,8 +504,9 @@ _FIELD = re.compile(
     r"|contribution_order|history)\b(?:\.\w+)?"
 )
 # A threshold comparison; "…을 기준으로" (as a basis) is not one.
+# 화면은 모델의 기준선을 '임계값'이라 부른다. 답이 예전 말('기준')을 써도 같은 검사를 한다.
 _THRESHOLD = re.compile(
-    r"기준(?!\s*으로)[^.,\n]{0,8}?(?:초과|넘|이하|미만|웃돌|밑돌|아래|위|미달|높|낮)"
+    r"(?:임계값|기준)(?!\s*으로)[^.,\n]{0,8}?(?:초과|넘|이하|미만|웃돌|밑돌|아래|위|미달|높|낮)"
 )
 _SUPERLATIVE = re.compile(r"가장\s*(?:크|큰|많이|두드러|뚜렷)")
 _ATTRIBUTION = re.compile(r"반영|기여")
@@ -604,7 +603,7 @@ def claim_issues(text: str, payload: dict[str, Any], *, field: str) -> list[str]
         }
         if not top or named - top:
             issues.append(
-                f"{field}: 모델 점수에 크게 반영된 특징은 {', '.join(sorted(top))}입니다."
+                f"{field}: 이상 점수에 크게 반영된 특징은 {', '.join(sorted(top))}입니다."
                 if top
                 else f"{field}: 이 모델은 특징별 반영 정도를 제공하지 않습니다."
             )
@@ -655,7 +654,7 @@ def _threshold_issues(text: str, payload: dict[str, Any]) -> list[str]:
                 if claimed and not subject[1].endswith(claimed):
                     issues.append(
                         f"{subject[0]}의 선택 시점 결과는 '{subject[1]}'입니다. "
-                        "기준 비교 방향을 맞추세요."
+                        "임계값 비교 방향을 맞추세요."
                     )
     return issues
 

@@ -111,16 +111,17 @@
       </svg>
     {/if}
     <span></span>
-    <XAxis lo={scale.low} hi={scale.high} scale={{kind:"value"}} note={"가로축 · " + label + (unit ? " · " + unit : "")} />
+    <XAxis lo={scale.low} hi={scale.high} scale={{kind:"value"}} note={label + (unit ? " · " + unit : "")} />
     {#if boxes&&!compact}<figcaption>상자는 가운데 절반, 선은 90% 범위, 세로선은 중앙값</figcaption>{/if}
   </figure>
 {/if}
 
 <style>
-  .ranges { margin: var(--space-3) 0; min-width: 0; display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-2);row-gap:var(--space-1); }
+  /* 위 여백은 세로축 이름(측정 비율)의 자리다. 위 문장과 겹치지 않는다. */
+  .ranges { margin: var(--space-3) 0; padding-top: 24px; min-width: 0; display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-2);row-gap:var(--space-1); }
   .row-labels{display:grid;grid-auto-rows:44px;align-items:center;font-size:var(--font-small);font-weight:650}
   .share-axis{position:relative;min-width:3.5rem;font-size:12px;color:var(--color-ink-muted);font-variant-numeric:tabular-nums}
-  .share-axis .name{position:absolute;left:0;bottom:0;font-size:var(--font-small);font-weight:650;color:var(--color-ink)}
+  .share-axis .name{position:absolute;left:0;top:-20px;font-size:12px;white-space:nowrap}
   .share-axis .tick{position:absolute;right:0;transform:translateY(-50%);line-height:1;white-space:nowrap}
   .grid{stroke:var(--color-border);stroke-width:1}
   svg { display: block; width: 100%; min-width: 0; }

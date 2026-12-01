@@ -15,8 +15,9 @@
   import {readVibrationSummary,vibrationDefault} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
   import {plainLabel} from "../change-story";
-  import {rangeEvidence} from "../change-evidence";
-  import ComparisonValues from "./ComparisonValues.svelte";
+  import {comparisonFinding} from "../change-evidence";
+  import ComparisonFinding from "./ComparisonFinding.svelte";
+  import {measure} from "../chart-axis";
   import {
     FeatureEvidenceUnavailable,loadFeatureSource,loadFeatureProfile,preferredFeature,
     type FeatureSource,type FeatureProfile,
@@ -53,9 +54,9 @@
       const candidate={a:span("a"),b:span("b")};
       validateSpans(candidate);
       for(const key of ["a","b"] as const)
-        if(candidate[key].from<src.first||candidate[key].to>src.last)throw new Error("고른 측정 구간이 현재 데이터 범위를 벗어났습니다.");
+        if(candidate[key].from<src.first||candidate[key].to>src.last)throw new Error("선택한 측정 구간이 현재 데이터 범위를 벗어났습니다.");
       return candidate;
-    }catch{throw new Error("고른 측정 구간을 확인하지 못했습니다.");}
+    }catch{throw new Error("선택한 측정 구간을 확인하지 못했습니다.");}
   }
   function remember(){
     if(!spans)return;
@@ -78,11 +79,11 @@
       if(request.signal.aborted)return;
       if(!response||!response.features.length){listState="empty";return;}
       if(url.has("acquisition_source")&&url.get("acquisition_source")!==response.sourceId)
-        throw new Error("고른 측정 기록이 현재 비교할 수 있는 기록과 다릅니다.");
+        throw new Error("선택한 측정 기록이 현재 비교할 수 있는 기록과 다릅니다.");
       if(url.has("acquisition_binding")&&url.get("acquisition_binding")!==response.bindingId)
         throw new Error("넘겨받은 모델과 탐색 데이터의 적용 모델이 달라 비교하지 않았습니다.");
       source=response;
-      if(selected&&!response.features.some(x=>x.id===selected))throw new Error("고른 특징이 이 데이터 출처에 없습니다.");
+      if(selected&&!response.features.some(x=>x.id===selected))throw new Error("선택한 특징이 이 데이터 출처에 없습니다.");
       // 아무것도 고르지 않고 열었으면 상태 요약의 대표 변화와 같은 특징·기간으로 시작한다.
       const chosen=["feature_a_from","feature_a_to","feature_b_from","feature_b_to"].some(k=>url.has(k));
       const found=!selected&&!chosen?await readVibrationSummary(assetId,request.signal):null;
@@ -150,9 +151,10 @@
     const read:FeatureProfile|null=profile;
     if(!read)return null;
     // 초기와 견준 배수는 관제·조사 화면의 '지금' 값 하나로만 말한다. 중앙값의 배수를 더하면 같은 변화에 배수가 둘이 된다.
-    const outside=rangeEvidence({usable:read.b.usable,outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null,
-      unit:read.unit??null},names);
-    return {outside};
+    const signal=plainLabel(source?.features.find(item=>item.id===read.featureId)?.label??read.featureId,read.featureId);
+    const finding=comparisonFinding({signal,unit:read.unit??null,a:read.a.median,b:read.b.median,usable:read.b.usable,
+      outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null},names);
+    return {finding};
   });
 
   exposeAnalysis(() => {
@@ -181,7 +183,7 @@
       message={message||"이 설비에는 분석된 진동 측정이 없습니다."}
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if source && spans}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} · {spans.a.from}–{spans.a.to}회 / {names.b} · {spans.b.from}–{spans.b.to}회</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
     <p class="purpose">진동 측정에서 뽑은 특징값(예: RMS)을 두 기간 A·B로 나누어 비교합니다. 측정 간격이 있으면 경과 시간으로 표시합니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)} · {source.count}회</p>
@@ -210,14 +212,13 @@
       <StatusNotice kind="failure" title="진동 특징 비교를 불러오지 못했습니다" message={message}
         actionLabel="같은 조건으로 다시 불러오기" onAction={()=>void compare()} />
     {:else if profileState==="unavailable"}
-      <StatusNotice kind="uncertain" title="고른 측정에 분석된 특징이 없습니다" message={message} />
+      <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={message} />
     {:else if profile}
       <section class="evidence">
-        {#if profile.a.median !== null && profile.b.median !== null}
-          <ComparisonValues caption="측정 중앙값" {names} a={label(profile.a.median)+(profile.unit?" "+profile.unit:"")}
-            b={label(profile.b.median)+(profile.unit?" "+profile.unit:"")}/>
+        {#if facts?.finding && profile.a.median !== null && profile.b.median !== null}
+          <ComparisonFinding finding={facts.finding} {names} a={measure(profile.a.median, profile.unit ?? null)}
+            b={measure(profile.b.median, profile.unit ?? null)}/>
         {/if}
-        {#if facts?.outside}<p class="comparison-fact">{facts.outside}</p>{/if}
         <div class="comparison-plots"><div>
         <AcquisitionPeriodTrend {source} feature={profile.featureId} spans={profile.spans} {names} {usual}/>
         </div><div>
@@ -250,7 +251,7 @@
         <details>
           <summary>기술 상세</summary>
           <p class="context">데이터 출처 {profile.sourceId} · 적용 모델 연결 {profile.bindingId} · 특징 {profile.featureId}
-            · ‘90% 범위’는 {names.a} 값의 5~95% 범위입니다. {names.a} 값도 약 10%는 이 범위 밖에 있고, {names.a}가 정상 운전이었다는 뜻은 아닙니다.</p>
+            · ‘{names.a} 범위’는 {names.a} 값의 5~95%가 있는 범위입니다. {names.a} 값도 약 10%는 이 범위 밖에 있습니다.</p>
         </details>
       </section>
     {:else}
@@ -262,7 +263,6 @@
 <style>
   .comparison-plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6);align-items:start;margin-block:var(--space-3)}
   .comparison-plots>div{min-width:0}
-  .comparison-fact{margin:var(--space-2) 0 0;line-height:1.6}
   @media(max-width:1000px){.comparison-plots{grid-template-columns:minmax(0,1fr)}}
   .acquisition{min-width:0}.context{color:var(--color-ink-muted);overflow-wrap:anywhere}
   .ranges{display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);margin-block:var(--space-3)}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import XAxis from "./XAxis.svelte";
-  import {measure,niceTicks} from "../chart-axis";
+  import {measure,niceTicks,tickLabel} from "../chart-axis";
   import {frequencyText} from "../spectrum";
   import {frequencyLabel,type FrequencyRange} from "../frequency-view";
   let {frequencies,series,domain,band=null,height=190,unit="dB",floor=-60,ceiling=0,label}:{
@@ -31,7 +31,7 @@
 <div class="frequency-plot" data-hz-from={domain.from} data-hz-to={domain.to}>
   <div class="value-labels" aria-hidden="true" style:height={height+"px"}>
     <span class="unit">{unit}</span>
-    {#each ticks as tick(tick)}<span style:top={(100*(ceiling-tick)/Math.max(ceiling-floor,1e-300))+"%"}>{measure(tick,null)}</span>{/each}
+    {#each ticks as tick(tick)}<span style:top={(100*(ceiling-tick)/Math.max(ceiling-floor,1e-300))+"%"}>{tickLabel(tick,null)}</span>{/each}
   </div>
   <div class="curve">
     <svg role="img" aria-label={label} viewBox="0 0 800 180" preserveAspectRatio="none" style:height={height+"px"} onpointermove={hover} onpointerleave={()=>hovered=null}>

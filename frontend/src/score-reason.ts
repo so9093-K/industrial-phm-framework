@@ -31,14 +31,14 @@ export function scoreReason(contributions: unknown, measured: Measured[], names:
   return {rows, rest: every.length > rows.length && share > 0 ? {signals: every.length - rows.length, share} : null};
 }
 
-/** "표준편차 3.92 A · 기준 기간보다 높음 (0.122–1.22 A)" */
+/** "표준편차 3.92 A · 학습 범위(0.122~1.22 A)보다 높음": 모델이 정상으로 배운 기간의 값과 견준다. */
 export function reasonValueText(row: ReasonRow, format: (value: number | null) => string): string {
   const unit = row.unit ? " " + row.unit : "";
   const value = row.statistic + " " + format(row.value) + unit;
   if (!row.learned || row.value === null) return value;
-  const span = "(" + format(row.learned.low) + "–" + format(row.learned.high) + unit + ")";
-  const where = {above: "기준 기간보다 높음", below: "기준 기간보다 낮음", inside: "기준 기간 범위 안"}[against(row.value, row.learned)];
-  return value + " · " + where + " " + span;
+  const span = "학습 범위(" + format(row.learned.low) + "~" + format(row.learned.high) + unit + ")";
+  const where = {above: span + "보다 높음", below: span + "보다 낮음", inside: span + " 안"}[against(row.value, row.learned)];
+  return value + " · " + where;
 }
 
 /** Read the selected result's values and the model's reference ranges, then name what raised it. */

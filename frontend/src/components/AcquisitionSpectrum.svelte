@@ -178,12 +178,14 @@
       <!-- 크기는 RMS 화면들이 말한다. 이 화면은 어느 주파수에서 커졌는지를 먼저 보인다. -->
       {#if result&&channel&&band}
       <div class="spectrum-facts band-share" aria-label={channel.label+" 기간 비교 결과"}>
-        <p><strong>{frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz</strong><span>{channel.label} 에너지에서 이 대역이 차지하는 비중</span></p>
+        <!-- 현상 한 문장(어느 대역의 몫이 얼마나 커졌나)을 먼저, 두 막대는 그 근거다. -->
+        <p class="result-statement">{frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz 대역이 {channel.label} 에너지에서 차지하는 비중이
+          {names.a} {measure(band.a*100,"%")}에서 {names.b} {measure(band.b*100,"%")}로 {band.b>=band.a?"커졌습니다.":"작아졌습니다."}</p>
         {#each PERIODS as name(name)}<div class={"share-row "+name}>
           <b>{names[name]}</b><span class="track"><i style:width={band[name]*100+"%"}></i></span><strong>{measure(band[name]*100,null)}%</strong>
         </div>{/each}
       </div>{/if}
-      <div class="period-controls"><p>{names.a} · {spans.a.from}–{spans.a.to}회 / {names.b} · {spans.b.from}–{spans.b.to}회</p><AnalysisControls title="비교 기간">
+      <div class="period-controls"><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p><AnalysisControls title="비교 기간">
       {#snippet children(close)}{#if acquisition&&spans}
         <div class="periods">{#each PERIODS as name(name)}
           <AcquisitionRange {name} span={spans[name]} first={acquisition.first} last={acquisition.last} {period} onChange={(edge,value)=>change(name,edge,value)}/>
@@ -194,13 +196,13 @@
     </div>{/if}
     {#if resultState==="loading"}<StatusNotice message="원본 파형의 주파수별 세기를 계산하고 있습니다."/>
     {:else if resultState==="failed"}<StatusNotice kind="failure" title="주파수 분석을 불러오지 못했습니다" message={error} actionLabel="같은 측정으로 다시 불러오기" onAction={()=>void analyze()}/>
-    {:else if resultState==="missing-waveform"||resultState==="unavailable"}<StatusNotice kind="uncertain" title="고른 측정의 원본 파형을 확인할 수 없습니다" message={error}/>
+    {:else if resultState==="missing-waveform"||resultState==="unavailable"}<StatusNotice kind="uncertain" title="선택한 측정의 원본 파형을 확인할 수 없습니다" message={error}/>
     {:else if resultState==="empty"}<StatusNotice message="두 기간을 고르고 주파수 비교하기를 누르세요."/>
     {:else if result&&channel}
       <div class="spectrum-toolbar">
         <div class="button-group" role="group" aria-label="주파수 조사 방식">
           <button class="ui-button" type="button" aria-pressed={viewMode==="compare"} onclick={()=>chooseView("compare")}>기간 비교</button>
-          <button class="ui-button" type="button" aria-pressed={viewMode==="measurement"} onclick={()=>chooseView("measurement")}>측정 조사</button>
+          <button class="ui-button" type="button" aria-pressed={viewMode==="measurement"} onclick={()=>chooseView("measurement")}>측정별</button>
         </div>
         {#if result.channels.length>1}<div class="button-group" role="group" aria-label="진동 방향">
           {#each result.channels as item(item.id)}<button class="ui-button" type="button" aria-pressed={selectedChannel===item.id} onclick={()=>chooseChannel(item.id)}>{item.label}</button>{/each}
@@ -213,7 +215,7 @@
       {#if selectionNotice}<p class="selection-notice" role="status">{selectionNotice}</p>{/if}
       <div class="spectrum-investigation" class:measurement-view={viewMode==="measurement"}>
         <section class="spectrum-curve" aria-label={viewMode==="measurement"?"선택 측정의 스펙트럼":"두 기간의 평균 스펙트럼"}>
-          <h3>{viewMode==="measurement"?(selected===null?"측정을 고르세요":selected+"회에서 보이는 주파수"):"두 기간의 평균 스펙트럼"}</h3>
+          <h3>{viewMode==="measurement"?(selected===null?"측정을 선택하세요":selected+"번째 측정의 주파수"):"두 기간의 평균 스펙트럼"}</h3>
           {#if plotSeries.length}
             <FrequencyPlot frequencies={viewMode==="measurement"?waterfall!.frequencies:result.frequencies} series={plotSeries} {domain} {band}
               height={viewMode==="measurement"?240:150} floor={viewMode==="measurement"||decibel?-60:0}
@@ -222,7 +224,7 @@
             <p class="spectrum-key">{#if viewMode==="measurement"}전체 표시 측정의 최대 세기 = 0 dB
               {:else}<span><i></i>{names.a} 평균</span><span><i class="b"></i>{names.b} 평균</span>
                 <label class="scale"><input type="checkbox" checked={decibel} onchange={event=>{decibel=event.currentTarget.checked;remember();}}/> dB</label>
-                <span>{decibel?"두 기간 전체의 최대 세기 = 0 dB":"원본 진폭의 제곱/Hz"}</span>{/if}</p>
+                <span>{decibel?"0 dB = 두 기간 최대 파워":"원본 진폭의 제곱/Hz"}</span>{/if}</p>
           {:else}<StatusNotice message={mapState==="loading"?"선택한 측정의 주파수를 불러오고 있습니다.":"이 측정의 주파수 지도를 표시할 수 없습니다. 기간 비교는 계속 사용할 수 있습니다."}/>{/if}
         </section>
         {#if waterfall&&mapChannel&&waterfall.acquisitions.length}
@@ -240,7 +242,7 @@
           </select></label>
           {#if linked.find(link=>link.key==="model")}<a href={linked.find(link=>link.key==="model")!.href}>원본 파형·모델 보기 →</a>{/if}
           <details class="use-measurement"><summary>이 측정으로 비교</summary><div>
-            <span>{names.a} · {spans.a.from}–{spans.a.to}회 / {names.b} · {spans.b.from}–{spans.b.to}회</span>
+            <span>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</span>
             <button class="ui-button" type="button" onclick={()=>useMeasurement("a")}>{toward(names.a)} 사용</button>
             <button class="ui-button" type="button" onclick={()=>useMeasurement("b")}>{toward(names.b)} 사용</button>
           </div></details>
@@ -250,7 +252,7 @@
       <details class="analysis-details"><summary>계산 조건·상세 수치</summary>
         <SourceIdentity id={acquisition.source}/>
         {#if fromSummary||isHanded(spans,handed)}<p>{VIBRATION_SUMMARY_NOTE}</p>{/if}
-        <p>{names.a} {result.used.a.length}회, {names.b} {result.used.b.length}회 파형의 평균입니다. 변화 대역이 고장 원인을 뜻하지는 않습니다.</p>
+        <p>{names.a} {result.used.a.length}회, {names.b} {result.used.b.length}회 파형의 평균입니다.</p>
         <p>시간별 지도와 선택 측정은 표시된 모든 측정 중 해당 방향의 최대 세기를 0 dB로 둡니다. 평균 스펙트럼은 두 기간 평균의 최대 세기를 기준으로 하므로 두 그림의 dB 값을 직접 비교하지 않습니다. −60 dB 아래는 잘라 표시합니다.</p>
         <p>{names.a}: {result.used.a.map(place).join(", ")}<br/>{names.b}: {result.used.b.map(place).join(", ")}</p>
         <h4>가장 센 주파수</h4><p>{names.a} · {peakSummary(result.frequencies,channel.a)}<br/>{names.b} · {peakSummary(result.frequencies,channel.b)}</p>
@@ -276,9 +278,7 @@
   .spectrum-facts{flex:1 1 500px;display:grid;gap:var(--space-1);align-items:start;max-width:760px}
   .period-controls{margin-left:auto;max-width:100%;display:grid;justify-items:end;gap:var(--space-1)}.period-controls p{margin:0;font-size:var(--font-label);color:var(--color-ink-muted)}
   .period-controls :global(.analysis-controls>button){padding:var(--space-2) var(--space-3);font-size:var(--font-small)}
-  .spectrum-facts>p{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--space-3);margin:0 0 var(--space-1)}
-  .spectrum-facts>p strong{font-size:var(--font-section);font-variant-numeric:tabular-nums}
-  .spectrum-facts>p span{color:var(--color-ink-muted);font-size:var(--font-small)}
+  .spectrum-facts>p{margin:0 0 var(--space-2)}
   .share-row{display:grid;grid-template-columns:7.5rem minmax(0,1fr) 3.8rem;align-items:center;gap:var(--space-2);font-size:var(--font-small)}
   .share-row strong{text-align:right;font-variant-numeric:tabular-nums}.track{height:9px;background:var(--color-surface-selected);border-radius:3px;overflow:hidden}
   .track i{display:block;height:100%;background:var(--color-ink-muted)}.b .track i{background:var(--color-action)}

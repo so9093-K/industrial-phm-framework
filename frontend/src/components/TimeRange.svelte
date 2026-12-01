@@ -10,7 +10,7 @@
   }
 </script>
 <fieldset class="time-range" aria-label="시점·구간 고르기">
-  <legend>구간 선택 <small>{active?"Esc로 선택 해제":"양끝 손잡이를 옮겨 구간을 고르세요"}</small></legend>
+  <legend>구간 선택 <small>{active?"Esc로 선택 해제":"양끝 손잡이를 옮겨 구간을 선택하세요"}</small></legend>
   <div class="handles" style={"--left:"+start/slots*100+"%;--right:"+(end+1)/slots*100+"%"}>
     <div class="rail"></div>{#if active}<div class="selected"></div>{/if}
     <input type="range" min="0" max={slots} value={start} aria-label="시작" aria-valuetext={label(start)}

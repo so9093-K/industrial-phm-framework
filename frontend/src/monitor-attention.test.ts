@@ -44,13 +44,13 @@ test("a run of crossings still going on is a change; a latest crossing on its ow
     model({binding_id:"b",...iforest,latest_analyzed:{position:123,output:{exceeds_threshold:true}},open_interval:null}),
   ).models,null);
   assert.equal(both[0].notes[0].kind,"threshold");
-  assert.equal(both[0].notes[0].detail,"PCA 잔차 76번째 측정 이후 기준 초과 48회 · 최근 측정은 기준 초과 · Isolation Forest는 최근 측정에서 기준 초과");
+  assert.equal(both[0].notes[0].detail,"PCA 잔차 76번째 측정 이후 임계값 초과 48회 · 최근 측정은 임계값 초과 · Isolation Forest는 최근 측정에서 임계값 초과");
   assert.match(both[0].notes[0].href,/model_binding=a/);
   const lone=attentionByAsset(monitor(
     model({binding_id:"b",...iforest,latest_analyzed:{position:119,output:{exceeds_threshold:true}}}),
   ).models,null);
   assert.deepEqual([lone[0].notes[0].kind,lone[0].notes[0].label,lone[0].notes[0].detail],
-    ["crossing","최근 측정에서 모델 기준 초과","Isolation Forest · 그 전 기준 초과 기록은 점수 추이에서 확인"]);
+    ["crossing","최근 측정에서 임계값 초과","Isolation Forest · 그 전 초과 기록은 점수 추이에서 확인"]);
 });
 
 test("an interval kept open across an allowed quiet measurement stays visible",()=>{
@@ -58,7 +58,7 @@ test("an interval kept open across an allowed quiet measurement stays visible",(
     open_interval:{start_position:3,end_position:4,step_count:2,start_event_at:null}})).models;
   const [group]=attentionByAsset(open,null);
   assert.equal(group.notes[0].kind,"threshold");
-  assert.match(group.notes[0].detail,/3번째 측정 이후 기준 초과 2회 · 최근 측정은 기준 이하/);
+  assert.match(group.notes[0].detail,/3번째 측정 이후 임계값 초과 2회 · 최근 측정은 임계값 이하/);
   assert.match(group.notes[0].href,/model_position=5/);
   assert.deepEqual(attentionByAsset(open.map(item=>({...item,ongoing:null})),null),[]);
 });
@@ -136,10 +136,10 @@ test("the overview row says which models crossed at the latest measurement, by n
   const iforest={package_id:"if-pkg",estimator_kind:"isolation-forest-refit-v1"};
   const at=(exceeds:boolean)=>({latest_analyzed:{position:123,output:{exceeds_threshold:exceeds}}});
   assert.equal(modelFact(monitor(model({binding_id:"a",...pca,...at(true)}),model({binding_id:"b",...iforest,...at(true)})).models),
-    "마지막 분석 · 123번째 측정 기준 초과 · PCA 잔차, Isolation Forest");
+    "마지막 분석 · 123번째 측정 임계값 초과 · PCA 잔차, Isolation Forest");
   assert.equal(modelFact(monitor(model({binding_id:"a",...pca,...at(true)}),model({binding_id:"b",...iforest,...at(false)})).models),
-    "마지막 분석 · 123번째 측정 기준 초과 · PCA 잔차 (기준 이하 · Isolation Forest)");
-  assert.equal(modelFact(monitor(model({binding_id:"b",...iforest,...at(false)})).models), "마지막 분석 · 123번째 측정 기준 이하 · Isolation Forest");
+    "마지막 분석 · 123번째 측정 임계값 초과 · PCA 잔차 (임계값 이하 · Isolation Forest)");
+  assert.equal(modelFact(monitor(model({binding_id:"b",...iforest,...at(false)})).models), "마지막 분석 · 123번째 측정 임계값 이하 · Isolation Forest");
   // 아직 분석하지 않은 모델은 결과로 말하지 않는다. 대기 중이라는 사실은 확인 항목이 말한다.
   const waiting=monitor(model({binding_id:"c",...iforest,processing_state:"pending",latest_analyzed:null}));
   assert.equal(modelFact(waiting.models), null);
@@ -157,7 +157,7 @@ test("last results from different measurements or streams are named separately",
   const first=model({binding_id:"a",estimator_kind:"pca-residual-v1",latest_analyzed:{position:123,output:{exceeds_threshold:true}}});
   const second=model({binding_id:"b",estimator_kind:"isolation-forest-refit-v1",latest_analyzed:{position:120,output:{exceeds_threshold:false}}});
   assert.equal(modelFact(monitor(first,second).models),
-    "모델별 마지막 분석 · PCA 잔차 · 123번째 측정: 기준 초과 / Isolation Forest · 120번째 측정: 기준 이하");
+    "모델별 마지막 분석 · PCA 잔차 · 123번째 측정: 임계값 초과 / Isolation Forest · 120번째 측정: 임계값 이하");
   for(const scope of [{source_id:"another-source"},{measurement_point_id:"other-point"},{source_id:null}]){
     const sameNumber={...second,...scope,latest_analyzed:{position:123,output:{exceeds_threshold:false}}};
     assert.match(modelFact(monitor(first,sameNumber).models)!,/^모델별 마지막 분석/);
@@ -181,10 +181,10 @@ test("windows ending together are combined only when their measured intervals ma
 test("short equipment statuses combine only models of the same measured input",()=>{
   const first=model({binding_id:"a",latest_analyzed:{position:123,output:{exceeds_threshold:true}}});
   const second=model({binding_id:"b",latest_analyzed:{position:123,output:{exceeds_threshold:false}}});
-  assert.equal(modelFact(monitor(first,second).models,true),"마지막 분석 · 기준 초과 결과 있음");
+  assert.equal(modelFact(monitor(first,second).models,true),"마지막 분석 · 임계값 초과 결과 있음");
   assert.equal(modelFact(monitor(first,{...second,latest_analyzed:{position:120,output:{exceeds_threshold:false}}}).models,true),"모델마다 분석한 측정이 다름");
   assert.equal(modelFact(monitor(first,{...second,source_id:"another-source"}).models,true),"모델마다 분석한 측정이 다름");
-  assert.equal(modelFact(monitor(second).models,true),"마지막 분석 · 모델 기준 이하");
+  assert.equal(modelFact(monitor(second).models,true),"마지막 분석 · 임계값 이하");
 });
 
 test("a latest window at an operating level the model did not learn is not an input refusal", () => {

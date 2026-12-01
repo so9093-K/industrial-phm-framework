@@ -9,7 +9,7 @@
 </script>
 
 <section class="reason" aria-labelledby="score-reason-title">
-  <h4 id="score-reason-title">점수를 올린 몫</h4>
+  <h4 id="score-reason-title">점수를 올린 신호</h4>
   <div class="stack" role="img" aria-label={told}>
     {#each reason.rows as row, index (row.signal)}<span class={"part step-" + index} style:width={row.share + "%"}></span>{/each}
   </div>

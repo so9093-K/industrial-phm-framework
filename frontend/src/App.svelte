@@ -259,7 +259,7 @@
       actionLabel="다시 시도" onAction={() => void quietRefresh()} />
   {/if}
   {#if route.page === "system"}
-    <PageHeading title={csvActive?"CSV 데이터 등록":section==="connections"?"데이터 연결":PAGE_INFO.system.label} description={csvActive?"저장할 신호를 고르면 모니터링에서 실제 추이를 볼 수 있습니다.":section==="connections"?"측정 기록을 가져오거나 새로 들어오는 데이터를 연결합니다.":PAGE_INFO.system.description} compact={csvActive}
+    <PageHeading title={csvActive?"CSV 데이터 등록":section==="connections"?"데이터 연결":PAGE_INFO.system.label} description={csvActive?"저장할 신호를 선택하면 모니터링에서 실제 추이를 볼 수 있습니다.":section==="connections"?"측정 기록을 가져오거나 새로 들어오는 데이터를 연결합니다.":PAGE_INFO.system.description} compact={csvActive}
       loading={loadState === "loading"} onRefresh={() => void refresh()} />
     <OperationsPage {snapshot} storeState={loadState} storeError={error} writable={writable === true} {section} onChanged={quietRefresh} onFileSelected={selected=>csvActive=selected} />
   {:else if loadState === "loading"}
@@ -295,7 +295,7 @@
         {:else if route.assetId}<StatusNotice kind="uncertain" title="선택한 설비가 이번 목록에 없습니다" message="전체 설비로 돌아가 다른 기록을 선택하세요."/>{/if}
       {/if}
       <div class="monitor-footer">
-        <details id="operations" class="ui-panel monitor-operations"><summary>운영 확인 항목{snapshot.operationsAttention?.items.length?" · "+snapshot.operationsAttention.items.length+"건":" · 없음"}</summary>
+        <details id="operations" class="ui-panel monitor-operations"><summary>연결·시스템 알림{snapshot.operationsAttention?.items.length?" · "+snapshot.operationsAttention.items.length+"건":" · 없음"}</summary>
           <MonitorAttention {snapshot} onTick={quietRefresh} onChecks={()=>{}} onSources={receiveSources} />
         </details>
       </div>
@@ -341,7 +341,7 @@
         <!-- 모니터링(설비 칸 줄 + 중심 화면)은 위에서 그린다. -->
       {/if}
       {#if monitoring && snapshot.operationsAttention?.items.length}
-        <details id="operations" class="ui-panel monitor-operations"><summary>운영 확인 항목 · {snapshot.operationsAttention.items.length}건</summary>
+        <details id="operations" class="ui-panel monitor-operations"><summary>연결·시스템 알림 · {snapshot.operationsAttention.items.length}건</summary>
           <MonitorAttention {snapshot} onTick={quietRefresh} onChecks={()=>{}} onSources={receiveSources} />
         </details>
       {/if}
