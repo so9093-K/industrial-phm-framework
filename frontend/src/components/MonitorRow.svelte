@@ -3,7 +3,7 @@
   import {clockText, dayText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
-  import {measurementName, plainLabel, vibrationDirection} from "../change-story";
+  import {lastJump, measurementName, plainLabel, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
@@ -48,14 +48,13 @@
     + (group.unit === "g" ? " 단위 g는 중력가속도를 기준으로 합니다." : "")
     : phases ? "전원을 구성하는 각 상의 전압입니다. 선을 함께 보면 여러 상이 같이 움직였는지, 한 상만 달랐는지 알 수 있습니다."
     : null);
-  const plotName = $derived(rms ? "진동 크기" : phases && group.series.length > 1
+  const plotName = $derived(rms ? "베어링 진동" : phases && group.series.length > 1
     ? new Set(group.series.map(row => row.channel[0])).size === 3 ? "3상 전압" : "상별 전압"
     : measurementName(plainLabel(group.label, group.focus)));
-  const changeName = $derived.by(() => {
-    if (!lead) return null;
-    const direction = lead.channel.endsWith(".rms") ? vibrationDirection(lead.label) : null;
-    return direction ? direction + " 진동" : measurementName(plainLabel(lead.label, lead.channel));
-  });
+  const measurementSummary = $derived(rms
+    ? (group.series.length > 1 ? "가로·세로 방향" : vibrationDirection(group.series[0].label)) + "으로 얼마나 흔들리는지"
+    : phases ? group.series.length > 1 ? "각 상의 전압이 함께 움직이는지" : "공급 전압이 어떻게 달라지는지" : null);
+  const changeName = $derived(lead ? measurementName(plainLabel(lead.label, lead.channel)) : null);
   const plotGroup = $derived({...group, label: plotName});
   const plotSeries = $derived(series.map(row => {
     const direction = rms ? vibrationDirection(row.label) : null;
@@ -71,6 +70,21 @@
   const now = $derived(lead?.current ?? null);
   const shownBefore = $derived(now?.reference ?? lead?.before ?? null);
   const shownAfter = $derived(now?.value ?? lead?.after ?? null);
+  const vibrationChange = $derived.by(() => {
+    if (!rms || !lead || lead.kind === "operation") return null;
+    const direction = vibrationDirection(lead.label);
+    if (!direction) return null;
+    const when = lead.from === lead.to ? `${lead.from}번째 측정에서`
+      : continuing ? `${lead.from}번째 측정부터` : `${changeRange(lead, group.axis)} 동안`;
+    const points = series.find(row => row.key === lead.key)?.points ?? [];
+    const at = points.findIndex(point => point.x === lead.to);
+    const end = points[at], prior = points[at - 1];
+    // A sampled trend may skip measurements. Describe a jump only between adjacent measured points.
+    const jump = now && end?.value === now.value && prior?.x === end.x - 1
+      ? lastJump([{at: prior.x, value: prior.value}, {at: end.x, value: end.value}], lead.up ? "up" : "down") : null;
+    return {headline: `${when} ${direction}의 흔들림이 ${lead.up ? "커졌습니다." : "작아졌습니다."}`, jump,
+      latest: replaying ? `${lead.to}번째 측정` : "마지막 측정"};
+  });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
   const stamp = $derived(cursor === null && lastFocus && group.axis === "time"
@@ -94,8 +108,12 @@
   const loadHeight = $derived(companion ? Math.max(42, plotHeight - mainHeight - 20) : 0);
   const loadPoint = $derived(readAt !== null && load[0] ? pointInBucket(load[0].points, readAt, companion?.bucketMs ?? null) : null);
   const distinctLines = $derived(group.axis === "time" && series.length === 3);
-  const onsetLink = $derived(lead && activity && lead.from >= lo && lead.from <= hi && series.some(row => row.points.length)
-    ? {href: activity.href, label: name + " 특이사항 상세", title: short(lead.from) + "부터의 특이사항", onOpen: onPause} : undefined);
+  const onsetLink = $derived.by(() => {
+    if (!lead || !activity || lead.from < lo || lead.from > hi || !series.some(row => row.points.length)) return undefined;
+    const text = vibrationChange ? `${lead.from}번째 측정부터` : undefined;
+    return {href: activity.href, label: text ? `${text} 변화 조사 · ${name}` : name + " 특이사항 상세",
+      title: short(lead.from) + "부터의 특이사항", text, onOpen: onPause};
+  });
   function chatPoint(at: number | null): MonitorChatPoint | null {
     if (at === null) return null;
     const label = group.axis === "time" ? clockText(at) : Math.floor(at) + "번째 측정";
@@ -119,19 +137,33 @@
       {#if lead}
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
-            <!-- 지금도 이어지는지는 제목 줄에 둔다. 범위만 적으면 베어링이 지금도 오르는 중이라는 것이 그래프로만 읽혔다. -->
-            <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식" : changeName} <span class="keep">{lead.kind === "operation" ? "초기와 다름" : now ? "초기의 약 " + now.ratioLabel : lead.up ? "초기보다 높아짐" : "초기보다 낮아짐"}</span></strong>
-              <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
-            <span class="change-values">
-              {#if lead.kind === "operation"}
-                {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
+            {#if vibrationChange}
+              <strong class="change-sentence">{vibrationChange.headline}</strong>
+              {#if now}
+                {#if vibrationChange.jump}
+                  <p>직전 <b>{measure(vibrationChange.jump.before, group.unit)}</b>에서 {vibrationChange.latest}의 <b>{measure(now.value, group.unit)}</b>까지 {lead.up ? "크게 올랐습니다." : "크게 줄었습니다."}</p>
+                {:else}
+                  <p>{vibrationChange.latest}값은 <b>{measure(now.value, group.unit)}</b>입니다.</p>
+                {/if}
+                <small class="change-note">초기 {measure(now.reference, group.unit)}의 약 {now.ratioLabel}</small>
               {:else if shownBefore !== null && shownAfter !== null}
-                <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
+                <small class="change-note">초기 {measure(shownBefore, group.unit)} · 이 구간 중앙값 {measure(shownAfter, group.unit)}</small>
               {/if}
-              <small>
-                {changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
-              </small>
-            </span>
+            {:else}
+              <span class="change-head"><strong>{lead.kind === "operation" ? "운전 방식이 초기와 달랐습니다." : subject(changeName ?? lead.label) + (lead.up ? " 초기보다 높았습니다." : " 초기보다 낮았습니다.")}</strong>
+                <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
+              <span class="change-values">
+                {#if lead.kind === "operation"}
+                  {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
+                {:else if shownBefore !== null && shownAfter !== null}
+                  <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
+                {/if}
+                <small>
+                  {changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
+                </small>
+              </span>
+              {#if now}<small class="change-note">마지막 값은 초기의 약 {now.ratioLabel}입니다.</small>{/if}
+            {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
             {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 변화 · {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
             <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
@@ -155,7 +187,8 @@
     </div>
     <div class="plot-area">
       <div class="plot-title">
-        <h2>{plotName}{group.unit ? " · " + group.unit : ""}</h2>
+        <h2>{plotName}{!measurementSummary && group.unit ? " · " + group.unit : ""}</h2>
+        {#if measurementSummary}<span class="measurement-summary">{measurementSummary}</span>{/if}
         {#if guide}<details class="measurement-guide"><summary aria-label={plotName + " 측정 설명"}>측정 설명</summary>
           <p>{guide}</p></details>{/if}
         <div class="reading">
@@ -240,6 +273,9 @@
   }
   .finding.ended { border-left-color:var(--color-border); background:var(--color-surface-selected); }
   .change-copy { display:grid; gap:2px; min-width:0; font-size:var(--font-small); }
+  .change-copy p { margin:2px 0 0; }
+  .change-sentence { font-size:var(--font-small); line-height:1.45; text-wrap:pretty; }
+  .change-note { color:var(--color-ink-muted); font-size:var(--font-label); }
   .change-values { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
   .change-values b { font-variant-numeric:tabular-nums; font-size:1rem; }
   /* 사실을 담은 글씨는 13px 아래로 내리지 않는다(한글은 11~12px에서 읽기 힘들다). */
@@ -257,11 +293,12 @@
   .ai svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; }
   .plot-area { min-width:0; }
   .plot-area :global(.plotted) { grid-template-columns:44px minmax(0,1fr); }
-  .plot-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0 0 5px; }
+  .plot-title { position:relative; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0 0 5px; }
   .plot-title h2 { margin:0; font-size:var(--font-small); }
-  .measurement-guide { position:relative; font-size:var(--font-label); color:var(--color-action); }
+  .measurement-summary { font-size:var(--font-label); color:var(--color-ink-muted); }
+  .measurement-guide { font-size:var(--font-label); color:var(--color-action); }
   .measurement-guide summary { cursor:pointer; }
-  .measurement-guide p { position:absolute; z-index:2; inset-inline-start:0; width:min(20rem, calc(100vw - 10rem)); margin:6px 0 0; padding:10px 12px;
+  .measurement-guide p { position:absolute; z-index:2; inset-block-start:100%; inset-inline-start:0; box-sizing:border-box; width:min(20rem, 100%); margin:6px 0 0; padding:10px 12px;
     background:var(--color-surface); color:var(--color-ink); border:1px solid var(--color-control-border); border-radius:8px; box-shadow:0 4px 14px rgb(15 35 48 / .12); }
   .reference-key { display:flex; align-items:center; gap:5px; margin-inline-start:auto; font-size:var(--font-label); color:var(--color-ink-muted); }
   .reference-key i { width:14px; border-top:1px dashed var(--color-reference-line); }

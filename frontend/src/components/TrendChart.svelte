@@ -23,7 +23,7 @@
     guide?: number | null;
     guideSamples?: boolean;
     distinctLines?: boolean;
-    onsetLink?: {href: string; label: string; title: string; onOpen: () => void};
+    onsetLink?: {href: string; label: string; title: string; text?: string; onOpen: () => void};
     /** 고른 변화 밖의 다른 변화 시기: 옅게만 칠한다(시작선·표시 없음). */
     others?: {from: number; to: number}[];
     formatValue?: (at: number) => string;
@@ -112,7 +112,7 @@
       </PlotCursor>
       {#if onset && onsetLink}
         <a class="onset-link" class:align-end={pct(onset.from) > 50} style:left={pct(onset.from) + "%"}
-          href={onsetLink.href} aria-label={onsetLink.label} title={onsetLink.title} onclick={onsetLink.onOpen}>특이사항 상세 →</a>
+          href={onsetLink.href} aria-label={onsetLink.label} title={onsetLink.title} onclick={onsetLink.onOpen}>{onsetLink.text ?? "특이사항 상세"} →</a>
       {/if}
       {#each shown as change (change.key + change.from)}{#if change.from >= lo}<span class="mark" style:left={pct(change.from) + "%"}></span>{/if}{/each}
       <!-- 커지는 변화는 앞 절반 값을 위에, 뒤 절반 값을 아래에 적는다(앞에서 낮고 뒤에서 높은 선을 가리지 않게). 작아지는 변화는 반대. -->
