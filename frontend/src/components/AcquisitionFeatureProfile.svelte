@@ -244,7 +244,7 @@
           </tbody>
         </table></div></details>
         {#if profile.a.sampled||profile.b.sampled}
-          <StatusNotice kind="uncertain" message="중앙값, 초기 범위와 범위 밖 측정 수는 일부 측정으로 계산했습니다." />
+          <StatusNotice kind="uncertain" message="중앙값, 비교 범위와 범위 밖 측정 수는 일부 측정으로 계산했습니다." />
         {/if}
         <details>
           <summary>기술 상세</summary>

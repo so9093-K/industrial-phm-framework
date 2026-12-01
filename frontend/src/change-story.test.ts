@@ -11,7 +11,7 @@ test("a change that ended well before the record's end is told apart from one th
 
 test("a period name takes 으로 after a closed syllable and 로 after an open one or ㄹ", () => {
   assert.equal(toward("초기"), "초기로");
-  assert.equal(toward("특이사항 구간"), "특이사항 구간으로");
+  assert.equal(toward("변화 구간"), "변화 구간으로");
   assert.equal(toward("기간 A"), "기간 A로");
   assert.equal(toward("직전 구간"), "직전 구간으로");
   assert.equal(toward("1번 측정"), "1번 측정으로");
@@ -19,12 +19,12 @@ test("a period name takes 으로 after a closed syllable and 로 after an open o
 });
 
 test("a multiple reads with one decimal everywhere, like the monitor card", () => {
-  // 서버가 '초기의 약 10.1배'라고 쓰는 값을 화면 일부가 '10배'로 줄이면 같은 값에 표기가 둘이 된다.
-  assert.equal(versusStart(7.268, 0.716, "g"), "초기의 약 10.2배");
-  assert.equal(versusStart(3.3, 0.716, "g"), "초기의 약 4.6배");
+  // 서버가 '비교 기준값의 약 10.1배'라고 쓰는 값을 화면 일부가 '10배'로 줄이면 같은 값에 표기가 둘이 된다.
+  assert.equal(versusStart(7.268, 0.716, "g"), "비교 기준값의 약 10.2배");
+  assert.equal(versusStart(3.3, 0.716, "g"), "비교 기준값의 약 4.6배");
   const facts = {label: "수평 진동 RMS", unit: "g", direction: "up" as const, reference: 0.716, typical: 3.3};
   assert.deepEqual(lastNumber(facts, 7.268, "마지막 측정 · 123번째 측정"),
-    {caption: "마지막 측정 · 123번째 측정", value: "7.27 g", note: "초기의 약 10.2배"});
+    {caption: "마지막 측정 · 123번째 측정", value: "7.27 g", note: "비교 기준값의 약 10.2배"});
 });
 
 test("a change is said with the quantity people call it, the signal named below it", () => {

@@ -25,10 +25,10 @@
   const path=$derived(values.map((row,i)=>(joins(i)?"L":"M")+x(row.at).toFixed(2)+","+y(row.value).toFixed(2)).join(" "));
   const clock = (at: string) => clockText(at);
 </script>
-<figure aria-label={"특이사항 전후의 구간별 평균과 특이사항 구간. 시작 "+clock(finding.start)+", 종료 "+clock(finding.end)}>
+<figure aria-label={"특이사항 전후의 구간별 평균과 변화 구간. 시작 "+clock(finding.start)+", 종료 "+clock(finding.end)}>
   <ValueAxis {ticks} {height} unit={finding.unit}>
   <div class="plot">
-  <svg viewBox={"0 0 600 "+height} style:height={height+"px"} preserveAspectRatio="none" role="img" aria-label="구간별 평균 추이 · 측정 공백은 연결하지 않음 · 음영은 특이사항 구간">
+  <svg viewBox={"0 0 600 "+height} style:height={height+"px"} preserveAspectRatio="none" role="img" aria-label="구간별 평균 추이 · 측정 공백은 연결하지 않음 · 음영은 변화 구간">
     <rect width="600" height={height} rx="8" class="track" />
     {#each ticks as tick (tick.value)}<line x1="0" x2="600" y1={tick.y} y2={tick.y} class="grid" />{/each}
     <rect x="0" width="600" y={y(usual.high)} height={Math.max(1,y(usual.low)-y(usual.high))} class="usual" />
@@ -38,13 +38,13 @@
     {#if path}<path d={path} class="trace" />{/if}
     {#each values as row,i (i)}<circle cx={x(row.at)} cy={y(row.value)} r="1.8" class="sample"><title>{clock(row.at)} · {measure(row.value,finding.unit)}</title></circle>{/each}
   </svg>
-  <span class="tag usual-tag" style:top={(y(usual.low)/height*100)+"%"}>초기 범위</span>
-  <span class="tag interval-tag" style:left={(x(finding.start)/6)+"%"}>특이사항 구간</span>
-  {#if reference!==null}<span class="tag ref-tag" style:top={(y(reference)/height*100)+"%"}>초기 중앙값 {measure(reference,finding.unit)}</span>{/if}
+  <span class="tag usual-tag" style:top={(y(usual.low)/height*100)+"%"}>비교 범위</span>
+  <span class="tag interval-tag" style:left={(x(finding.start)/6)+"%"}>변화 구간</span>
+  {#if reference!==null}<span class="tag ref-tag" style:top={(y(reference)/height*100)+"%"}>비교 기준값 {measure(reference,finding.unit)}</span>{/if}
   </div>
   {#snippet footer()}
   <XAxis lo={start} hi={Math.max(end, start + 1)} scale={{kind: "clock"}} />
-  <figcaption>구간별 평균 · 초기 = 기록 처음 30%</figcaption>
+  <figcaption>구간별 평균 · 비교 기간 = 기록 처음 30%</figcaption>
   {/snippet}
   </ValueAxis>
 </figure>

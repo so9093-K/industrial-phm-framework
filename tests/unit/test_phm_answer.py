@@ -49,7 +49,7 @@ def test_model_reads_directions_and_names_not_values(contexts: dict[str, Any]) -
         "name": "이상 점수",
         "model": "진동 변화 탐지 모델",
         "change": "증가",
-        "reference": "이상 판정 기준 초과",
+        "reference": "모델 기준선 초과",
         "threshold_ratio": 1.79,
     }
     rows = {item["id"]: item for item in payload["candidates"]}
@@ -71,7 +71,7 @@ def test_model_reads_directions_and_names_not_values(contexts: dict[str, Any]) -
         "name": "진동 변화 탐지 모델",
         "change": "거의 같음",
     }
-    assert related["reference"] in {"이상 판정 기준 초과", "이상 판정 기준 이하"}
+    assert related["reference"] in {"모델 기준선 초과", "모델 기준선 이하"}
     assert isinstance(related["threshold_ratio"], float)
 
 
@@ -112,12 +112,12 @@ def test_references_keep_their_stored_direction_and_unknown_ones_are_dropped(
         ("이상 점수가 증가했고 수평 진동이 가장 크게 변했습니다.", ["가장 크"]),
         ("이상 점수가 감소했습니다.", ["저장된 방향"]),
         ("수평 진동 크기 (RMS)가 증가했습니다.", ["먼저 말하세요"]),
-        ("이상 점수가 증가했지만 이상 판정 기준 이하입니다.", ["이상 판정 기준 비교 방향"]),
-        ("이상 점수가 증가해 기준 아래에 머물렀습니다.", ["이상 판정 기준 비교 방향"]),
+        ("이상 점수가 증가했지만 모델 기준선 이하입니다.", ["모델 기준선 비교 방향"]),
+        ("이상 점수가 증가해 기준 아래에 머물렀습니다.", ["모델 기준선 비교 방향"]),
         # A threshold comparison may be worded freely when it says the stored direction.
-        ("이상 점수가 증가해 이상 판정 기준보다 높아졌습니다.", []),
+        ("이상 점수가 증가해 모델 기준선보다 높아졌습니다.", []),
         ("이상 점수가 증가해 기준을 넘었습니다.", []),
-        ("이상 점수가 증가해 이상 판정 기준 초과입니다.", []),
+        ("이상 점수가 증가해 모델 기준선 초과입니다.", []),
         ("#4를 기준으로 보면 이상 점수가 증가했습니다.", []),
         ("이상 점수가 증가했고 설비는 정상 상태입니다.", ["판정"]),
         ("이상 점수가 증가했고 수평 진동 크기 (RMS)가 점수에 크게 반영됐습니다.", ["반영 정도"]),
@@ -365,14 +365,14 @@ def test_a_clause_about_another_model_is_checked_against_that_model(
         {
             **payload["related_models"][0],
             "name": "Isolation Forest",
-            "reference": "이상 판정 기준 이하",
+            "reference": "모델 기준선 이하",
         }
     ]
     agree = "이상 점수가 증가해 PCA 잔차는 기준을 넘었지만 Isolation Forest는 기준 아래입니다."
     assert text_issues(agree, payload, field="summary") == []
     wrong = "이상 점수가 증가했고 Isolation Forest도 기준을 넘었습니다."
     assert (
-        "Isolation Forest의 선택 시점 결과는 '이상 판정 기준 이하'"
+        "Isolation Forest의 선택 시점 결과는 '모델 기준선 이하'"
         in text_issues(wrong, payload, field="summary")[0]
     )
 
@@ -394,7 +394,7 @@ def test_natural_threshold_negation_and_named_subjects(
 ) -> None:
     payload = answer_input(contexts["anomaly-a"])
     payload["primary"]["model"] = "PCA 잔차"
-    payload["related_models"] = [{"name": "Isolation Forest", "reference": "이상 판정 기준 이하"}]
+    payload["related_models"] = [{"name": "Isolation Forest", "reference": "모델 기준선 이하"}]
     assert (not phm_answer._threshold_issues(text, payload)) is valid
 
 

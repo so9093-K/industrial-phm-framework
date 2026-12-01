@@ -252,7 +252,7 @@
     const points = traces[change.feature] ?? change.trace.map(point => ({x: point.at, value: point.value, join: point.join}));
     const reading = change.to === measured.last ? measured.currentAxes?.[change.feature] : undefined;
     const last = reading && measured.last !== null ? {value: reading.value, at: measured.last, ratioLabel: reading.ratioLabel} : null;
-    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (초기의 약 " + last.ratioLabel + ")" : "";
+    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (비교 기준값의 약 " + last.ratioLabel + ")" : "";
     return {key: vibrationKey(change), reviewKey: change.reviewKey, label: plainLabel(change.label, change.feature), unit: change.unit, condition: null,
       points, detail: [], usual: change.usual, interval: {from: change.from, to: change.to},
       referencePeriod: change.baseline,
@@ -420,7 +420,7 @@
     {#each cumulative as row (row.context?.key ?? row.channel)}<li><strong>{row.label}</strong> ·
       {row.first == null ? "처음 값 미확인" : changeValue(row.first, null)} → {row.last == null ? "마지막 값 미확인" : changeValue(row.last, row.unit)}</li>{/each}
   </ul>
-  <details class="context small"><summary>누적 기록의 분석 방식</summary><p>누적값은 처음 값과 마지막 값을 표시하며, 초기와 견주는 특이사항 판단에서는 제외합니다.</p></details>
+  <details class="context small"><summary>누적 기록의 분석 방식</summary><p>누적값은 처음 값과 마지막 값을 표시하며, 비교 기간과 견주는 특이사항 판단에서는 제외합니다.</p></details>
 {/snippet}
 
 {#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
@@ -490,7 +490,7 @@
     <p class="context">진동 측정의 특이사항을 불러오지 못했습니다. <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
   {:else if data?.vibration && vibration}
     {#if quietMain}<h3>{quietMain.label}</h3><OverviewTrace main={quietMain} height={260}/>{/if}
-    <p class="context">{vibration.judged?"초반 측정과 비교해 크게 달라진 구간이 없습니다.":"변화를 비교할 초기 측정이 아직 부족합니다."} <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
+    <p class="context">{vibration.judged?"비교 기간과 견줘 크게 달라진 구간이 없습니다.":"변화를 견줄 측정이 아직 부족합니다."} <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
   {/if}
 
   {#if !evidenceFocus && settled}{@render analysisOptions()}{/if}
@@ -545,7 +545,7 @@
       <p class="context small">판단하지 못한 신호 · {findings.signals.filter((row) => !["scored", "level-change", "constant", "cumulative", "copied"].includes(row.state)).map(unjudgedText).join(" · ")}</p>
     {/if}
     {#if findings?.unchecked}<p class="context small">목록 순서에 따라 앞의 {findings.signals.length}개만 확인했습니다. 중요한 신호를 자동 선별한 결과는 아닙니다.
-      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>초기 범위 이탈에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
+      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>비교 범위 이탈에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
   {/if}
 </details>
 

@@ -154,7 +154,7 @@
             <p class="reading-value">{chosenPoint ? measure(chosenPoint.value, trend.unit) : "값은 원본에서 확인"}</p>
             {#if latest && latest.ordinal !== chosen}<p class="context">마지막 측정 · {acquisitionAt(latest.ordinal,period)} · {measure(latest.value,trend.unit)}</p>{/if}
             <p class="pick-links">
-              {#each measurementLinks(assetId, chosen, {first: options.first, last: options.last, feature, bindingId: trend.bindingId}, "trend") as item (item.key)}
+              {#each measurementLinks(assetId, chosen, {first: options.first, last: options.last, feature, bindingId: trend.bindingId, period}, "trend") as item (item.key)}
                 <a href={item.href}>{item.label} →</a>
               {/each}
             </p>

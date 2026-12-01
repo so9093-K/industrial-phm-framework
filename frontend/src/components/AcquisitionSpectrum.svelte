@@ -236,7 +236,7 @@
       {#if waterfall&&waterfall.acquisitions.length}
         <div class="measurement-actions" role="group" aria-label="선택한 측정으로 주파수 비교">
           <label>측정 <select aria-label="선택 측정" value={selected??""} onchange={event=>chooseMeasurement(Number(event.currentTarget.value))}>
-            {#each waterfall.acquisitions as ordinal(ordinal)}<option value={ordinal}>{ordinal}회</option>{/each}
+            {#each waterfall.acquisitions as ordinal(ordinal)}<option value={ordinal}>{measurementLabel(ordinal,period)}</option>{/each}
           </select></label>
           {#if linked.find(link=>link.key==="model")}<a href={linked.find(link=>link.key==="model")!.href}>원본 파형·모델 보기 →</a>{/if}
           <details class="use-measurement"><summary>이 측정으로 비교</summary><div>

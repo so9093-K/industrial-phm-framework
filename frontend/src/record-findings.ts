@@ -277,7 +277,7 @@ export function findingText(item: FoundInterval, bucketSeconds: number | null): 
     when: clock(item.start) + " ~ " + clock(item.end) + (seconds >= 60 ? " (약 " + elapsedText(seconds) + ")" : ""),
     what: item.reference !== null && item.typical !== null
       ? (item.kind === "level-change" ? "일정하던 값의 변화 · " : "대표값 ") + value(item.reference, null) + " → " + value(item.typical, item.unit)
-      : item.label + " · 초기 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
+      : item.label + " · 비교 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
       + ")보다 " + (down ? "낮았습니다" : "높았습니다") + " · " + mean + "가장 " + (down ? "낮을" : "높을") + " 때 "
       + value(item.value, item.unit),
   };
@@ -356,8 +356,8 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
 }
 
 const WHY: Record<Exclude<SignalState, "scored" | "level-change">, string> = {
-  "short-baseline": "기록 초기의 값이 너무 적어 초기 범위를 정하지 못함",
-  constant: "초기와 이후 기록에서 같은 값이 유지됨",
+  "short-baseline": "비교 기간의 값이 너무 적어 비교 범위를 정하지 못함",
+  constant: "비교 기간과 이후 기록에서 같은 값이 유지됨",
   cumulative: "누적값이라 기록 처음 대비 변화로 판단하지 않음",
   copied: "일부 기간에 다른 항목의 값이 기록되어 변화로 판단하지 않음",
   "no-values": "저장된 값이 없음",

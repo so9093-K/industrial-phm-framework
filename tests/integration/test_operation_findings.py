@@ -65,6 +65,6 @@ def test_a_week_without_the_loaded_level_is_one_finding_of_the_current(tmp_path:
     card = screen["특이사항"]
     assert card["언제"] == "9월 13일(일)부터 9월 18일(금)까지 6일"
     assert "부하별 측정 비율" in card["무엇이 달라졌나"]
-    levels = screen["부하별 측정 비율 (초기 → 특이사항 구간)"]
+    levels = screen["부하별 측정 비율 (비교 기간 → 변화 구간)"]
     # 가장 높은 수준(60 A 무렵)이 72%에서 1%로: 날의 경계에 걸친 칸만 남는다.
     assert list(levels.values())[-1] == "72% → 1%"

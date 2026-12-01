@@ -163,7 +163,7 @@
                   {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
                 </small>
               </span>
-              {#if now}<small class="change-note">마지막 값은 기록 초기의 약 {now.ratioLabel}입니다.</small>{/if}
+              {#if now}<small class="change-note">마지막 값은 비교 기준값의 약 {now.ratioLabel}입니다.</small>{/if}
             {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
             {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
@@ -202,7 +202,7 @@
           {#if picked !== null}<button type="button" class="clear-pick" onclick={() => pick(null)}>선택 해제</button>{/if}
         </div>
         {#if (lead && shownBefore !== null) || otherPeriods.length}<span class="reference-key">
-          {#if lead && shownBefore !== null}<span><i></i>초기 수준</span>{/if}
+          {#if lead && shownBefore !== null}<span><i></i>비교 기준값</span>{/if}
           {#if otherPeriods.length}<span><i class="other-key"></i>다른 특이사항</span>{/if}</span>{/if}
       </div>
       <div class="chart-readings">
@@ -224,7 +224,7 @@
       {#if operation}
         <p class="load-label lane-label"><span>부하(전류)</span>
           {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{bandName(operation, band)}</span>{/if}{/each}
-          {#if operationMarks.length}<span><i class="mark-key"></i>부하가 초기와 다른 날</span>{/if}</p>
+          {#if operationMarks.length}<span><i class="mark-key"></i>부하가 비교 기간과 다른 날</span>{/if}</p>
         <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}

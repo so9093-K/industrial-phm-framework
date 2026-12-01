@@ -23,7 +23,7 @@ export function changeFollowup(asset: string, focus: EvidenceFocus, replaying = 
   if (!focus.record.bindingId) return null;
   // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '이상 판정 기준 이하'로
   // 나올 수 있어(베어링 1-1의 72번째: 0.568 < 0.754), 대화와 반대로 읽혔다.
-  return {label: replaying ? "이 시점까지의 진동 비교" : "초기와 변화 구간의 진동 비교",
+  return {label: replaying ? "이 시점까지의 진동 비교" : "비교 기간과 변화 구간의 진동 비교",
     href: vibrationLinks(asset, focus.change).compare};
 }
 
@@ -66,13 +66,12 @@ export type ComparisonFinding = {
 };
 export function comparisonFinding(facts: {signal: string; unit: string | null; a: number | null; b: number | null;
   usable: number; outside: number | null; low: number | null; high: number | null;
-  condition?: string | null; when?: string | null}, names: {a: string; b: string} = {a: "초기", b: "특이사항 구간"}): ComparisonFinding | null {
+  condition?: string | null; when?: string | null}, names: {a: string; b: string} = {a: "비교 기간", b: "변화 구간"}): ComparisonFinding | null {
   const {signal, unit, a, b, usable, outside, low, high, condition = null, when = null} = facts;
   if (a === null || b === null) return null;
   const range = low === null || high === null ? null : {low, high};
-  // 문장은 사용자의 말로 쓴다. '초기'는 기록 처음 30%를 가리키는 시스템의 이름이라 문장에서는 '기록 초기',
-  // 비교한 기간은 이름(특이사항 구간) 대신 때(when: '1시간 15분 ~ 2시간 2분', '10월 4일 ~ 5일')로 말한다.
-  const before = names.a === "초기" ? "기록 초기" : names.a;
+  // 근거 문장은 비교한 기간을 이름(변화 구간) 대신 때(when: '1시간 15분 ~ 2시간 2분', '10월 4일 ~ 5일')로 말한다.
+  const before = names.a;
   const after = when ?? names.b;
   const band = range ? `${before} 값의 범위(${measure(range.low, null)}~${measure(range.high, unit)})` : `${before} 값의 범위`;
   // 차이는 화면에 보이는 두 중앙값의 자릿수에 맞춘다.

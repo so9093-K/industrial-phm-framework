@@ -22,6 +22,6 @@ def test_an_answer_naming_one_screen_links_that_screen() -> None:
 def test_the_same_current_comparison_is_run_not_pointed_to() -> None:
     offered = {
         "compare_same_load": "'같은 전류 범위 비교': 같은 전류 범위의 측정끼리 견준다.",
-        "open_compare": "'기간 비교' 화면: 초기와 특이사항 구간을 견준다.",
+        "open_compare": "'기간 비교' 화면: 비교 기간과 변화 구간을 견준다.",
     }
     assert mentioned_analysis("같은 전류 범위 비교를 해 보면 알 수 있습니다.", offered) is None

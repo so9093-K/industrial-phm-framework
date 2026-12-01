@@ -106,9 +106,9 @@
   </ValueAxis>
   <figcaption class="legend">
     <span><i class="key measured"></i>측정값</span>
-    {#if baseline?.median != null}<span><i class="key reference"></i>초기 수준</span>{/if}
-    {#if baseline?.low != null}<span><i class="key baseline"></i>초기 범위</span>{/if}
-    {#if change}<span><i class="key change"></i>특이사항 구간</span>{/if}
+    {#if baseline?.median != null}<span><i class="key reference"></i>비교 기준값</span>{/if}
+    {#if baseline?.low != null}<span><i class="key baseline"></i>비교 범위</span>{/if}
+    {#if change}<span><i class="key change"></i>변화 구간</span>{/if}
     {#if drawn.length}<span><i class="key estimate"></i>예측</span>{/if}
     {#if band}<span><i class="key band"></i>예측 범위</span>{/if}
     {#if paced && pace}<span><i class="key pace"></i>{pace.label}</span>{/if}

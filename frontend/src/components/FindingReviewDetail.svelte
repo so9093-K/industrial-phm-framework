@@ -78,12 +78,12 @@
             <StatusNotice kind="uncertain" message={"확인하지 못한 판단 근거: " + evidence.unread.map(part => PART[part]).join(" · ") + "."}
               actionLabel="판단 근거 다시 읽기" onAction={() => evidenceRevision++}/>
           {/if}
-          <p><strong>{evidence.name}</strong> · {evidence.at} · 이상 점수 {num(evidence.score.score, "기록 없음")} / 이상 판정 기준 {num(evidence.score.threshold, "기록 없음")}{evidence.score.exceeds === null ? "" : evidence.score.exceeds ? " · 이상 판정 기준 초과" : " · 이상 판정 기준 이하"}</p>
+          <p><strong>{evidence.name}</strong> · {evidence.at} · 이상 점수 {num(evidence.score.score, "기록 없음")} / 모델 기준선 {num(evidence.score.threshold, "기록 없음")}{evidence.score.exceeds === null ? "" : evidence.score.exceeds ? " · 모델 기준선 초과" : " · 모델 기준선 이하"}</p>
           <dl class="grounds" aria-label="판단 근거">
             {#if evidence.flow}<div><dt>언제부터</dt><dd>{evidence.flow.headline}{#if evidence.flow.earlier}<small>{evidence.flow.earlier}</small>{/if}</dd></div>{/if}
             {#if evidence.changes}<div><dt>얼마나</dt><dd>{evidence.changes.against} 대비
               {#each evidence.changes.rows as row, i (row.feature)}{i ? " · " : " "}{row.label} {measure(row.previous ?? 0, row.unit ?? null)} → {measure(row.current, row.unit ?? null)}{percent(row.relativePercent)}{/each}</dd></div>{/if}
-            {#if evidence.others.length}<div><dt>다른 모델</dt><dd>{#each evidence.others as other, i (other.name)}{i ? " · " : ""}{other.name} {ratio(other.score)}{other.score.exceeds === null ? "" : other.score.exceeds ? " · 이상 판정 기준 초과" : " · 이상 판정 기준 이하"}{/each}</dd></div>{/if}
+            {#if evidence.others.length}<div><dt>다른 모델</dt><dd>{#each evidence.others as other, i (other.name)}{i ? " · " : ""}{other.name} {ratio(other.score)}{other.score.exceeds === null ? "" : other.score.exceeds ? " · 모델 기준선 초과" : " · 모델 기준선 이하"}{/each}</dd></div>{/if}
             <div><dt>AI 해설</dt><dd>{#if evidence.ai}{evidence.ai.summary}<small>{evidence.ai.byAi ? "AI 해설 · 근거 확인됨" : "AI 없이 저장된 비교로 작성"}</small>{:else if evidence.unread.includes("ai")}해설을 읽지 못했습니다.{:else}아직 없습니다. 설비 화면에서 이 결과의 해설을 만들 수 있습니다.{/if}</dd></div>
           </dl>
         {:else}

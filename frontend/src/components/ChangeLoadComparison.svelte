@@ -7,7 +7,7 @@
 
   let {assetId, result, conversation, origin}: {assetId: string; result: LoadComparison; conversation: string; origin?: string} = $props();
   const periods = ["a","b"] as const;
-  const names = {a:"초기",b:"특이사항 구간"};
+  const names = {a:"비교 기간",b:"변화 구간"};
   function detail(row:Extract<LoadComparison,{status:"ready"}>):string {
     const url = new URL(assetTabUrl(assetId,"change","compare","history",row.series.channel),location.origin);
     const params = {

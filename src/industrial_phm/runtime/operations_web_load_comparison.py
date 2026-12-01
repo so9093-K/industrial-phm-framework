@@ -66,7 +66,7 @@ def read_load_comparison(
 def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     """The comparison as the chart in the conversation shows it, in the screen's words.
 
-    Numbers alone ('초기 중앙값': 221.94) were read past; the model answered from the card
+    Numbers alone ('비교 기준값': 221.94) were read past; the model answered from the card
     instead. Written as the chart reads ('221.9 → 226.2 V'), the answer starts from it.
     """
     if result["status"] != "ready":
@@ -84,9 +84,9 @@ def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     change = row["comparison"]["median_change"]
     return {
         "신호": row["label"],
-        f"초기 → 특이사항 구간 중앙값 ({condition} 중인 측정끼리)": (
+        f"비교 기간 → 변화 구간 중앙값 ({condition} 중인 측정끼리)": (
             f"{a['quantiles'][2]:.4g} → {b['quantiles'][2]:.4g}{unit}"
             f" ({abs(change):.3g}{unit} {'높음' if change > 0 else '낮음'})"
         ),
-        "측정 수": f"초기 {a['usable_count']:,}회, 특이사항 구간 {b['usable_count']:,}회",
+        "측정 수": f"비교 기간 {a['usable_count']:,}회, 변화 구간 {b['usable_count']:,}회",
     }

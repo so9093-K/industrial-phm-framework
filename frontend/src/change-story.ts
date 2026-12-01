@@ -93,7 +93,7 @@ const ratioText = (ratio: number) => ratio.toLocaleString("ko-KR", {minimumFract
 /** 초기(기록 처음 30%의 중앙값)와 비교한 크기 한 마디. 1.5배 이상이면 배수, 2/3 이하면 초기의 몇 %,
  * 그 사이면 차이와 비율. 온도처럼 0이 기준이 아닌 단위는 차이만 쓴다. 두 기간 비교처럼 기준 이름이
  * 다르면 name으로 바꾼다(예: '기간 A의 약 2배'). */
-export function versusStart(value: number, reference: number | null, unit: string | null, name = "초기"): string | null {
+export function versusStart(value: number, reference: number | null, unit: string | null, name = "비교 기준값"): string | null {
   if (reference === null) return null;
   const ratio = !TEMPERATURE.test(unit ?? "") && reference > 0 && value > 0 ? value / reference : null;
   if (ratio !== null && ratio >= 1.5) return name + "의 약 " + ratioText(ratio) + "배";
@@ -122,8 +122,8 @@ export function lastNumber(facts: ChangeFacts, value: number, caption: string): 
 export function changeNumbers(facts: ChangeFacts, spanCaption: string | null = null): {before: ChangeNumber; after: ChangeNumber} | null {
   if (facts.reference === null || facts.typical === null) return null;
   return {
-    before: {caption: "초기 · 기록 처음 30%", value: amount(facts.reference, facts.unit), note: null},
-    after: {caption: spanCaption ? "특이사항 구간 · " + spanCaption : "특이사항 구간", value: amount(facts.typical, facts.unit),
+    before: {caption: "비교 기간 · 기록 처음 30%", value: amount(facts.reference, facts.unit), note: null},
+    after: {caption: spanCaption ? "변화 구간 · " + spanCaption : "변화 구간", value: amount(facts.typical, facts.unit),
       note: versusStart(facts.typical, facts.reference, facts.unit)},
   };
 }

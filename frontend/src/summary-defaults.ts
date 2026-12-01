@@ -46,7 +46,7 @@ export function relationPair(found: RecordFindings, ids: string[]):
   const offered = (channel: string | undefined) => channel !== undefined && ids.includes(channel);
   const periods = first ? departurePeriods(first, found.baseline, found.bucketSeconds) : null;
   const label = (channel: string) => found.signals.find(row => row.channel === channel)?.label ?? channel;
-  const during = periods ? " 기간 A는 변화를 판단한 기록 처음 30%, 기간 B는 특이사항 구간입니다." : "";
+  const during = periods ? " 기간 A는 변화를 판단한 기록 처음 30%, 기간 B는 변화 구간입니다." : "";
   if (first && main && first.channel !== main.channel && offered(first.channel) && offered(main.channel)
     && sameRecordPlace(first.context, main.context)) {
     // The change and the current share a place, so its level is one of this current's levels.
@@ -117,7 +117,7 @@ export function isHanded(spans: Spans | null, handed: Spans | null): boolean {
   return !!spans && !!handed && spans.a.from === handed.a.from && spans.a.to === handed.a.to
     && spans.b.from === handed.b.from && spans.b.to === handed.b.to;
 }
-export const VIBRATION_SUMMARY_NOTE = "초기는 기록 처음 30%, 특이사항 구간은 모니터링 화면의 특이사항과 같은 기간입니다.";
+export const VIBRATION_SUMMARY_NOTE = "비교 기간은 기록 처음 30%, 변화 구간은 모니터링 화면의 특이사항과 같은 기간입니다.";
 
 /** 진동 탭을 바로 열었을 때의 기본값: 상태 요약이 앞세우는 진동 변화와 같은 특징과 기간(판단에 쓴
  * 기록 처음 30%를 A, 변화 구간을 B), 그리고 같은 측정에서 함께 달라진 특징 하나. 다른 모델 연결의

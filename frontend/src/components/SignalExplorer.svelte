@@ -554,7 +554,7 @@
     {/if}
     <nav class="continue" aria-label="이 신호로 이어서 보기">
       <span>이 신호로 이어서 보기</span>
-      <a href={linkTo(assetTabUrl(assetId, "anomaly", "baseline", null, selectedChannel), {})}>초기 범위 이탈 보기 →</a>
+      <a href={linkTo(assetTabUrl(assetId, "anomaly", "baseline", null, selectedChannel), {})}>비교 범위 이탈 보기 →</a>
       <a href={linkTo(assetTabUrl(assetId, "change", "compare", "history", selectedChannel), picked&&periodsBefore(picked)?periodParams(periodsBefore(picked)!):{})}>두 기간 비교 →</a>
       <a href={linkTo(assetTabUrl(assetId, "outlook", null, "history", selectedChannel), {})}>전망 →</a>
     </nav>
