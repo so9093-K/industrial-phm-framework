@@ -15,8 +15,9 @@
   import {readVibrationSummary,vibrationDefault} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
   import {plainLabel} from "../change-story";
-  import {rangeEvidence} from "../change-evidence";
-  import ComparisonValues from "./ComparisonValues.svelte";
+  import {comparisonFinding} from "../change-evidence";
+  import ComparisonFinding from "./ComparisonFinding.svelte";
+  import {measure} from "../chart-axis";
   import {
     FeatureEvidenceUnavailable,loadFeatureSource,loadFeatureProfile,preferredFeature,
     type FeatureSource,type FeatureProfile,
@@ -150,9 +151,10 @@
     const read:FeatureProfile|null=profile;
     if(!read)return null;
     // 초기와 견준 배수는 관제·조사 화면의 '지금' 값 하나로만 말한다. 중앙값의 배수를 더하면 같은 변화에 배수가 둘이 된다.
-    const outside=rangeEvidence({usable:read.b.usable,outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null,
-      unit:read.unit??null},names);
-    return {outside};
+    const signal=plainLabel(source?.features.find(item=>item.id===read.featureId)?.label??read.featureId,read.featureId);
+    const finding=comparisonFinding({signal,unit:read.unit??null,a:read.a.median,b:read.b.median,usable:read.b.usable,
+      outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null},names);
+    return {finding};
   });
 
   exposeAnalysis(() => {
@@ -213,11 +215,10 @@
       <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={message} />
     {:else if profile}
       <section class="evidence">
-        {#if profile.a.median !== null && profile.b.median !== null}
-          <ComparisonValues caption="측정 중앙값" {names} a={label(profile.a.median)+(profile.unit?" "+profile.unit:"")}
-            b={label(profile.b.median)+(profile.unit?" "+profile.unit:"")}/>
+        {#if facts?.finding && profile.a.median !== null && profile.b.median !== null}
+          <ComparisonFinding finding={facts.finding} {names} a={measure(profile.a.median, profile.unit ?? null)}
+            b={measure(profile.b.median, profile.unit ?? null)}/>
         {/if}
-        {#if facts?.outside}<p class="comparison-fact">{facts.outside}</p>{/if}
         <div class="comparison-plots"><div>
         <AcquisitionPeriodTrend {source} feature={profile.featureId} spans={profile.spans} {names} {usual}/>
         </div><div>
@@ -262,7 +263,6 @@
 <style>
   .comparison-plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6);align-items:start;margin-block:var(--space-3)}
   .comparison-plots>div{min-width:0}
-  .comparison-fact{margin:var(--space-2) 0 0;line-height:1.6}
   @media(max-width:1000px){.comparison-plots{grid-template-columns:minmax(0,1fr)}}
   .acquisition{min-width:0}.context{color:var(--color-ink-muted);overflow-wrap:anywhere}
   .ranges{display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);margin-block:var(--space-3)}

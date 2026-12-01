@@ -264,7 +264,9 @@
     </div></div>
     {#if analyzed.pattern.scored && coverage}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
-        <p class="result-statement">{analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}에서 세 상의 균형이 비교 기간과 다름 (3상 패턴 이탈)</p>
+        <!-- 현상(세 상의 균형이 비교 기간과 달랐나) → 근거(몇 개 시점 중 몇 개) 순서로 읽는다. -->
+        <p class="result-statement">{coverage.different ? "분석 기간에 세 상의 균형이 비교 기간과 다른 시점이 있습니다." : "분석 기간의 세 상 균형은 비교 기간과 같은 범위입니다."}</p>
+        <p class="evidence">분석 기간 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : "(" + measured(analyzed.pattern.percent, "%") + ")"}에서 R·S·T상의 전류·전압 분포가 비교 기간 범위를 벗어났습니다 (3상 패턴 이탈).</p>
         <div class="coverage-bar" aria-hidden="true">
           {#each coverageRows as row (row.tone)}{#if row.count > 0}<i class={row.tone} style:flex-grow={row.count}></i>{/if}{/each}
         </div>
@@ -406,6 +408,7 @@
   p { margin: 0; overflow-wrap: anywhere; }
   .context { color: var(--color-ink-muted); font-size: var(--font-small); }
   .coverage { display:grid;gap:var(--space-2); }
+  .coverage .evidence { margin:0 0 var(--space-2); }
   .coverage-bar { display:flex;height:8px;overflow:hidden;border-radius:4px;background:var(--color-surface-selected); }
   .coverage-bar i { flex-basis:0; }
   .coverage ul { list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;font-size:var(--font-small); }

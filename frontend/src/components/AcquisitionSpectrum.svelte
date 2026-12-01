@@ -178,7 +178,9 @@
       <!-- 크기는 RMS 화면들이 말한다. 이 화면은 어느 주파수에서 커졌는지를 먼저 보인다. -->
       {#if result&&channel&&band}
       <div class="spectrum-facts band-share" aria-label={channel.label+" 기간 비교 결과"}>
-        <p><strong>{frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz</strong><span>{channel.label} 에너지에서 이 대역이 차지하는 비중</span></p>
+        <!-- 현상 한 문장(어느 대역의 몫이 얼마나 커졌나)을 먼저, 두 막대는 그 근거다. -->
+        <p class="result-statement">{frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz 대역이 {channel.label} 에너지에서 차지하는 비중이
+          {names.a} {measure(band.a*100,"%")}에서 {names.b} {measure(band.b*100,"%")}로 {band.b>=band.a?"커졌습니다.":"작아졌습니다."}</p>
         {#each PERIODS as name(name)}<div class={"share-row "+name}>
           <b>{names[name]}</b><span class="track"><i style:width={band[name]*100+"%"}></i></span><strong>{measure(band[name]*100,null)}%</strong>
         </div>{/each}
@@ -213,7 +215,7 @@
       {#if selectionNotice}<p class="selection-notice" role="status">{selectionNotice}</p>{/if}
       <div class="spectrum-investigation" class:measurement-view={viewMode==="measurement"}>
         <section class="spectrum-curve" aria-label={viewMode==="measurement"?"선택 측정의 스펙트럼":"두 기간의 평균 스펙트럼"}>
-          <h3>{viewMode==="measurement"?(selected===null?"측정을 선택하세요":selected+"회에서 보이는 주파수"):"두 기간의 평균 스펙트럼"}</h3>
+          <h3>{viewMode==="measurement"?(selected===null?"측정을 선택하세요":selected+"번째 측정의 주파수"):"두 기간의 평균 스펙트럼"}</h3>
           {#if plotSeries.length}
             <FrequencyPlot frequencies={viewMode==="measurement"?waterfall!.frequencies:result.frequencies} series={plotSeries} {domain} {band}
               height={viewMode==="measurement"?240:150} floor={viewMode==="measurement"||decibel?-60:0}
@@ -276,9 +278,7 @@
   .spectrum-facts{flex:1 1 500px;display:grid;gap:var(--space-1);align-items:start;max-width:760px}
   .period-controls{margin-left:auto;max-width:100%;display:grid;justify-items:end;gap:var(--space-1)}.period-controls p{margin:0;font-size:var(--font-label);color:var(--color-ink-muted)}
   .period-controls :global(.analysis-controls>button){padding:var(--space-2) var(--space-3);font-size:var(--font-small)}
-  .spectrum-facts>p{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--space-3);margin:0 0 var(--space-1)}
-  .spectrum-facts>p strong{font-size:var(--font-section);font-variant-numeric:tabular-nums}
-  .spectrum-facts>p span{color:var(--color-ink-muted);font-size:var(--font-small)}
+  .spectrum-facts>p{margin:0 0 var(--space-2)}
   .share-row{display:grid;grid-template-columns:7.5rem minmax(0,1fr) 3.8rem;align-items:center;gap:var(--space-2);font-size:var(--font-small)}
   .share-row strong{text-align:right;font-variant-numeric:tabular-nums}.track{height:9px;background:var(--color-surface-selected);border-radius:3px;overflow:hidden}
   .track i{display:block;height:100%;background:var(--color-ink-muted)}.b .track i{background:var(--color-action)}

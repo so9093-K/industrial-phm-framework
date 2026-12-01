@@ -5,6 +5,7 @@
   import {movePosition} from "../plot-selection";
   import {num} from "../format";
   import {measure, tickLabel, yTicks} from "../chart-axis";
+  import {object} from "../change-story";
   import {isTimeWindow, type ModelBinding, type StepPointer} from "../model-evidence";
   import {changeScores, drawTrend, initialScore, scoreMedian, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
   import type {ChangeRef} from "../analysis-chat";
@@ -29,16 +30,18 @@
   });
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
   const changeExceeded = $derived(changeJudged.filter(point=>point.exceeds).length);
-  // '측정 48회 중 2회 임계값 초과' · 시간 구간 모델은 분석한 구간 수로 센다.
+  // 근거 한 문장: 무엇을 몇 번 셌는지와 그것이 무슨 뜻인지(모델이 이상으로 판정). 시간 구간 모델은 분석 횟수로 센다.
   function judgedText(judged: number, over: number): string {
     const counted = (change?.kind === "history" ? "분석 " : "측정 ") + judged + "회";
-    // 임계값을 넘은 측정이 무슨 뜻인지(모델이 이상으로 판정)를 앞에, 수치는 괄호에 둔다.
-    return over ? counted + " 중 " + over + "회를 모델이 이상으로 판정 (임계값 " + num(threshold) + " 초과)"
-      : counted + " 모두 임계값 이하 (모델이 이상으로 판정한 측정 없음)";
+    return over ? counted + " 중 " + over + "회(" + Math.round(over / judged * 1000) / 10 + "%)가 임계값 " + object(num(threshold)) + " 넘어 모델이 이상으로 판정했습니다."
+      : counted + " 모두 임계값 " + num(threshold) + " 아래여서 모델이 이상으로 판정한 측정은 없습니다.";
   }
   // 같은 모델이 기록 처음 30%에 매긴 점수(중앙값)와 변화 구간의 점수: 기준을 넘지 않아도 모델이 반응했는지 보인다.
   const usual = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? initialScore(current.points, inChange) : null; });
   const changeLevel = $derived(scoreMedian(changeJudged));
+  // 현상 한 문장: 이상 점수가 초기보다 어느 쪽으로 달라졌나.
+  const phenomenon = $derived(usual === null || changeLevel === null ? null
+    : changeLevel > usual ? "이상 점수가 초기보다 높아졌습니다." : changeLevel < usual ? "이상 점수가 초기보다 낮아졌습니다." : "이상 점수가 초기와 같습니다.");
   const eventStarts = $derived.by(() => {
     const read: ScoreTrend | null = trend;
     return new Map(read?.points.map(point => [point.pointer.position, point.eventStart]));
@@ -208,9 +211,10 @@
     {#if inChange}
       <div class="change-score">
         <div>
-          {#if changeJudged.length && usual !== null && changeLevel !== null}
-            <p class="result-statement">특이사항 구간 {judgedText(changeJudged.length, changeExceeded)}</p>
-            <p class="context">이상 점수 중앙값 · 초기 {num(usual)} → 특이사항 구간 {num(changeLevel)} · 학습 기간과 다를수록 높은 점수{trend.truncated ? " · 읽은 점수만" : ""}</p>
+          {#if changeJudged.length && phenomenon}
+            <p class="result-statement">{phenomenon}</p>
+            <p class="context">중앙값 초기 {num(usual)} → 특이사항 구간 {num(changeLevel)} · 점수가 높을수록 학습 기간의 측정과 다릅니다{trend.truncated ? " · 읽은 점수만" : ""}</p>
+            <p class="evidence">특이사항 구간 {judgedText(changeJudged.length, changeExceeded)}</p>
           {:else}
             <p class="result-statement">{changeJudged.length
               ? (trend.truncated ? "읽은 점수 중 " : "특이사항 구간 ")+judgedText(changeJudged.length, changeExceeded)
@@ -356,6 +360,7 @@
 
 <style>
   .change-score { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 16px; }
+  .change-score .evidence { margin:var(--space-2) 0 0; }
   .scope-toggle { display:flex;gap:4px;flex-wrap:wrap; }
   .scope-toggle .ui-button[aria-pressed="true"] { background:var(--color-surface-selected);color:var(--color-action); }
   .score-cursor{outline-offset:3px;border-radius:3px}.score-cursor:focus-visible{outline:2px solid var(--color-action)}

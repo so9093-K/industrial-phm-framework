@@ -6,11 +6,12 @@
   import {observationSnapshot} from "../observation-context";
   import AnalysisControls from "./AnalysisControls.svelte";
   import SourceIdentity from "./SourceIdentity.svelte";
-  import ComparisonValues from "./ComparisonValues.svelte";
+  import ComparisonFinding from "./ComparisonFinding.svelte";
+  import {measure} from "../chart-axis";
   import RangeCompare from "./RangeCompare.svelte";
   import {systemUrl} from "../routes";
   import {countShare} from "../analysis-messages";
-  import {rangeEvidence} from "../change-evidence";
+  import {comparisonFinding} from "../change-evidence";
   import {focusFrom, focusParams} from "../signal-selection";
   import {comparisonDefault, defaultChannel, readSummary} from "../summary-defaults";
   import {onMount} from "svelte";
@@ -64,14 +65,13 @@
   function facts(row: ProfileSeries, unit: string | null) {
     const a = row.periods.a, b = row.periods.b, qa = a.quantiles;
     const condition = level !== null && operation ? bandName(operation.names, level) : null;
-    // 같은 운전 수준끼리 견준 범위는 그 조건을 이름에 붙인다. 전망 화면의 초기 범위(모든 운전 수준)와 다른 범위다.
-    const outside = rangeEvidence({usable: b.usable, outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null,
-      unit, percent: row.outsidePercent}, condition ? {a: condition + " 중 " + names.a, b: names.b} : names);
+    const finding = comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
+      outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, percent: row.outsidePercent, condition}, names);
     // 측정 수 기준 비율이다. 두 기간에서 10%p 넘게 다르면 값 차이에 운전 여부 차이가 섞였을 수 있다.
     const low = a.lowCurrent !== null && b.lowCurrent !== null && a.usable && b.usable
       && Math.abs(a.lowCurrent / a.usable - b.lowCurrent / b.usable) >= 0.1
       ? "전류 1 A 미만 측정 · " + names.a + " " + countShare(a.lowCurrent, a.usable) + " · " + names.b + " " + countShare(b.lowCurrent, b.usable) : null;
-    return {condition, outside, low};
+    return {condition, finding, low};
   }
 
   function loadPeriodUrl(fallback: Periods): Periods {
@@ -348,9 +348,8 @@
         <section class="series" aria-label={"데이터 출처 " + row.source}>
           {#if result.series.length > 1}<SourceIdentity id={row.source} name={sources_?.get(row.source)} pointId={row.point} interpretationId={row.interpretation} among={result.series.map(each=>each.source)}/>{/if}
           {#if row.periods.a.median !== null && row.periods.b.median !== null}
-            <ComparisonValues caption={told.condition ? told.condition+" 중 측정의 중앙값" : "측정 중앙값"} {names}
-              a={num(row.periods.a.median)+(unit?" "+unit:"")} b={num(row.periods.b.median)+(unit?" "+unit:"")}/>
-            {#if told.outside}<p class="fact">{told.outside}</p>{/if}
+            {#if told.finding}<ComparisonFinding finding={told.finding} {names}
+              a={measure(row.periods.a.median, unit)} b={measure(row.periods.b.median, unit)}/>{/if}
             {#if told.low}<p class="fact">{told.low}</p>{/if}
           {:else}<StatusNotice kind="uncertain" title="두 기간의 차이를 계산할 값이 부족합니다" message="기간별 측정 수와 품질을 확인하세요."/>{/if}
           <RangeCompare a={row.periods.a.quantiles} b={row.periods.b.quantiles} histogram={row.histogram} {unit} label={signalName(names_, row.channel)} names={names} />
