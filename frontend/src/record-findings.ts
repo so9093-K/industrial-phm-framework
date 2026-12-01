@@ -234,7 +234,7 @@ export function shiftText(operation: Operation, shift: NonNullable<FoundInterval
     + (shift.baseline ? " · 처음 30%에는 " + percent(shift.baseline[band]) : "");
 }
 /** 부하별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
-export function shareChanges(operation: LevelNames, shift: NonNullable<FoundInterval["operation"]>): {name: string; before: number; after: number}[] {
+export function shareChanges(operation: LevelNames, shift: Pick<NonNullable<FoundInterval["operation"]>, "interval" | "baseline">): {name: string; before: number; after: number}[] {
   const before = shift.baseline, after = shift.interval;
   if (!before || !after || before.length !== after.length) return [];
   return after.map((share, band) => ({name: bandName(operation, band), before: before[band], after: share}))

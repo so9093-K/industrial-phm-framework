@@ -133,8 +133,8 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}부하가 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
-    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
+  <header class="headline"><div><h2>{#if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
+    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval)+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
       <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
       {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
@@ -148,8 +148,9 @@
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
   <div class="toolbar">{#if canZoom}<div class="choices" role="group" aria-label="그래프 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>전체 기록</button><button type="button" aria-pressed={zoomed && range.from === window.from && range.to === window.to} onclick={() => { zoomed = true; centeredAt = null; }}>변화 구간</button></div>{/if}
     {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
+    <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
-      <li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li><li><i class="change-key"></i>변화 구간</li>
+      {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
       {#if focused.halves}<li><i class="half-key"></i>구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
@@ -161,7 +162,7 @@
         {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
       <TrendChart group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
-        reference={chart.main===focused?focused.values?.before??null:null} band={chart.main===focused?focused.usual:null}
+        reference={chart.main===focused&&!focused.shares?focused.values?.before??null:null} band={chart.main===focused&&!focused.shares?focused.usual:null}
         marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:280):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
         guide={cursor ?? (selected === null ? changePoint : null)} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>

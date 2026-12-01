@@ -1,7 +1,7 @@
 /** 선택한 변화의 맥락과 두 기간 비교의 범위 이탈 요약. */
 import {countShare} from "./analysis-messages.ts";
 import {quantityName, rise, subject, topic} from "./change-story.ts";
-import {findingLinks, relatedSignalHref, type FoundInterval, type RecordFindings} from "./record-findings.ts";
+import {findingLinks, relatedSignalHref, shareChanges, type FoundInterval, type LevelNames, type RecordFindings} from "./record-findings.ts";
 import {vibrationLinks, type VibrationChange, type VibrationFindings} from "./vibration-findings.ts";
 import {measure, significant} from "./chart-axis.ts";
 
@@ -92,4 +92,20 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
       : `${lead} 중 ${count(outside)}개(${percent})가 ${band}를 벗어났습니다.`;
   }
   return {headline, condition, a: measure(a, unit), b: measure(b, unit), evidence};
+}
+
+/** 부하(전류)를 모든 운전 단계에 걸쳐 견준 결과. 정지와 여러 단계를 섞은 값의 범위는 무엇이든 품어
+ * '범위 안'이 되므로, 운전 단계마다 머문 시간의 비율이 얼마나 옮겨 갔는지로 말한다(공기압축기 1337:
+ * 약 150 A 운전 64% → 15%). */
+export function loadFinding(levels: LevelNames, shares: {a: number[]; b: number[]},
+  medians: {a: number | null; b: number | null}, unit: string | null): ComparisonFinding | null {
+  const {a, b} = medians;
+  if (a === null || b === null) return null;
+  const moved = shareChanges(levels, {baseline: shares.a, interval: shares.b}).slice(0, 2);
+  const pct = (share: number) => Math.round(share * 100) + "%";
+  const clauses = moved.map((row, index) => `${row.name} 비중이 ${pct(row.before)}에서 ${pct(row.after)}로 `
+    + (row.after < row.before ? (index < moved.length - 1 ? "줄고" : "줄었습니다.") : (index < moved.length - 1 ? "늘고" : "늘었습니다.")));
+  const gap = displayed(b) - displayed(a);
+  return {headline: gap === 0 ? "부하는 비교 기간과 같습니다." : gap < 0 ? "부하가 줄었습니다." : "부하가 늘었습니다.",
+    condition: null, a: measure(a, unit), b: measure(b, unit), evidence: clauses.length ? clauses.join(", ") : null};
 }

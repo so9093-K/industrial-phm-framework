@@ -20,15 +20,19 @@ type Activity = {id: string; name: string; title: string; detail: string; href: 
 export type ChangeActivity = Activity & {kind: "change"; assetId: string; change: FleetChange; question: MonitorQuestion | null};
 export type MonitorActivity = ChangeActivity | (Activity & {kind: "alert" | "analysis"});
 
-/** The activity and the graph use the same visible representative change: the first signal change
- * in the order the findings come in, which is the change every screen of the asset starts from (a
- * change still going comes first). The change of operation it falls in goes with it (`during`), so
- * the card states both; a change of operation leads only when no signal changed. */
+/** The activity and the graph use the same visible representative change: the first change in the
+ * order the findings come in, which is the change every screen of the asset starts from (a change
+ * still going comes first; days the equipment ran differently come before the value changes inside
+ * them). A signal change carries the change of operation it falls in (`during`), so the card states
+ * both. */
 export function monitorLead(changes: FleetChange[], until: number | null): FleetChange | null {
   if (until === null) return null;
   const visible = changes.filter(change => change.from <= until);
   const operations = visible.filter(change => change.kind === "operation");
-  const lead = visible.find(change => change.kind !== "operation") ?? operations.at(-1);
+  // 운전이 달라진 날들이 찾은 순서의 처음이면(그 안에서 값이 달라졌으면) 그 날들이 대표다.
+  const head = changes[0];
+  const lead = head?.kind === "operation" && head.from <= until ? head
+    : visible.find(change => change.kind !== "operation") ?? operations.at(-1);
   if (!lead) return null;
   const during = lead.kind === "operation" ? null
     : operations.find(change => change.from <= lead.to && change.to >= lead.from) ?? null;

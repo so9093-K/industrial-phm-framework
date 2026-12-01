@@ -10,7 +10,7 @@
   import RangeCompare from "./RangeCompare.svelte";
   import {systemUrl} from "../routes";
   import {countShare} from "../analysis-messages";
-  import {comparisonFinding} from "../change-evidence";
+  import {comparisonFinding, loadFinding} from "../change-evidence";
   import {focusFrom, focusParams} from "../signal-selection";
   import {comparisonDefault, defaultChannel, readSummary} from "../summary-defaults";
   import {onMount} from "svelte";
@@ -66,7 +66,11 @@
     const condition = level === null || !operation ? null : level === 0
       ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
       : `전류 ${bandName(operation.names, level).replace(/ 운전$/, "")}인 운전 상태에서 비교`;
-    const finding = comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
+    // 부하 전류를 모든 운전 단계에 걸쳐 견주면 결과는 단계마다 머문 시간이 어떻게 옮겨 갔는지다.
+    const load = level === null && operation?.shares.a && operation.shares.b && row.source === operation.sourceId
+      && (row.point ?? null) === operation.pointId && (row.channel === operation.label || signalName(names_, row.channel) === operation.label)
+      ? loadFinding(operation.names, {a: operation.shares.a, b: operation.shares.b}, {a: a.median, b: b.median}, unit) : null;
+    const finding = load ?? comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
       outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, condition,
       // 문장에서는 비교한 기간을 이름 대신 날짜로 말한다('10월 4일 ~ 10월 5일 측정값 …').
       when: periods ? (dayText(periods.b.from) === dayText(periods.b.to) ? dayText(periods.b.from) : dayText(periods.b.from) + " ~ " + dayText(periods.b.to)) : null}, names);

@@ -1378,7 +1378,7 @@ def _record_findings(
                 else None,
             }
         )
-    shown += _operation_intervals(operations, by_key, named)
+    shown = _operation_first(shown, _operation_intervals(operations, by_key, named))
     for item in shown:
         owned = {
             key: item[key]
@@ -1427,6 +1427,32 @@ def _record_findings(
                 _findings_cache.pop(previous, None)
     _findings_cache[key] = (summary, body)
     return body
+
+
+def _operation_first(
+    signals: list[dict[str, Any]], operations: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The findings in the order every screen reads them, the first standing for the record.
+
+    When the first signal change lies inside days the equipment ran differently, those days
+    come first: values compared at one level are part of that change. 공기압축기 1337 ran at
+    about 150 A for 64% of its reference days and 15% from 25 November; the change the record
+    led with was the phase current at the 76 A level inside those days (93 → 74 A).
+    """
+    lead = signals[0] if signals else None
+    covering = next(
+        (
+            item
+            for item in operations
+            if lead is not None
+            and datetime.fromisoformat(item["start"]) <= datetime.fromisoformat(lead["start"])
+            and datetime.fromisoformat(lead["end"]) <= datetime.fromisoformat(item["end"])
+        ),
+        None,
+    )
+    if covering is None:
+        return [*signals, *operations]
+    return [covering, *signals, *(item for item in operations if item is not covering)]
 
 
 def _operation_intervals(

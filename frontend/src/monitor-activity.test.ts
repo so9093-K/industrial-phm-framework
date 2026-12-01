@@ -24,7 +24,7 @@ test("a replay entry follows the graph range and keeps its bounded question scop
   assert.equal(href.searchParams.get("acquisition_until"), "95");
 });
 
-test("the card leads with the first signal change the findings name, with the change of operation it falls in", () => {
+test("the card leads with the first change the findings name; a signal change carries the change of operation it falls in", () => {
   const day = 86_400_000;
   const signal = (key: string, from: number, to: number): FleetChange => ({key, channel: key, label: key, from, to, up: true, before: 1, after: 2});
   const operation: FleetChange = {...signal("load", 11 * day, 21 * day), kind: "operation"};
@@ -35,6 +35,11 @@ test("the card leads with the first signal change the findings name, with the ch
   assert.equal(lead.during?.key, "load");
   assert.equal(monitorLead([later, operation], 30 * day)!.during, null);
   assert.equal(monitorLead([operation], 30 * day)!.kind, "operation");
+  // 값의 변화가 운전이 달라진 날들 안에 있으면 찾은 순서가 그 날들을 앞에 둔다(공기압축기 1337).
+  const covering = monitorLead([operation, first, later], 30 * day)!;
+  assert.equal(covering.kind, "operation");
+  assert.equal(covering.during, null);
+  assert.equal(monitorLead([operation, first], 15 * day)!.kind, "operation");
   assert.equal(monitorLead([first, later], 20 * day)!.from, first.from);
   assert.equal(monitorLead([later, first], 20 * day)!.from, first.from, "재생 위치 뒤의 변화는 아직 고르지 않는다");
 });

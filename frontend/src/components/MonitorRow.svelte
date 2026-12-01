@@ -68,7 +68,8 @@
     && analyzed < until - (group.axis === "time" ? (group.bucketMs ?? 60_000) * 1.5 : 1));
   // Use the synchronized server observation that selected the representative axis.
   const now = $derived(lead?.current ?? null);
-  const shownBefore = $derived(now?.reference ?? lead?.before ?? null);
+  // 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라 기준선으로 긋지 않는다.
+  const shownBefore = $derived(lead?.kind === "operation" ? null : now?.reference ?? lead?.before ?? null);
   const shownAfter = $derived(now?.value ?? lead?.after ?? null);
   const vibrationChange = $derived.by(() => {
     if (!rms || !lead || lead.kind === "operation") return null;
@@ -152,7 +153,7 @@
                 <span>{vibrationChange.direction} 방향의 흔들림은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
               {/if}
             {:else}
-              <span class="change-head"><strong>{lead.kind === "operation" ? "부하가 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong></span>
+              <span class="change-head"><strong>{lead.kind === "operation" ? (lead.up ? "부하가 늘었습니다." : "부하가 줄었습니다.") : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong></span>
               <span class="change-values">
                 {#if lead.kind === "operation"}
                   {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
