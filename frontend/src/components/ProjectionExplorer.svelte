@@ -29,7 +29,8 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {quantityName} from "../change-story";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -45,6 +46,20 @@
   let resultState: State = $state("empty");
   let options: Options | null = $state(null);
   let projection: Projection | null = $state(null);
+  /** 전망 화면의 현상 한 문장: 기준을 골랐으면 언제 닿는지, 아니면 예측값이 어디쯤인지. */
+  function projectionHeadline(p: Projection): string | null {
+    const unit = p.unit ?? names.get(p.channel)?.unit ?? null;
+    const current = p.scenarios.find(item => item.id === "current") ?? p.scenarios[0];
+    for (const [key, name] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
+      const value = p.conditions[key];
+      if (value === null) continue;
+      return reachSentence(name + " " + measure(value, unit), reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline);
+    }
+    if (!p.future.length) return null;
+    const values = p.future.map(row => row.estimate);
+    return "앞으로 " + HORIZON_LABEL[p.horizon] + " " + quantityName(signalName(names, p.channel)) + " 예측값은 "
+      + measure(Math.min(...values), null) + "~" + measure(Math.max(...values), unit) + "입니다.";
+  }
   let error = $state("");
   let horizonNotice = $state("");
   let selectionLoading = $state(false);
@@ -334,7 +349,9 @@
         scenarios:projection.scenarios,checks:projection.reachChecks??[]}) ?? forecastMessage({
           last:projection.history?.at(-1)?.value??null,start:projection.future[0].estimate,end:projection.future.at(-1)!,unit:projection.unit??names.get(projection.channel)?.unit??null,
           horizon:clock(projection.future.at(-1)!.at),checks:projection.checks??[]})}
+      {@const headline=projectionHeadline(projection)}
       <section class="result" aria-labelledby="projection-result-title">
+        {#if headline}<p class="result-statement">{headline}</p>{/if}
         <div class="result-head">
           <h3 id="projection-result-title">{signalName(names, projection.channel)} · 앞으로 {HORIZON_LABEL[projection.horizon]} 전망</h3>
           <span class="intro">마지막 측정 {clockText(Date.parse(projection.record.last))}</span>

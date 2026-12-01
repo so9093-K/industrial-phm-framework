@@ -127,8 +127,10 @@
 <section class="timeline" aria-label="특이사항">
   <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식이 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
-    {#if measurementMap}<MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/>{/if}
     <div class="head-tools">
+      <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
+      {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
+        <div class="schematic-pop"><MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/></div></details>{/if}
       <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
       {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
@@ -204,6 +206,8 @@
   .timeline{display:grid;gap:var(--space-3);min-width:0}
   .dock{display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
   .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+  .schematic{position:relative;align-self:center;font-size:var(--font-label);color:var(--color-action)}.schematic summary{cursor:pointer}
+  .schematic-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
   .ai-toggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-action);font-size:var(--font-small);font-weight:650}
   .ai-toggle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   .ai-toggle[aria-pressed="true"]{background:var(--color-action);border-color:var(--color-action);color:var(--color-action-ink)}

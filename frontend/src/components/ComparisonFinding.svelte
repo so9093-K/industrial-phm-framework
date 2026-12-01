@@ -21,7 +21,8 @@
   .condition { margin: 0; color: var(--color-ink-muted); font-size: var(--font-small); }
   dl { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 28px; margin: var(--space-2) 0 0; }
   dt { color: var(--color-ink-muted); font-size: var(--font-label); }
-  dd { margin: 0; font-size: var(--font-result); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  /* 숫자는 현상 문장보다 작게: 문장이 먼저 읽히고 숫자는 그 근거다. */
+  dd { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
   dd.after { color: var(--color-action); }
   .arrow { align-self: end; padding-bottom: .35em; color: var(--color-ink-muted); }
   .evidence { margin: var(--space-2) 0 0; }

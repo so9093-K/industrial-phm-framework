@@ -150,7 +150,8 @@
       target.searchParams.set("vibration_feature",change.feature);
       target.searchParams.set("acq_forecast_feature",change.feature);
       target.searchParams.set("spectrum_channel",change.feature.slice(8,change.feature.lastIndexOf(".")));
-      target.searchParams.set("vibration_at",String(change.from));
+      // 분석 탭이 처음 여는 측정은 특이사항의 마지막 측정(지금 값)이다. 시작점은 그래프의 점선이 표시한다.
+      target.searchParams.set("vibration_at",String(change.to));
       if(measured.bindingId)target.searchParams.set("acquisition_binding",measured.bindingId);
       if(measured.sourceId)target.searchParams.set("acquisition_source",measured.sourceId);
       target.searchParams.set("acq_relation_x",change.feature);

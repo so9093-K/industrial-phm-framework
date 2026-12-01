@@ -23,3 +23,10 @@ test("values keep three significant digits and ticks stay short", () => {
   // 2.5 간격 눈금은 반올림하지 않는다(222.5가 223이 되면 간격이 들쭉날쭉해 보인다).
   assert.equal(tickLabel(222.5, null), "222.5");
 });
+
+test("a short chart keeps its value labels apart", () => {
+  // 76 높이 그래프에 10~60 A: 여섯 눈금이 11 간격으로 겹쳤다. 하나씩 걸러 20 넘게 띄운다.
+  const ticks = yTicks(5, 65, 0, 76, 5);
+  assert.ok(ticks.length >= 2);
+  for (let i = 1; i < ticks.length; i++) assert.ok(Math.abs(ticks[i].y - ticks[i - 1].y) >= 20);
+});

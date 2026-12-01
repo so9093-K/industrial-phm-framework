@@ -157,13 +157,13 @@
                   <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
                 {/if}
                 <small>
-                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis)}{#if group.axis === "time" && lead.to > lead.from && lead.kind !== "operation"} <span class="keep">({elapsedText((lead.to - lead.from) / 1000)})</span>{/if}
+                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis)}
                 </small>
               </span>
               {#if now}<small class="change-note">마지막 값은 초기의 약 {now.ratioLabel}입니다.</small>{/if}
             {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
-            {:else if lead.during?.shares?.[0]}<small class="change-values">운전 방식 변화 · {changeRange(lead.during, group.axis)} · {shareText(lead.during.shares[0])}</small>{/if}
+            {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 운전 방식 변화 · {shareText(lead.during.shares[0])}</small>{/if}
             <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
             {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
           </div>
@@ -244,7 +244,7 @@
   .summary { display:grid; gap:12px; min-width:0; align-content:start; }
   .equipment-head { display:grid; gap:3px; }
   .title { display:flex; align-items:baseline; gap:8px; min-width:0; }
-  .name { font-size:1.1rem; font-weight:700; color:var(--color-ink); text-decoration:none; }
+  .name { font-size:1rem; font-weight:700; color:var(--color-ink); text-decoration:none; }
   .name:hover { text-decoration:underline; }
   .kind,.reading { font-size:var(--font-label); color:var(--color-ink-muted); }
   .reading { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; }
@@ -275,10 +275,11 @@
   .change-values b { font-variant-numeric:tabular-nums; font-size:1rem; }
   /* 사실을 담은 글씨는 13px 아래로 내리지 않는다(한글은 11~12px에서 읽기 힘들다). */
   .change-values small { color:var(--color-ink-muted); font-size:var(--font-label); }
+  /* 카드에서 가장 큰 글은 현상 문장이다(설비 이름·숫자보다 크게). 숫자, 근거, 메타 정보 순으로 작아진다. */
   .change-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .change-head strong { font-size:var(--font-section); line-height:1.35; }
   .judged { margin-top:4px; color:var(--color-ink-muted); font-size:var(--font-label); }
   .judged b { color:var(--color-ink); font-weight:650; }
-  .keep { white-space:nowrap; }
   .state { flex:none; padding:1px 8px; border-radius:999px; font-size:var(--font-label); font-weight:650;
     color:var(--color-ink-muted); background:var(--color-surface); border:1px solid var(--color-border); }
   .state.ongoing { color:var(--color-caution-ink); border-color:var(--color-change-mark); }

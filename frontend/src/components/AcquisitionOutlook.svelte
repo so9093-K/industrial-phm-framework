@@ -25,7 +25,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,measuredPaceReach,reachAt,reachSummary,reachReading} from "../outlook-view";
+  import {crossedSince,investigatedChange,limitSuggestions,measuredPaceReach,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -147,6 +147,21 @@
   function suggest(value:number,toward:Direction){direction=toward;managementText=String(value);remember();void calculate();}
   const formatOffset=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
   const paceLabel=(record:AcquisitionProjection)=>"최근 "+(record.evolution?.ratePoints??"")+"회 속도 유지";
+  /** 전망 화면의 현상 한 문장. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
+  function outlookHeadline(o:AcquisitionProjection,period:number|null,worse:boolean):string|null{
+    const at=(x:number)=>place(x,period);
+    const pace=o.evolution?"최근 "+o.evolution.ratePoints+"회 속도가 이어지면 ":"";
+    for(const [key,name] of [["management","관리 기준"],["end","종료 기준"]] as const){
+      const value=o.conditions[key];
+      if(value===null)continue;
+      const reading=reachReading(o.scenarios,key,worse);
+      return reachSentence(name+" "+measure(value,o.unit),reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline,reading?.id==="linear"?pace:"");
+    }
+    const example=suggestions.find(item=>item.label.startsWith("마지막 값의 2배"));
+    const last=o.history.at(-1)?.value;
+    const paced=example&&o.evolution&&last!==undefined?measuredPaceReach(last,o.evolution.rate,example.value,example.direction):null;
+    return example&&paced?reachSentence("예시 기준 "+measure(example.value,o.unit),reachSummary(paced,"acquisition",period,at,o.record.last,null).headline,pace):null;
+  }
   const scenarioLabel=(id:string)=>({current:"기본 설정",recent:"최근 구간 중심",responsive:"변화에 민감",linear:"최근 속도 유지"} as Record<string,string>)[id]??id;
   onMount(()=>{void loadOptions();return()=>{listAbort?.abort();resultAbort?.abort();};});
 </script>
@@ -225,7 +240,9 @@
         scenarios:outlook.scenarios,checks:outlook.reachChecks??[]},
         [{label:"다음 측정이 기준에 다가가는지 특징 추이에서 보기",href:featureTrendHref(outlook.assetId,outlook.featureId)}]) ?? forecastMessage({last:outlook.history.at(-1)?.value??null,start:outlook.forecast[0].estimate,end:outlook.forecast.at(-1)!,unit:outlook.unit,
           horizon:formatOffset(outlook.forecast.at(-1)!.ordinal)+"번째 측정",checks:outlook.checks??[]})}
+      {@const headline=outlookHeadline(outlook,period,worse)}
       <section class="result" aria-labelledby="acq-result-title">
+        {#if headline}<p class="result-statement">{headline}</p>{/if}
         <div class="result-head">
           <h3 id="acq-result-title">{options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature} · 앞으로 {timeHorizon === null ? num(outlook.horizonCount)+"회" : HORIZON_LABEL[timeHorizon]} 전망</h3>
           <span class="context">마지막 측정 {place(outlook.record.last,period)} · {timeBasis(outlook)}</span>

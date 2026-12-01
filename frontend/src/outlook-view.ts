@@ -119,6 +119,15 @@ const duration = (seconds: number) => {
   const hours = seconds / 3600;
   return hours < 1 ? "약 " + Math.max(1, Math.round(seconds / 60)) + "분" : hours < 48 ? "약 " + hours.toFixed(1) + "시간" : "약 " + (hours / 24).toFixed(1) + "일";
 };
+/** 전망의 현상 한 문장: 기준에 언제 닿는지. reachSummary의 짧은 답(약 19분 뒤 · 빠르면 … · 이미 넘음 ·
+ * 닿지 않음)을 사람이 읽는 문장으로 옮긴다. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
+export function reachSentence(target: string, when: string, lead = ""): string {
+  if (when === "이미 넘음") return "이미 " + target + "에 닿았습니다.";
+  if (when === "계산 안 됨") return target + "에 닿는 시점은 계산하지 못했습니다.";
+  if (when.startsWith("계산한 범위")) return lead + "예측 범위 안에서는 " + target + "에 닿지 않습니다.";
+  return lead + when + " " + target + "에 닿습니다.";
+}
+
 /** 기준까지의 여유를 큰 글씨 한 줄과 설명 한 줄로. 시간 간격을 모르는 진동 기록은 측정 횟수로 말한다. */
 export function reachSummary(reach: Reach | null | undefined, axis: "time" | "acquisition", period: number | null,
   place: (x: number) => string, last: number, since: number | null, line = "예측선 도달"): {headline: string; detail: string} {

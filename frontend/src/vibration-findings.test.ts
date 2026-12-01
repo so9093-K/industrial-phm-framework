@@ -23,7 +23,8 @@ test("vibration changes read by acquisition number and open the feature at the c
   const links = vibrationLinks("bearing", first);
   const signal = new URL(links.signal, "http://local").searchParams;
   assert.equal(signal.get("vibration_feature"), change.feature);
-  assert.equal(signal.get("vibration_at"), "77");
+  // 실측 신호는 특이사항의 마지막 측정(지금 값)을 연다.
+  assert.equal(signal.get("vibration_at"), String(first.to));
   const compare = new URL(links.compare, "http://local").searchParams;
   assert.deepEqual(["feature_a_from", "feature_a_to", "feature_b_from", "feature_b_to"].map(key => compare.get(key)), ["1", "37", "77", "123"]);
   const spectrum=new URL(links.spectrum,"http://local").searchParams;

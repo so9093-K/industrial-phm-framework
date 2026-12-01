@@ -265,7 +265,9 @@
     {#if analyzed.pattern.scored && coverage}
       {@const unscored = insights(analyzed).find(line => line.includes("비교하지 않은 관측"))}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
-        <p class="result-statement">{#if coverage.different}
+        <!-- 현상 한 문장(가장 크게) → 근거(몇 개 시점 중 몇 개). -->
+        <p class="result-statement">{coverage.different ? "세 상의 균형이 비교 기간과 다른 시점이 있습니다." : "세 상의 균형은 비교 기간과 같았습니다."}</p>
+        <p class="evidence">{#if coverage.different}
           비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : "(" + measured(analyzed.pattern.percent, "%") + ")"}에서 세 상의 전류·전압 패턴이 비교 기간의 범위를 벗어났습니다.
         {:else}
           비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점의 전류·전압 패턴이 모두 비교 기간의 범위 안에 있었습니다.
@@ -346,10 +348,12 @@
           <!-- 불평형은 세 상이 평균에서 얼마나 벗어났는지다. 0부터 그린 막대는 207 V와 208 V가 같아 보였다. -->
           {@const known=phaseValues.filter((value):value is number=>value!==null)}
           {@const mean=known.length?known.reduce((sum,value)=>sum+value,0)/known.length:0}
-          {@const spread=Math.max(1e-9,...known.map(value=>Math.abs(value-mean)))}
+          <!-- 막대 끝은 평균의 ±5%(전압 ±2%)다. 가장 큰 편차를 끝까지 그리면 26 A 중 0.3 A 차이도 막대 절반을 채워 크게 보였다. -->
+          {@const scaleShare=metric==="voltageUnbalance"?0.02:0.05}
+          {@const spread=Math.max(1e-9,Math.abs(mean)*scaleShare,...known.map(value=>Math.abs(value-mean)))}
           <div class="phase-values" aria-label={metric==="voltageUnbalance"?"선택 시점의 상별 전압":"선택 시점의 상별 전류"}>
             {#each PHASES as phase,index(phase)}{@const off=phaseValues[index]===null?0:(phaseValues[index]!-mean)/spread}<div><span>{phase}상</span><div class="phase-track" aria-hidden="true"><i style:left={(off<0?50+off*50:50)+"%"} style:width={Math.abs(off)*50+"%"}></i></div><strong>{measured(phaseValues[index],metric==="voltageUnbalance"?" V":" A")}</strong></div>{/each}
-            <p class="context">막대 · 3상 평균({measured(mean,metric==="voltageUnbalance"?" V":" A")}) 대비 편차</p>
+            <p class="context">막대 · 3상 평균({measured(mean,metric==="voltageUnbalance"?" V":" A")}) 대비 편차 · 막대 끝 ±{Math.round(scaleShare*100)}%</p>
           </div>
         {/if}
         <details><summary>비교 조건·다른 측정값</summary>
@@ -462,7 +466,7 @@
   .shift{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);margin:0}
   .window-choice{display:flex;gap:0}.window-choice button{border-radius:0}.window-choice button:first-child{border-radius:var(--radius-control) 0 0 var(--radius-control)}.window-choice button+button{border-left:0;border-radius:0 var(--radius-control) var(--radius-control) 0}
 
-  .selected-value{display:grid;gap:4px;margin:0}.selected-value span{font-size:var(--font-small);color:var(--color-ink-muted)}.selected-value strong{font-size:var(--font-result);font-variant-numeric:tabular-nums}
+  .coverage .evidence{margin:0 0 var(--space-2)}.selected-value{display:grid;gap:4px;margin:0}.selected-value span{font-size:var(--font-small);color:var(--color-ink-muted)}.selected-value strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
   .phase-values{display:grid;gap:var(--space-3);padding-block:var(--space-2)}.phase-values>div{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:var(--space-2);font-size:var(--font-small)}.phase-values strong{font-variant-numeric:tabular-nums;font-weight:650}
   .phase-track{position:relative;height:7px;background:var(--color-surface-selected)}.phase-track::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--color-ink-muted)}
   .phase-track i{position:absolute;top:0;height:100%;background:var(--color-action)}.phase-values>p{grid-column:1/-1;margin:0}

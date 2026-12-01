@@ -27,12 +27,19 @@ export function niceTicks(lo: number, hi: number, count = 4): number[] {
   return ticks;
 }
 
+/** 세로축 눈금 글자 사이의 최소 간격(그래프 좌표, 대개 픽셀). 글자 높이(13px)보다 넉넉하게. */
+const MIN_TICK_GAP = 20;
+
 /** Ticks for a chart whose value `lo..hi` runs from `bottom` up to `top`; a tick on the very
  * edge is left out so its label never sits half outside the plot. */
 export function yTicks(lo: number, hi: number, top: number, bottom: number, count = 4): Tick[] {
   const margin = (bottom - top) * 0.04;
-  return niceTicks(lo, hi, count).map((value) => ({value, y: bottom - ((value - lo) / (hi - lo)) * (bottom - top)}))
+  let ticks = niceTicks(lo, hi, count).map((value) => ({value, y: bottom - ((value - lo) / (hi - lo)) * (bottom - top)}))
     .filter((tick) => tick.y >= top + margin && tick.y <= bottom - margin);
+  // 낮은 그래프에서 눈금 글자가 겹치지 않게 한다(76 높이에 10~60 A 여섯 개가 11 간격으로 겹쳤다). 둘은 남긴다.
+  const gap = (rows: Tick[]) => rows.length < 2 ? Infinity : Math.abs(rows[1].y - rows[0].y);
+  while (ticks.length > 2 && gap(ticks) < MIN_TICK_GAP) ticks = ticks.filter((_, index) => index % 2 === 0);
+  return ticks;
 }
 
 /** 유효숫자 `digits`자리. 끝자리 0도 남겨 같은 문장의 두 값이 같은 정밀도로 읽힌다('0.716 g → 3.30 g'). */

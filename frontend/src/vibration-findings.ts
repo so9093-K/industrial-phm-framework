@@ -94,11 +94,11 @@ export async function readVibrationFindings(assetId: string, signal: AbortSignal
   return parseVibrationFindings(await response.json() as unknown, assetId);
 }
 
-/** The feature at the change's first acquisition, and the change against the first 30%. */
+/** The feature at the change's latest acquisition, and the change against the first 30%. */
 export function vibrationLinks(assetId: string, change: VibrationChange): {signal: string; compare: string; spectrum:string;outlook:string} {
   const signal = new URL(assetTabUrl(assetId, "signals", null, "vibration"), "http://local");
   signal.searchParams.set("vibration_feature", change.feature);
-  signal.searchParams.set("vibration_at", String(change.from));
+  signal.searchParams.set("vibration_at", String(change.to));
   const compare = new URL(assetTabUrl(assetId, "change", "compare", "vibration"), "http://local");
   compare.searchParams.set("acquisition_feature", change.feature);
   compare.searchParams.set("feature_a_from", String(change.baseline.from));
