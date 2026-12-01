@@ -10,7 +10,7 @@
     suggestedSourceId, suggestSignalNames, MAX_CHANNELS, MAX_CSV_BYTES, type CsvTable,
   } from "../csv-preview";
   import {num} from "../format";
-  import {measure, yTicks} from "../chart-axis";
+  import {measure, tickLabel, yTicks} from "../chart-axis";
   import {readSources} from "../operations-status";
   import {assetTabUrl} from "../routes";
   import {OutcomeUnknown} from "../writes";
@@ -117,7 +117,7 @@
     file = null; table = null; progress = null; steps = fresh(); stored = null; saveMessage = ""; roles = emptyRoles();
     fileProblem = false; changed();
     if (!chosen) { fileMessage = "아직 파일을 고르지 않았습니다."; return; }
-    if (!/\.csv$/i.test(chosen.name) || !chosen.size) { fileProblem = true; fileMessage = "비어 있지 않은 .csv 파일을 고르세요."; return; }
+    if (!/\.csv$/i.test(chosen.name) || !chosen.size) { fileProblem = true; fileMessage = "비어 있지 않은 .csv 파일을 선택하세요."; return; }
     if (chosen.size > MAX_CSV_BYTES) {
       fileProblem = true;
       fileMessage = "이 파일은 " + (chosen.size / 1048576).toFixed(1) + "MiB입니다. 화면에서 바로 저장할 수 있는 CSV는 20MiB까지입니다. "
@@ -131,7 +131,7 @@
       if (token !== fileChoice) return;
       text = new TextDecoder("utf-8", {fatal: true}).decode(bytes).replace(/^﻿/, "");
     } catch {
-      fileProblem = true; fileMessage = "UTF-8로 읽을 수 없는 파일입니다. UTF-8로 다시 저장한 뒤 고르세요."; return;
+      fileProblem = true; fileMessage = "UTF-8로 읽을 수 없는 파일입니다. UTF-8로 다시 저장한 뒤 선택하세요."; return;
     }
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     if (token !== fileChoice) return;
@@ -392,7 +392,7 @@
         <svg viewBox="0 0 650 130" role="img" aria-label={shown(chartChannel) + "의 시간 구간별 평균과 최소·최대 (파일의 실제 값)"}>
           {#each high === low ? [] : yTicks(low, high, 18, 110, 3) as tick (tick.value)}
             <line x1="62" x2="632" y1={tick.y} y2={tick.y} class="gridline" />
-            <text x="56" y={tick.y + 3.5} text-anchor="end" class="tick">{measure(tick.value, unit)}</text>
+            <text x="56" y={tick.y + 3.5} text-anchor="end" class="tick">{tickLabel(tick.value, unit)}</text>
           {/each}
           <path d="M62 12 V114 H632" class="axis" />
           {#each points as point (point.at)}

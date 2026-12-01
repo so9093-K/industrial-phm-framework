@@ -1,5 +1,4 @@
-import {niceTicks} from "./chart-axis.ts";
-import {num} from "./format.ts";
+import {niceTicks, tickLabel} from "./chart-axis.ts";
 import {dateLabel, KST_OFFSET_MS, SEOUL, timeLabel} from "./date-format.ts";
 
 /** What the horizontal axis of a measurement chart counts, and its tick labels.
@@ -92,7 +91,8 @@ export function xTicks(lo: number, hi: number, scale: XScale, count = 5): XTick[
   if (scale.kind === "value") {
     const values = niceTicks(lo, hi, count);
     return (values.length >= 2 ? values : hi === lo ? [lo] : [lo, hi])
-      .map(value => ({value, x: at(value), label: num(value)}));
+      // 눈금은 둥근 값 그대로 적는다. 유효숫자로 반올림하면 222.5가 '223'이 되어 간격이 들쭉날쭉해 보였다.
+      .map(value => ({value, x: at(value), label: tickLabel(value, null)}));
   }
   if (scale.kind === "clock") {
     const zone = scale.zone ?? SEOUL;

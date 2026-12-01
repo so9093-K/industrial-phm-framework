@@ -63,6 +63,8 @@ main {
   padding: var(--space-8);
 }
 h1 { font-size: var(--font-page); line-height: 1.25; margin: .2rem 0; }
+/* 크기를 정하지 않은 small은 브라우저가 11.7px로 줄인다. 가장 작은 글자 단계(13px)에 맞춘다. */
+small { font-size: var(--font-label); }
 h2 { font-size: var(--font-section); line-height: 1.35; margin: 0 0 var(--space-4); }
 p { margin: .4rem 0 var(--space-4); }
 .meta { font-size: var(--font-small); margin-block: var(--space-6); color: var(--color-ink-muted); }
