@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {dateTime, dateTimeRange, kstInput as kst, kstInstant as isoKst} from "../date-format";
+  import {dateTime, dateTimeRange, dayText, kstInput as kst, kstInstant as isoKst} from "../date-format";
   // 기간은 분까지 적는다. 초는 비교 결과를 읽는 데 쓰이지 않는다.
   const showTime = (at: string) => dateTime(at, "minute");
   import {exposeAnalysis} from "../analysis-readout.svelte";
@@ -10,7 +10,7 @@
   import RangeCompare from "./RangeCompare.svelte";
   import {systemUrl} from "../routes";
   import {countShare} from "../analysis-messages";
-  import {comparisonFinding} from "../change-evidence";
+  import {comparisonFinding, loadFinding} from "../change-evidence";
   import {focusFrom, focusParams} from "../signal-selection";
   import {comparisonDefault, defaultChannel, readSummary} from "../summary-defaults";
   import {onMount} from "svelte";
@@ -66,8 +66,14 @@
     const condition = level === null || !operation ? null : level === 0
       ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
       : `전류 ${bandName(operation.names, level).replace(/ 운전$/, "")}인 운전 상태에서 비교`;
-    const finding = comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
-      outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, condition}, names);
+    // 부하 전류를 모든 운전 단계에 걸쳐 견주면 결과는 단계마다 머문 시간이 어떻게 옮겨 갔는지다.
+    const load = level === null && operation?.shares.a && operation.shares.b && row.source === operation.sourceId
+      && (row.point ?? null) === operation.pointId && (row.channel === operation.label || signalName(names_, row.channel) === operation.label)
+      ? loadFinding(operation.names, {a: operation.shares.a, b: operation.shares.b}, {a: a.median, b: b.median}, unit) : null;
+    const finding = load ?? comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
+      outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, condition,
+      // 문장에서는 비교한 기간을 이름 대신 날짜로 말한다('10월 4일 ~ 10월 5일 측정값 …').
+      when: periods ? (dayText(periods.b.from) === dayText(periods.b.to) ? dayText(periods.b.from) : dayText(periods.b.from) + " ~ " + dayText(periods.b.to)) : null}, names);
     // 측정 수 기준 비율이다. 두 기간에서 10%p 넘게 다르면 값 차이에 운전 여부 차이가 섞였을 수 있다.
     const low = a.lowCurrent !== null && b.lowCurrent !== null && a.usable && b.usable
       && Math.abs(a.lowCurrent / a.usable - b.lowCurrent / b.usable) >= 0.1
@@ -132,7 +138,7 @@
       if (request.signal.aborted) return;
       sources = data;
       if (!data.channels.length) {sourceState = "empty"; return;}
-      // 기간을 받지 않고 탭으로 열었으면 상태 요약의 대표 변화와 같은 기준(신호·운전 수준·기간)으로 시작한다.
+      // 기간을 받지 않고 탭으로 열었으면 상태 요약의 대표 변화와 같은 기준(신호·부하·기간)으로 시작한다.
       // 그래야 요약이 '높았습니다'라고 한 변화를 이 화면이 다른 기준으로 '비슷합니다'라고 하지 않는다.
       const asked = new URLSearchParams(location.search);
       let start: ReturnType<typeof comparisonDefault> = null;
@@ -381,11 +387,11 @@
     {/if}
     {#if operation && compareState === "ready"}
       {@const shown = operation}
-      <details class="operation-distribution"><summary>두 기간의 운전 수준별 비율</summary>
+      <details class="operation-distribution"><summary>두 기간의 부하별 비율</summary>
         <section class="operation" aria-labelledby="compare-operation">
-          <h3 id="compare-operation">운전 수준 <small>{shown.label} 기준</small></h3>
+          <h3 id="compare-operation">부하 <small>{shown.label} 기준</small></h3>
         <div class="table"><table>
-          <thead><tr><th scope="col">운전 수준</th><th scope="col">전류</th><th scope="col">{names.a}</th><th scope="col">{names.b}</th></tr></thead>
+          <thead><tr><th scope="col">부하</th><th scope="col">전류</th><th scope="col">{names.a}</th><th scope="col">{names.b}</th></tr></thead>
           <tbody>{#each [0, ...shown.names.levels.map((_, index) => index + 1)] as band (band)}
             <tr><th scope="row">{bandName(shown.names, band)}</th><td>{bandRange(shown.names, band)}</td>
               <td>{shown.shares.a ? percent(shown.shares.a[band]) : "측정 없음"}</td><td>{shown.shares.b ? percent(shown.shares.b[band]) : "측정 없음"}</td></tr>

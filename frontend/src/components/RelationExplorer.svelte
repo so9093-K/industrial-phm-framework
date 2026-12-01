@@ -12,6 +12,7 @@
   import AnalysisMessage from "./AnalysisMessage.svelte";
   import {relationMessage,sameXText,relationValue,relationRange} from "../analysis-messages";
   import {measure} from "../chart-axis";
+  import {subject, topic} from "../change-story";
   import {ORIGIN_TEXT,focusFrom,focusParams,momentWindow,periodOrigin,windowParams,type PeriodOrigin,periodNames} from "../signal-selection";
   import StatusNotice from "./StatusNotice.svelte";
   import {movedAtSameX,sameXRanges} from "../relation";
@@ -38,7 +39,7 @@
   const spanNames=$derived(periodNames(handedOver));
   // Why the screen opened on its pair when the summary chose it; said until anything is edited.
   let summaryNote=$state("");
-  // 요약의 대표 변화가 판단된 운전 수준. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
+  // 요약의 대표 변화가 판단된 부하. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
   let summaryBand:{low:number;high:number|null}|null=$state(null);
   // Each source, point and meaning shows both periods side by side on one shared axis range.
   type Pair={key:string;source:string;point:string|null;xMeaning?:string|null;yMeaning?:string|null;a:PairedGroup|null;b:PairedGroup|null};
@@ -270,37 +271,35 @@
         {@const xUnit=pair.a?.xUnit??pair.b?.xUnit??null}
         {@const yUnit=pair.a?.yUnit??pair.b?.yUnit??null}
         {@const moved=movedAtSameX(ranges,summaryBand)}
+        {@const matched=moved?.shown??common}
+        {@const conditionName=signalName(names,x)==="전류평균"?"평균 전류":signalName(names,x)}
         {@const sameX=moved?sameXText(moved,{name:signalName(names,x),unit:xUnit},{name:signalName(names,y),unit:yUnit},spanNames):null}
         {@const message=relation?relationMessage(relation.x,relation.y,side(pair.a),side(pair.b),null,[],
-          sameX,spanNames,{x:signalName(names,relation.x),y:signalName(names,relation.y)}):null}
+          null,spanNames,{x:signalName(names,relation.x),y:signalName(names,relation.y)}):null}
         {@const explained=sameX&&moved?{...(message??{meaning:null,next:[]}),headline:sameX,
           certainty:"이 범위에서 비교한 측정 수는 "+spanNames.a+" "+moved.shown.a.pairs+"개 · "+spanNames.b+" "+moved.shown.b.pairs+"개입니다."}:message}
         <section class="group">
           {#if pairs.length>1}<p class="record-label">{sourceLabel(sourceNames,pair.source,pairs.map(each=>each.source))}{#if pair.point}{" · "+pair.point}{/if}</p>{/if}
           {#if explained}
-            {#if moved}
-              {@const delta=moved.shown.b.median-moved.shown.a.median}
+            {#if message}<p class="relationship-summary">{message.headline}</p>{/if}
+            {#if matched}
+              {@const delta=matched.b.median-matched.a.median}
               <div class="same-range-result">
                 <div>
-                  <p class="relationship-summary">{signalName(names,y)} 중앙값이 약 {measure(Math.abs(delta),yUnit,2)} {delta<0?"낮아졌습니다":"높아졌습니다"}.</p>
-                  <p class="context">{signalName(names,x)}가 {relationRange(moved.shown.low,moved.shown.high)}{xUnit?" "+xUnit:""}인 측정끼리 비교</p>
+                  <p class="context">{#if moved}{subject(conditionName)} 비슷한 측정끼리 비교했을 때, {topic(signalName(names,y))} 약 {measure(Math.abs(delta),yUnit,2)} {delta<0?"낮아졌습니다":"높아졌습니다"}.{:else}{signalName(names,y)} · {subject(conditionName)} 비슷한 측정끼리 비교{/if}</p>
+                  <p class="context">비교에 사용한 {conditionName} 범위 {relationRange(matched.low,matched.high)}{xUnit?" "+xUnit:""} · 아래 값은 각 기간의 중앙값</p>
                 </div>
                 <dl class="matched-values">
-                  <div><dt>{spanNames.a} · {moved.shown.a.pairs}개</dt><dd>{relationValue(moved.shown.a.median)}{yUnit?" "+yUnit:""}</dd></div>
-                  <div><dt>{spanNames.b} · {moved.shown.b.pairs}개</dt><dd>{relationValue(moved.shown.b.median)}{yUnit?" "+yUnit:""}</dd></div>
+                  <div><dt>{spanNames.a} · {matched.a.pairs}개</dt><dd>{measure(matched.a.median,yUnit,4)}</dd></div>
+                  <div><dt>{spanNames.b} · {matched.b.pairs}개</dt><dd>{measure(matched.b.median,yUnit,4)}</dd></div>
                 </dl>
               </div>
-            {:else if common}
-              <div class="same-range-result">
-                <p class="relationship-summary">{message?.headline ?? "두 기간의 측정이 겹칩니다."}</p>
-                <p class="context">공통 범위 {relationRange(common.low,common.high)}{xUnit?" "+xUnit:""}</p>
-              </div>
-            {:else}<p class="relationship-summary">{explained.headline}</p>{/if}
+            {/if}
           {:else}<StatusNotice kind="uncertain" title="관계를 해석할 측정값이 부족합니다"
             message="값의 변동이나 같은 시각의 측정 짝이 부족해 계산할 수 없습니다." />{/if}
           {#if axes}<RelationPlot bounds={axes}
             groups={[pair.a,pair.b].filter((group):group is PairedGroup=>group!==null).map(group=>({period:group.period,label:spanNames[group.period],points:group.points.map(point=>({x:point.x,y:point.y,at:Date.parse(point.at),label:asTime(point.at)}))}))}
-            xLabel={axisName(x,xUnit)} yLabel={axisName(y,yUnit)} timeScale={{kind:"clock"}} band={moved?.shown??common}
+            xLabel={axisName(x,xUnit)} yLabel={axisName(y,yUnit)} timeScale={{kind:"clock"}} band={matched}
             picked={chosen?.key===pair.key?{period:chosen.period,index:chosen.index}:null} onPick={(period,index)=>chosen={key:pair.key,period,index}}/>{/if}
           {#if chosen?.key===pair.key}
             {@const point=pair[chosen.period]?.points[chosen.index]}
@@ -318,14 +317,13 @@
             {#each [pair.a,pair.b] as group,i(i)}{#if group}<dl><div><dt>{spanNames[group.period]}</dt><dd>{group.pairCount.toLocaleString("ko-KR")}개 측정</dd></div>
               <div><dt>상관계수</dt><dd>{group.pearson===null?"계산 안 됨":group.pearson.toFixed(2)}</dd></div></dl>
               {#if group.sampled}<p class="context">그래프에는 {spanNames[group.period]}의 측정 일부를 표시합니다.</p>{/if}{/if}{/each}
-            {#if sameX && message}<p>{message.headline}</p>{#if message.certainty}<p class="context">{message.certainty}</p>{/if}{/if}
             {#if explained}<AnalysisMessage message={explained} showHeadline={false}
               boundary="두 값이 함께 변했다는 사실만으로 원인을 정하지 않습니다." />{/if}
           </details>
           {#if ranges.length}
             {@const unit=(value:string,of:string|null)=>value+(of?" "+of:"")}
             <details class="same-x">
-              <summary>같은 {signalName(names,x)} 범위에서 {signalName(names,y)} 비교 ({ranges.length}개 범위)</summary>
+              <summary>같은 {signalName(names,x)}에서 {signalName(names,y)} 비교</summary>
               <p class="context">{sameX}</p>
               <div class="table-scroll"><table>
                 <caption>두 기간이 함께 지난 {signalName(names,x)} 범위를 같은 폭으로 나눠, 양쪽에 짝이 20개 이상인 범위만 견줍니다. 모든 짝으로 계산합니다.</caption>

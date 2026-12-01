@@ -17,7 +17,7 @@ export type FoundInterval = {
   /** 기록 전체의 표시용 계열과, 판단한 값이 기록 전체와 어떻게 다른지. */
   overview?: OverviewRow[]; overviewKind?: OverviewKind;
   reviewKey?: string; context?: RecordContext | null; bucketSeconds?: number | null;
-  /** operation: 하루의 운전 수준별 비율이 초기 날들의 범위를 벗어난 날들(값은 전류의 모든 수준 평균). */
+  /** operation: 하루의 부하별 비율이 초기 날들의 범위를 벗어난 날들(값은 전류의 모든 수준 평균). */
   kind?: "departure" | "level-change" | "operation";
   /** The operating level the change was judged within, when the source's levels are known. */
   band?: number | null;
@@ -40,10 +40,12 @@ export type FoundInterval = {
  * level, as found in the record's own current. */
 export type Operation = {
   key: string; label: string; unit: string | null; context?: RecordContext | null;
-  /** 운전 수준을 나눈 신호(예: 전류평균)의 채널. 조사 화면이 같은 시간축에 그 추이를 그린다. */
+  /** 부하를 나눈 신호(예: 전류평균)의 채널. 조사 화면이 같은 시간축에 그 추이를 그린다. */
   channel?: string | null;
   stoppedBelow: number;
   levels: {low: number; high: number | null; typical: number}[];
+  /** 평소 멈추는 요일과 시각(기록의 여러 주에 걸쳐 같은 때 멈춘 시간). 정지가 늘 있던 일인지 읽게 한다. */
+  usualStops?: {text: string; short: string} | null;
   /** The current's own first 30%, which the shares before and after are split at. */
   baseline: {from: string; to: string} | null;
   /** Share of time per band, stopped first: over the record, its first 30% and after it. */
@@ -76,7 +78,11 @@ export type RecordFindings = {
   signals: CheckedSignal[]; judged: number; unchecked: number;
   intervals: FoundInterval[]; count: number;
   operation: Operation[];
+  /** 설비 명판(제조사·연식·정격 용량·전압과 그것으로 어림한 정격 전류). 라벨이 없으면 null. */
+  nameplate?: Nameplate | null;
 };
+export type Nameplate = {vendor: string | null; year: number | null; capacityKw: number | null; voltageV: number | null;
+  ratedCurrentA: number | null; basis: string | null};
 
 function invalid(): never { throw new Error("기록 특이사항의 형식이 올바르지 않습니다."); }
 const finite = (raw: unknown): number => typeof raw === "number" && Number.isFinite(raw) ? raw : invalid();
@@ -154,7 +160,29 @@ export function parseRecordFindings(raw: unknown, assetId: string): RecordFindin
   }
   return {assetId, baseline: range(root.baseline), record: range(root.record ?? null),
     bucketSeconds: root.bucket_seconds === null ? null : finite(root.bucket_seconds),
-    signals, judged, unchecked: finite(root.unchecked), intervals, count, operation};
+    signals, judged, unchecked: finite(root.unchecked), intervals, count, operation, nameplate: parseNameplate(root.nameplate)};
+}
+
+function parseNameplate(raw: unknown): Nameplate | null {
+  if (raw === null || raw === undefined) return null;
+  const row = object(raw);
+  if (!row) invalid();
+  const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  const words = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
+  return {vendor: words(row.vendor), year: number(row.year), capacityKw: number(row.capacity_kw), voltageV: number(row.voltage_v),
+    ratedCurrentA: number(row.rated_current_a), basis: words(row.rated_current_basis)};
+}
+/** 명판 한 줄: "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V". */
+export function nameplateText(plate: Nameplate): string {
+  return [plate.vendor, plate.year ? plate.year + "년" : null,
+    plate.capacityKw ? "정격 " + plate.capacityKw.toLocaleString("ko-KR") + " kW" : null,
+    plate.voltageV ? plate.voltageV.toLocaleString("ko-KR") + " V" : null].filter(Boolean).join(" · ");
+}
+/** 전류 그래프에 긋는 정격 전류선. 값이 정격의 절반에도 못 미치면 긋지 않는다: 먼 선은 그래프를 납작하게
+ * 만들고, 그때는 '정격의 몇 %'라는 말로 충분하다. */
+export function ratedLine(plate: Nameplate | null | undefined, unit: string | null, values: number[]): {value: number; label: string} | null {
+  if (!plate?.ratedCurrentA || unit !== "A" || !values.length) return null;
+  return Math.max(...values) >= plate.ratedCurrentA / 2 ? {value: plate.ratedCurrentA, label: "정격 전류 약 " + plate.ratedCurrentA + " A"} : null;
 }
 
 const period = (raw: unknown) => {
@@ -191,9 +219,20 @@ export function parseOperation(raw: unknown): Operation {
   if (Object.values(read).some(list => list && list.length !== bands)) invalid();
   return {key: text(row.key), label: text(row.label), unit: typeof row.unit === "string" && row.unit.trim() ? row.unit : null,
     context: recordContext(row.context ?? null), channel: typeof object(row.context)?.channel === "string" ? String(object(row.context)!.channel) : null,
-    stoppedBelow: finite(row.stopped_below), levels, shares: read,
+    stoppedBelow: finite(row.stopped_below), levels, shares: read, usualStops: parseUsualStops(row.usual_stops),
     baseline: row.baseline === null || row.baseline === undefined ? null : period(row.baseline),
     bucketSeconds: finite(row.bucket_seconds), timeline, excluded: finite(row.excluded)};
+}
+
+function parseUsualStops(raw: unknown): Operation["usualStops"] {
+  if (raw === null || raw === undefined) return null;
+  const row = object(raw);
+  if (!row) invalid();
+  return {text: text(row.text), short: text(row.short)};
+}
+/** 부하 범례의 이름. 정지에는 평소 멈추는 때를 붙인다: 그래프의 0 A가 늘 있던 정지인지 바로 읽힌다. */
+export function legendName(operation: LevelNames & Pick<Operation, "usualStops">, band: number): string {
+  return band === 0 && operation.usualStops ? "정지 · " + operation.usualStops.short : bandName(operation, band);
 }
 
 const about = (number: number) => number.toLocaleString("ko-KR", {maximumSignificantDigits: 2});
@@ -211,13 +250,13 @@ export function bandRange(operation: LevelNames, band: number): string {
   const level = operation.levels[band - 1];
   return level.high === null ? about(level.low) + unit + " 이상" : about(level.low) + "~" + about(level.high) + unit;
 }
-/** 운전 수준의 색: 정지는 회색, 운전은 한 색의 옅음(낮은 전류)~짙음(높은 전류). */
+/** 부하의 색: 정지는 회색, 운전은 한 색의 옅음(낮은 전류)~짙음(높은 전류). */
 export function levelColors(levels: number): string[] {
   const ramp = ["#b3dbe5", "#7cbccd", "#4a9bb3", "#1f7690", "#0b5068"];
   return ["#c3ccd2", ...Array.from({length: levels}, (_, index) =>
     ramp[levels === 1 ? 2 : Math.round(index * (ramp.length - 1) / (levels - 1))] ?? ramp[ramp.length - 1])];
 }
-/** 한 시각이 든 시간 칸의 운전 수준별 비율(그 칸에 측정이 없으면 null). */
+/** 한 시각이 든 시간 칸의 부하별 비율(그 칸에 측정이 없으면 null). */
 export function sharesAt(operation: Pick<Operation, "timeline" | "bucketSeconds">, at: number): number[] | null {
   const width = operation.bucketSeconds * 1000;
   const bucket = operation.timeline.find(row => { const start = Date.parse(row.at); return start <= at && at < start + width; });
@@ -233,8 +272,8 @@ export function shiftText(operation: Operation, shift: NonNullable<FoundInterval
   return "이 구간은 " + bandName(operation, band) + " " + percent(shift.interval[band])
     + (shift.baseline ? " · 처음 30%에는 " + percent(shift.baseline[band]) : "");
 }
-/** 운전 수준별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
-export function shareChanges(operation: LevelNames, shift: NonNullable<FoundInterval["operation"]>): {name: string; before: number; after: number}[] {
+/** 부하별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
+export function shareChanges(operation: LevelNames, shift: Pick<NonNullable<FoundInterval["operation"]>, "interval" | "baseline">): {name: string; before: number; after: number}[] {
   const before = shift.baseline, after = shift.interval;
   if (!before || !after || before.length !== after.length) return [];
   return after.map((share, band) => ({name: bandName(operation, band), before: before[band], after: share}))
@@ -277,7 +316,7 @@ export function findingText(item: FoundInterval, bucketSeconds: number | null): 
     when: clock(item.start) + " ~ " + clock(item.end) + (seconds >= 60 ? " (약 " + elapsedText(seconds) + ")" : ""),
     what: item.reference !== null && item.typical !== null
       ? (item.kind === "level-change" ? "일정하던 값의 변화 · " : "대표값 ") + value(item.reference, null) + " → " + value(item.typical, item.unit)
-      : item.label + " · 기록 처음 30%의 비교 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
+      : item.label + " · 비교 범위(" + value(item.usual.low, null) + "~" + value(item.usual.high, item.unit)
       + ")보다 " + (down ? "낮았습니다" : "높았습니다") + " · " + mean + "가장 " + (down ? "낮을" : "높을") + " 때 "
       + value(item.value, item.unit),
   };
@@ -356,8 +395,8 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
 }
 
 const WHY: Record<Exclude<SignalState, "scored" | "level-change">, string> = {
-  "short-baseline": "기록 처음 30%의 값이 너무 적어 비교 범위를 정하지 못함",
-  constant: "초기와 이후 기록에서 같은 값이 유지됨",
+  "short-baseline": "비교 기간의 값이 너무 적어 비교 범위를 정하지 못함",
+  constant: "비교 기간과 이후 기록에서 같은 값이 유지됨",
   cumulative: "누적값이라 기록 처음 대비 변화로 판단하지 않음",
   copied: "일부 기간에 다른 항목의 값이 기록되어 변화로 판단하지 않음",
   "no-values": "저장된 값이 없음",

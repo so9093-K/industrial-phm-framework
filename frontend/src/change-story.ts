@@ -37,8 +37,6 @@ export type ChangeFacts = {
 const PLAIN_FEATURES: [suffix: string, term: RegExp, plain: string][] = [
   [".rms", / RMS$/, " 크기 (RMS)"], [".excess_kurtosis", / 초과 첨도$/, " 충격성 (첨도)"],
   [".skewness", / 왜도$/, " 치우침 (왜도)"], [".crest_factor", / 파고율$/, " 피크 배율 (파고율)"],
-  [".standard_deviation", / 표준편차$/, " 변동 크기 (표준편차)"], [".std", / 표준편차$/, " 변동 크기 (표준편차)"],
-  [".peak_to_peak", / 피크-피크$/, " 최대·최소 차이 (피크-피크)"],
 ];
 /** 진동 특징 이름은 쉬운 말을 앞에, 계산 이름을 괄호에 둔다: "수직 진동 초과 첨도" → "수직 진동 충격성 (첨도)". */
 export function plainLabel(label: string, feature?: string | null): string {
@@ -69,19 +67,19 @@ export function quantityName(label: string): string {
 export function rise(label: string, up: boolean): string {
   return /진동/u.test(label) ? (up ? "커졌습니다" : "작아졌습니다") : (up ? "높아졌습니다" : "낮아졌습니다");
 }
-/** '전압이 초기보다 4.26 V(1.9%) 높아졌습니다.' · '진동이 초기의 약 10.1배로 커졌습니다.' */
+/** Describe the change. The timeline shows the actual comparison period beside the values. */
 export function changeSentence(label: string, value: number, reference: number | null, unit: string | null, up: boolean): string {
-  const noun = subject(quantityName(label));
-  const said = versusStart(value, reference, unit);
-  if (!said) return noun + " 초기보다 " + rise(label, up) + ".";
+  const noun = subject(quantityName(label)), base = "비교 기준값";
+  const said = versusStart(value, reference, unit, base);
+  if (!said) return noun + " " + rise(label, up) + ".";
   if (said.endsWith("배")) return noun + " " + said + "로 " + rise(label, true) + ".";
-  if (said.endsWith("%") && said.startsWith("초기의")) return noun + " " + said + "로 " + rise(label, false) + ".";
-  if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice(0, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
-  if (said.endsWith("같음")) return noun + " 초기와 같습니다.";
+  if (said.endsWith("%") && said.startsWith(base + "의")) return noun + " " + said + "로 " + rise(label, false) + ".";
+  if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice((base + "보다 ").length, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
+  if (said.endsWith("같음")) return noun + " " + base + "와 같습니다.";
   return noun + " " + said + ".";
 }
 
-/** 진동 센서의 측정 방향: 수평·수직. '가로 방향의 흔들림'처럼 풀어 쓰면 오히려 무엇을 잰 값인지 흐려진다. */
+/** Stable direction names for chart series and selection controls. */
 export function vibrationDirection(label: string): string | null {
   if (/^수평(?: |$)/u.test(label)) return "수평";
   if (/^수직(?: |$)/u.test(label)) return "수직";
@@ -95,7 +93,7 @@ const ratioText = (ratio: number) => ratio.toLocaleString("ko-KR", {minimumFract
 /** 초기(기록 처음 30%의 중앙값)와 비교한 크기 한 마디. 1.5배 이상이면 배수, 2/3 이하면 초기의 몇 %,
  * 그 사이면 차이와 비율. 온도처럼 0이 기준이 아닌 단위는 차이만 쓴다. 두 기간 비교처럼 기준 이름이
  * 다르면 name으로 바꾼다(예: '기간 A의 약 2배'). */
-export function versusStart(value: number, reference: number | null, unit: string | null, name = "초기"): string | null {
+export function versusStart(value: number, reference: number | null, unit: string | null, name = "비교 기준값"): string | null {
   if (reference === null) return null;
   const ratio = !TEMPERATURE.test(unit ?? "") && reference > 0 && value > 0 ? value / reference : null;
   if (ratio !== null && ratio >= 1.5) return name + "의 약 " + ratioText(ratio) + "배";
@@ -124,8 +122,8 @@ export function lastNumber(facts: ChangeFacts, value: number, caption: string): 
 export function changeNumbers(facts: ChangeFacts, spanCaption: string | null = null): {before: ChangeNumber; after: ChangeNumber} | null {
   if (facts.reference === null || facts.typical === null) return null;
   return {
-    before: {caption: "초기 · 기록 처음 30%", value: amount(facts.reference, facts.unit), note: null},
-    after: {caption: spanCaption ? "특이사항 구간 · " + spanCaption : "특이사항 구간", value: amount(facts.typical, facts.unit),
+    before: {caption: "비교 기간 · 기록 처음 30%", value: amount(facts.reference, facts.unit), note: null},
+    after: {caption: spanCaption ? "변화 구간 · " + spanCaption : "변화 구간", value: amount(facts.typical, facts.unit),
       note: versusStart(facts.typical, facts.reference, facts.unit)},
   };
 }

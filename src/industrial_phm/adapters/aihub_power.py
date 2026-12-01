@@ -78,6 +78,66 @@ def read_power_member_identities(path: Path) -> dict[str, tuple[str, str]]:
     return identities
 
 
+@dataclass(frozen=True, slots=True)
+class Nameplate:
+    """What a labelled member says of its equipment: the facts on its nameplate."""
+
+    vendor: str | None
+    year: int | None
+    capacity_kw: float | None
+    voltage_v: float | None
+
+
+_NAMEPLATE_FIELDS = {
+    "DEVICE_ID",
+    "DEVICE_BD_ID",
+    "facility_vendor",
+    "facility_year",
+    "facility_capacity",
+    "facility_volt",
+}
+
+
+def _positive(value: object) -> float | None:
+    try:
+        number = float(str(value))
+    except ValueError:
+        return None
+    return number if isfinite(number) and number > 0 else None
+
+
+def read_label_nameplates(path: Path) -> dict[tuple[str, str], Nameplate]:
+    """Nameplate facts per ``(DEVICE_ID, DEVICE_BD_ID)`` from a label archive's member heads.
+
+    A label member carries its equipment's vendor, year, rated capacity (kW) and voltage (V)
+    before its data array; only that head is decompressed. A device keeps the first member's
+    facts.
+    """
+    ijson = _ijson()
+    found: dict[tuple[str, str], Nameplate] = {}
+    with ZipFile(path) as archive:
+        for member in sorted(n for n in archive.namelist() if n.endswith(".json")):
+            head: dict[str, str] = {}
+            with archive.open(member) as stream:
+                for prefix, event, value in ijson.parse(stream, use_float=True):
+                    if prefix == "data" and event == "start_array":
+                        break
+                    if prefix in _NAMEPLATE_FIELDS and event in {"string", "number"}:
+                        head[prefix] = str(value)
+            key = (head.get("DEVICE_ID", ""), head.get("DEVICE_BD_ID", ""))
+            if not all(key) or key in found:
+                continue
+            vendor = head.get("facility_vendor", "").strip() or None
+            year = _positive(head.get("facility_year"))
+            found[key] = Nameplate(
+                vendor=vendor,
+                year=int(year) if year is not None and 1900 < year < 2100 else None,
+                capacity_kw=_positive(head.get("facility_capacity")),
+                voltage_v=_positive(head.get("facility_volt")),
+            )
+    return found
+
+
 def iter_power_observations(
     path: Path, member: str, *, read_progress: Callable[[int, int], None] | None = None
 ) -> Iterator[PowerObservation]:

@@ -207,8 +207,6 @@
   <section class="analysis-view" aria-labelledby="analysis-view-title" tabindex="-1" bind:this={analysisView}>
     <header class="analysis-view-head">
       <!-- 설비 이름은 바로 위 줄에 있다. 여기서는 조사 화면으로 돌아가는 길과 선택한 변화만. -->
-      <div class="selection-context">
-        {#key route.tab+":"+method+":"+kind}<InvestigationContext search={location.search}/>{/key}</div>
       <h2 id="analysis-view-title" class="visually-hidden">{analysisTitle}</h2>
       {#if dataState === "ready" && kind && kindsOf(data).length>1 && (!needsCapability || capabilityState === "ready") && !chooseKind}
         <div class="choices">
@@ -230,6 +228,8 @@
           onauxclick={retainSelection} oncontextmenu={retainSelection}
           aria-current={route.tab===item.tab && (item.method===null||item.method===method)?"page":undefined}>{item.label}</a>
       {/each}
+      <!-- 어떤 특이사항을 보고 있는지는 탭 줄 오른쪽에 한 줄로. 따로 한 줄을 차지하면 결과가 그만큼 아래로 밀렸다. -->
+      <span class="nav-context">{#key route.tab+":"+method+":"+kind}<InvestigationContext search={location.search} period={data?.vibration?.timing?.periodSeconds ?? null}/>{/key}</span>
       {#if chatAvailable}
         <button type="button" class="ui-button ai-toggle" bind:this={chatToggle} aria-expanded={chatOpen} aria-controls={chatOpen?"analysis-questions":undefined} onclick={toggleChat}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>
@@ -317,7 +317,7 @@
   .analysis-view-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--space-3);padding:0;background:transparent}
   .analysis-view-head h2{margin:0;font-size:var(--font-section)}
   .analysis-view-head .choices{margin-left:auto}
-  .selection-context{order:1;flex-basis:100%;padding:2px 0 6px;display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--space-3);min-width:0}
+  .nav-context{margin-left:auto;align-self:center;min-width:0;padding:0 var(--space-2)}
   .analysis-tabs .back{color:var(--color-action);margin-right:12px;border-right:1px solid var(--color-border);padding-right:16px}
   .analysis-tabs .back:hover{background:var(--color-surface-selected)}
   .analysis-view-body{min-width:0;display:grid;gap:var(--space-3)}
@@ -325,7 +325,7 @@
   .analysis-view-body.with-chat{grid-template-columns:minmax(0,1fr) clamp(280px,23%,360px);align-items:start}
   .analysis-main{min-width:0;display:grid;gap:var(--space-3)}
   .analysis-chat{position:sticky;top:16px;height:clamp(380px,calc(100dvh - 240px),680px);min-width:0}
-  .ai-toggle{margin-left:auto;align-self:center;display:inline-flex;align-items:center;gap:6px;min-height:0;height:32px;padding:0 12px;font-size:var(--font-label);font-weight:650;color:var(--color-action)}
+  .ai-toggle{margin-left:var(--space-2);align-self:center;display:inline-flex;align-items:center;gap:6px;min-height:0;height:32px;padding:0 12px;font-size:var(--font-label);font-weight:650;color:var(--color-action)}
   .ai-toggle[aria-expanded="true"]{background:var(--color-surface-selected);border-color:var(--color-action)}
   .ai-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   @media(max-width:1000px){.analysis-view-body.with-chat{grid-template-columns:minmax(0,1fr)}.analysis-chat{position:static;height:min(560px,75dvh)}}

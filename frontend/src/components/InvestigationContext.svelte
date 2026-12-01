@@ -1,7 +1,7 @@
 <script lang="ts">
   import {investigationContext} from "../investigation-context";
-  let {search}: {search: string} = $props();
-  const context = $derived(investigationContext(search));
+  let {search, period = null}: {search: string; period?: number | null} = $props();
+  const context = $derived(investigationContext(search, period));
 </script>
 {#if context}<p class="origin"><span>특이사항</span><strong>{context.label}</strong><span>{context.span}</span></p>{/if}
 <style>

@@ -184,7 +184,7 @@ def test_expected_and_possible_are_counted_separately() -> None:
 def test_the_screen_summary_joins_the_move_of_the_record_with_the_margin() -> None:
     outlook = _outlook()
     assert outlook["sentences"] == [
-        "#76 이후 값의 86%가 초기 범위 밖이며, 최근 측정 1회당 +0.021씩 변하고 있습니다.",
+        "#76 이후 값의 86%가 비교 범위 밖이며, 최근 측정 1회당 +0.021씩 변하고 있습니다.",
         "관리 상한 8까지 현재 설정으로 56분, 읽는 방법에 따라 36분–56분 "
         "(4가지 중 3가지에서 도달) 남았습니다.",
         "종료 기준 15에는 1시간 안에 닿지 않습니다.",
@@ -196,9 +196,9 @@ def test_the_screen_summary_joins_the_move_of_the_record_with_the_margin() -> No
     )
     assert facts["management"].endswith("마지막 측정은 아직 도달하지 않음")
     assert facts["end"].startswith("잔여수명 · 종료 기준 15까지:")
-    assert facts["model"].startswith("Isolation Forest · #123 점수 0.771 · 모델 기준 0.754 초과")
+    assert facts["model"].startswith("Isolation Forest · #123 점수 0.771 · 모델 기준선 0.754 초과")
     # The early range reads as values; a multiple of a spread nobody sees is not a fact.
-    assert "초기 범위 0.432~1" in facts["departure"]
+    assert "비교 범위 0.432~1" in facts["departure"]
     assert facts["departure"].endswith("· 마지막 측정 7.268 (범위 밖)")
     assert "배 거리" not in facts["departure"]
 
@@ -221,9 +221,9 @@ def test_the_analyses_are_joined_by_where_they_start_and_the_past_check_says_how
     }
     facts = outlook_facts(outlook)
     assert facts["links"] == (
-        "측정값이 초기 범위를 벗어나기 시작 #76; "
-        "PCA #77 이후 모델 기준 초과 47회 (1회 차이, 같은 무렵); "
-        "Isolation Forest 모델 기준 초과 없음 · "
+        "측정값이 비교 범위를 벗어나기 시작 #76; "
+        "PCA #77 이후 모델 기준선 초과 47회 (1회 차이, 같은 무렵); "
+        "Isolation Forest 모델 기준선 초과 없음 · "
         "같은 무렵을 가리키는 이상 탐지 모델과 기준을 넘지 않은 이상 탐지 모델이 함께 있음 "
         "(이상 탐지 모델끼리 다르게 말함)"
     )
@@ -238,7 +238,7 @@ def test_the_analyses_are_joined_by_where_they_start_and_the_past_check_says_how
     )
     # An answer that relays these facts in their own words passes the checks.
     text = (
-        "마지막 기록 #123 기준으로 측정값은 #76부터 초기 범위를 벗어났고 PCA도 #77부터 "
+        "마지막 기록 #123 기준으로 측정값은 #76부터 비교 범위를 벗어났고 PCA도 #77부터 "
         "기준을 넘었지만 Isolation Forest는 기준을 넘지 않아 이상 탐지 모델끼리 다르게 말합니다."
     )
     assert outlook_answer.text_issues(text, facts) == []
@@ -258,10 +258,10 @@ def test_models_that_disagree_are_all_in_the_facts() -> None:
     }
     outlook["anomaly_models"] = [outlook["anomaly_model"], quiet]
     text = outlook_facts(outlook)["model"]
-    assert text.startswith("Isolation Forest · #123 점수 0.771 · 모델 기준 0.754 초과")
-    assert "; PCA" in text and "모델 기준 1.77 이하" in text
+    assert text.startswith("Isolation Forest · #123 점수 0.771 · 모델 기준선 0.754 초과")
+    assert "; PCA" in text and "모델 기준선 1.77 이하" in text
     assert text.endswith(
-        "이상 탐지 모델 2개 중 1개가 마지막 측정에서 모델 기준 초과 "
+        "이상 탐지 모델 2개 중 1개가 마지막 측정에서 모델 기준선 초과 "
         "(이상 탐지 모델끼리 다르게 말함)"
     )
 
@@ -463,7 +463,7 @@ def test_crossings_are_told_by_place_and_count_not_by_a_kind_of_run() -> None:
     }
     text = outlook_facts(outlook)["model"]
     # Place and count only: the run rule tolerates results below the threshold inside a run.
-    assert "모델 기준 초과 49회 (처음 #30) · #76 이후 모델 기준 초과 47회" in text
+    assert "모델 기준선 초과 49회 (처음 #30) · #76 이후 모델 기준선 초과 47회" in text
     assert "이어지" not in text and "연속" not in text
 
 

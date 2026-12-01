@@ -179,6 +179,84 @@ def _identities(archive: Path, index: Mapping[str, Any]) -> dict[str, tuple[str,
     return held
 
 
+_NAMEPLATE_CACHE: dict[tuple[str, int, int], dict[tuple[str, str], Any]] = {}
+# 3상 유도전동기의 정격 전류를 명판 용량과 전압으로 어림할 때 쓰는 역률과 효율. 명판에 정격 전류가
+# 없을 때 현장에서 쓰는 어림이다(380 V에서 1 kW에 약 2 A).
+_RATED_POWER_FACTOR = 0.85
+_RATED_EFFICIENCY = 0.9
+_ASSET = re.compile(r"^(?P<equipment>.+) (?P<device>\d+)(?:-(?P<board>\d+))?$")
+
+
+def _significant(number: float) -> float:
+    """Two significant digits, as an estimate is said: 302 → 300, 171 → 170."""
+    if number <= 0:
+        return number
+    digits = 10 ** (len(str(int(number))) - 2) if number >= 100 else 1
+    return round(number / digits) * digits
+
+
+def asset_nameplate(asset_id: str, root: Path | None = None) -> dict[str, Any] | None:
+    """The nameplate of an AI-Hub asset from the label archives of its equipment group.
+
+    Rated capacity and voltage give the rated current only as an estimate: the nameplate of the
+    labels has no current, so it is worked out with a usual power factor and efficiency, and
+    the estimate says so.
+
+    Args:
+        asset_id: The asset, as an AI-Hub import names it ("공기압축기 5650").
+        root: The datasets folder; ``datasets_root()`` when None.
+
+    Returns:
+        Vendor, year, capacity (kW), voltage (V) and the estimated rated current (A), or None
+        when no label archive describes the asset.
+    """
+    from industrial_phm.adapters.aihub_power import read_label_nameplates
+
+    match = _ASSET.match(asset_id)
+    if match is None:
+        return None
+    key = (match["device"], match["board"] or "1")
+    root = root or datasets_root()
+    for archive in sorted((root / AIHUB_ARCHIVES).glob("*/label/*.zip")):
+        if _equipment(archive.stem) != match["equipment"]:
+            continue
+        try:
+            stat = archive.stat()
+            cache = (str(archive.resolve()), stat.st_size, stat.st_mtime_ns)
+            with _CACHE_LOCK:
+                held = _NAMEPLATE_CACHE.get(cache)
+            if held is None:
+                held = dict(read_label_nameplates(archive))
+                with _CACHE_LOCK:
+                    _NAMEPLATE_CACHE[cache] = held
+        except OSError, ValueError, RuntimeError, BadZipFile:
+            continue
+        plate = held.get(key)
+        if plate is None:
+            continue
+        current = (
+            _significant(
+                plate.capacity_kw
+                * 1000
+                / (3**0.5 * plate.voltage_v * _RATED_POWER_FACTOR * _RATED_EFFICIENCY)
+            )
+            if plate.capacity_kw and plate.voltage_v
+            else None
+        )
+        return {
+            "vendor": plate.vendor,
+            "year": plate.year,
+            "capacity_kw": plate.capacity_kw,
+            "voltage_v": plate.voltage_v,
+            "rated_current_a": current,
+            "rated_current_basis": f"명판 {plate.capacity_kw:g} kW·{plate.voltage_v:g} V에서 "
+            f"역률 {_RATED_POWER_FACTOR}·효율 {_RATED_EFFICIENCY}로 어림"
+            if current
+            else None,
+        }
+    return None
+
+
 def _archives(root: Path) -> list[Path]:
     return sorted((root / AIHUB_ARCHIVES).glob("*/raw/*.zip"))
 

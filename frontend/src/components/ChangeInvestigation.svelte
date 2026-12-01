@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {acquisitionSpan} from "../time-axis";
   import {onDestroy,tick,untrack} from "svelte";
   import type {AnalysisReadout} from "../analysis-readout.svelte";
   import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type Pointed} from "../change-investigation";
@@ -23,7 +24,7 @@
     carried?:string|null;view?:string|null;viewTitle?:string|null;readout?:AnalysisReadout|null}=$props();
   const change=$derived(focus.kind==="vibration"?focus.change:focus.item);
   const label=$derived(change.label);
-  const span=$derived(focus.kind==="vibration"?focus.change.from+"–"+focus.change.to+"번째 측정":spanText(Date.parse(focus.item.start),Date.parse(focus.item.end)));
+  const span=$derived(focus.kind==="vibration"?acquisitionSpan(focus.change.from,focus.change.to,focus.record.periodSeconds):spanText(Date.parse(focus.item.start),Date.parse(focus.item.end)));
   const incoming=untrack(()=>carried);
   const conversation=incoming??newChangeConversation();
   let restoring=$state(incoming!==null);

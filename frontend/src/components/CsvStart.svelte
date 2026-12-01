@@ -49,7 +49,7 @@
   // How each saved column reads on screens; empty keeps the column name.
   let operatingCurrent=$state("");
   let labels: Record<string, {label: string; unit: string}> = $state({});
-  const currentProblem=$derived(operatingCurrent&&labels[operatingCurrent]?.unit.trim()!=="A"?"운전 수준에 사용할 전류의 단위를 A로 확인하세요.":null);
+  const currentProblem=$derived(operatingCurrent&&labels[operatingCurrent]?.unit.trim()!=="A"?"부하에 사용할 전류의 단위를 A로 확인하세요.":null);
   const shown = (name: string) => labels[name]?.label.trim() || name;
   // Columns whose quantity has an example unit and whose unit field is still empty.
   const unfilledExamples = $derived(channels.filter((name) => unitExample(name) && !labels[name]?.unit.trim()));
@@ -404,14 +404,14 @@
         <p class="context">{timing?.points.length.toLocaleString("ko-KR")}행 · 구간 평균(점)과 최소·최대(선) · 최소 {measure(low, unit)} · 최대 {measure(high, unit)}</p>
       {/if}
         {#if channels.length}{#if channels.some(name=>labels[name]?.unit.trim()==="A") || operatingCurrent}
-        <label class="field">운전 수준을 나눌 전류 (선택)
+        <label class="field">부하를 나눌 전류 (선택)
           <select value={operatingCurrent} disabled={locked} onchange={event=>{operatingCurrent=event.currentTarget.value;changed();}}>
             <option value="">사용하지 않음</option>
             {#each channels.filter(name=>labels[name]?.unit.trim()==="A" || name===operatingCurrent) as name(name)}<option value={name}>{shown(name)} · A</option>{/each}
           </select>
-        </label><p class="context">A 단위를 확인한 이 전류로 운전 수준을 나눠 비교합니다.</p>
+        </label><p class="context">A 단위를 확인한 이 전류로 부하를 나눠 비교합니다.</p>
         {#if currentProblem}<p role="alert">{currentProblem}</p>{/if}
-        {:else}<p class="context">전류 열의 단위를 A로 확인하면 운전 수준별 비교에도 사용할 수 있습니다.</p>{/if}{/if}
+        {:else}<p class="context">전류 열의 단위를 A로 확인하면 부하별 비교에도 사용할 수 있습니다.</p>{/if}{/if}
       </div><div class="preview-units">
     <section aria-labelledby="csv-asset-title">
       <h3 id="csv-asset-title" class="visually-hidden">설비 정보</h3>
@@ -460,7 +460,7 @@
         </div>
       </details>
       <details open={declared.length > 0}>
-        <summary>3상 전압·전류 역할 지정 (선택 · 3상 전력·불평형 분석에 필요)</summary>
+        <summary>3상 전압·전류 역할 지정 (선택 · 3상 전력 분석에 필요)</summary>
         <PhaseRoles {channels} bind:roles disabled={locked} onchange={changed} />
         {#if roleProblem}<p class="message failure" role="status">{roleProblem}</p>{/if}
       </details>
@@ -494,7 +494,7 @@
           <a class="ui-button ui-button-primary" href="/web/">모니터링에서 보기 →</a>
           <a href={assetTabUrl(progress.setup.asset_id, "signals")}>원본 신호 보기 →</a>
           {#if progress.setup.phase_channels?.length}
-            <a href={assetTabUrl(progress.setup.asset_id, "change", "electrical")}>3상 전력·불평형 보기 →</a>
+            <a href={assetTabUrl(progress.setup.asset_id, "change", "electrical")}>3상 전력 보기 →</a>
           {/if}
         </p>
         <button type="button" class="ui-button" onclick={() => void restart()}>다른 파일 등록</button>

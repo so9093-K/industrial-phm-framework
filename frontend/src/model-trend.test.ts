@@ -111,23 +111,23 @@ test("a run still going on is read first; earlier crossings are counted one by o
   const story = exceedanceStory(sustained);
   assert.equal(story.state, "ongoing");
   assert.equal(story.anchor?.pointer.position, 9);
-  assert.deepEqual(exceedanceText(story, place), {headline: "#9 이후 모델 기준 초과 4회 · 최근 측정은 모델 기준 초과",
-    earlier: "그 전 · 모델 기준 초과 3회 · 처음 초과 #2"});
+  assert.deepEqual(exceedanceText(story, place), {headline: "#9 이후 모델 기준선 초과 4회 · 최근 측정은 모델 기준선 초과",
+    earlier: "그 전 · 모델 기준선 초과 3회 · 처음 초과 #2"});
   // A run still open within the model's allowed gap, with the latest measurement below.
   const gap = exceedanceStory({points: over([9, 10, 11]), truncated: false,
     intervals: [{start: 9, end: 11, steps: 3, peak: 2, open: true}]});
-  assert.equal(exceedanceText(gap, place)?.headline, "#9 이후 모델 기준 초과 3회 · 최근 측정은 모델 기준 이하");
+  assert.equal(exceedanceText(gap, place)?.headline, "#9 이후 모델 기준선 초과 3회 · 최근 측정은 모델 기준선 이하");
   // The latest measurement crosses alone: said as such, never as "since".
   const lone = exceedanceStory({points: over([7, 12]), intervals: [], truncated: false});
   assert.equal(lone.state, "latest");
   // Two lone crossings (#7, #12) read as what they are, not as "the latest only" or "not continuous".
-  assert.deepEqual(exceedanceText(lone, place), {headline: "최근 측정(#12)에서 모델 기준 초과",
-    earlier: "그 전 · 모델 기준 초과 1회 · 처음 초과 #7"});
+  assert.deepEqual(exceedanceText(lone, place), {headline: "최근 측정(#12)에서 모델 기준선 초과",
+    earlier: "그 전 · 모델 기준선 초과 1회 · 처음 초과 #7"});
   // Crossed earlier, below now.
   const below = exceedanceStory({points: over([3, 6, 7]), truncated: false,
     intervals: [{start: 6, end: 7, steps: 2, peak: 2, open: false}]});
   assert.equal(below.state, "below");
-  assert.equal(exceedanceText(below, place)?.headline, "최근 측정은 모델 기준 이하 · 마지막 초과 #7");
+  assert.equal(exceedanceText(below, place)?.headline, "최근 측정은 모델 기준선 이하 · 마지막 초과 #7");
   assert.equal(exceedanceText(exceedanceStory({points: over([]), intervals: [], truncated: false}), place), null);
 });
 

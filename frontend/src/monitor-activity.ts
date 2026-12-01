@@ -1,4 +1,5 @@
 import {measure} from "./chart-axis.ts";
+import {acquisitionSpan} from "./time-axis.ts";
 import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
 import {plainLabel} from "./change-story.ts";
@@ -19,15 +20,19 @@ type Activity = {id: string; name: string; title: string; detail: string; href: 
 export type ChangeActivity = Activity & {kind: "change"; assetId: string; change: FleetChange; question: MonitorQuestion | null};
 export type MonitorActivity = ChangeActivity | (Activity & {kind: "alert" | "analysis"});
 
-/** The activity and the graph use the same visible representative change: the first signal change
- * in the order the findings come in, which is the change every screen of the asset starts from (a
- * change still going comes first). The change of operation it falls in goes with it (`during`), so
- * the card states both; a change of operation leads only when no signal changed. */
+/** The activity and the graph use the same visible representative change: the first change in the
+ * order the findings come in, which is the change every screen of the asset starts from (a change
+ * still going comes first; days the equipment ran differently come before the value changes inside
+ * them). A signal change carries the change of operation it falls in (`during`), so the card states
+ * both. */
 export function monitorLead(changes: FleetChange[], until: number | null): FleetChange | null {
   if (until === null) return null;
   const visible = changes.filter(change => change.from <= until);
   const operations = visible.filter(change => change.kind === "operation");
-  const lead = visible.find(change => change.kind !== "operation") ?? operations.at(-1);
+  // 운전이 달라진 날들이 찾은 순서의 처음이면(그 안에서 값이 달라졌으면) 그 날들이 대표다.
+  const head = changes[0];
+  const lead = head?.kind === "operation" && head.from <= until ? head
+    : visible.find(change => change.kind !== "operation") ?? operations.at(-1);
   if (!lead) return null;
   const during = lead.kind === "operation" ? null
     : operations.find(change => change.from <= lead.to && change.to >= lead.from) ?? null;
@@ -45,24 +50,24 @@ export function caughtUp(lead: FleetChange, group: FleetGroup, until: number, an
   return {...lead, to: last.x, current: {...lead.current, value: last.value, ratioLabel}};
 }
 
-/** '약 62 A 운전 비율 73% → 17%': 운전 방식 변화에서 가장 많이 움직인 수준. */
+/** 부하가 바뀐 날들의 전류 구간별 측정 비율. */
 export const shareText = (row: {name: string; before: number; after: number}) =>
-  row.name + " 비율 " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
+  row.name + " 비중 " + Math.round(row.before * 100) + "% → " + Math.round(row.after * 100) + "%";
 
-export function changeRange(change: FleetChange, axis: FleetGroup["axis"]): string {
-  // 운전 방식은 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').
+export function changeRange(change: FleetChange, axis: FleetGroup["axis"], period: number | null = null): string {
+  // 부하 변화는 하루씩 견주었으므로 날짜로 적는다('9월 27일(일) ~ 10월 7일(수) · 11일').
   if (change.kind === "operation") return dayText(change.from, true) + " ~ " + dayText(change.to - 1, true)
     + " · " + Math.round((change.to - change.from) / 86_400_000) + "일";
   if (axis === "time") return change.from === change.to ? clockText(change.from) : spanText(change.from, change.to);
-  return (change.from === change.to ? change.from : `${change.from}–${change.to}`) + "번째 측정";
+  return acquisitionSpan(change.from, change.to, period);
 }
 
 export function changeActivity(assetId: string, name: string, read: FleetRead, group: FleetGroup, change: FleetChange,
   scope: PlaybackScope | null, origin: string): ChangeActivity {
   const href = read.live ? change.href ?? read.href : investigationHref(assetId, group, scope?.until ?? null, change);
   const operation = change.kind === "operation";
-  const title = operation ? "운전 방식" : plainLabel(change.label, change.channel);
-  const range = changeRange(change, group.axis);
+  const title = operation ? "부하" : plainLabel(change.label, change.channel);
+  const range = changeRange(change, group.axis, group.periodSeconds ?? null);
   const before = change.current?.reference ?? change.before, after = change.current?.value ?? change.after;
   const value = operation ? (change.shares?.[0] ? shareText(change.shares[0]) : "")
     : before !== null && after !== null ? `${measure(before, group.unit, 3)} → ${measure(after, group.unit, 3)}` : "";

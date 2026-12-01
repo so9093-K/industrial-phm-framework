@@ -11,7 +11,7 @@
   import {readableSourceId} from "../operations-status";
   import ForecastFit from "./ForecastFit.svelte";
   import ForecastCaution from "./ForecastCaution.svelte";
-  import {worseThanPersistence} from "../forecast-fit";
+  import {forecastMovement, worseThanPersistence} from "../forecast-fit";
   import ForecastSettings from "./ForecastSettings.svelte";
   import ForecastValidation from "./ForecastValidation.svelte";
   import AnalysisMessage from "./AnalysisMessage.svelte";
@@ -29,7 +29,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -45,6 +45,16 @@
   let resultState: State = $state("empty");
   let options: Options | null = $state(null);
   let projection: Projection | null = $state(null);
+  function projectionHeadline(p: Projection): string | null {
+    const unit = p.unit ?? names.get(p.channel)?.unit ?? null;
+    const current = p.scenarios.find(item => item.id === "current") ?? p.scenarios[0];
+    for (const [key, name] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
+      const value = p.conditions[key];
+      if (value === null) continue;
+      return reachSentence(name + " " + measure(value, unit), reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline);
+    }
+    return null;
+  }
   let error = $state("");
   let horizonNotice = $state("");
   let selectionLoading = $state(false);
@@ -329,12 +339,25 @@
       {@const chart=projection.future.length>0}
       {@const current=projection.scenarios.find(item=>item.id==="current")??projection.scenarios[0]}
       {@const worse=worseThanPersistence(projection.checks?.[0])}
+      {@const movement=forecastMovement(projection.future.map(row=>row.estimate))}
+      {@const unit=projection.unit??names.get(projection.channel)?.unit??null}
       {@const told=outlookMessage({axis:"time",period:null,
         unit:projection.unit ?? names.get(projection.channel)?.unit ?? null,conditions:projection.conditions,
         scenarios:projection.scenarios,checks:projection.reachChecks??[]}) ?? forecastMessage({
           last:projection.history?.at(-1)?.value??null,start:projection.future[0].estimate,end:projection.future.at(-1)!,unit:projection.unit??names.get(projection.channel)?.unit??null,
           horizon:clock(projection.future.at(-1)!.at),checks:projection.checks??[]})}
+      {@const headline=projectionHeadline(projection)}
       <section class="result" aria-labelledby="projection-result-title">
+        {#if headline}<p class="result-statement">{headline}</p>
+        {:else if movement}
+          <p class="result-statement">{#if worse}이 예측으로는 앞으로 높아질지 낮아질지 판단하기 어렵습니다.
+          {:else if movement.direction==="level"}{measure(movement.low,unit)===measure(movement.high,unit)
+            ? "예측값은 비슷한 수준을 유지합니다." : "값이 오르내릴 것으로 예상되지만, 한쪽으로 이어지는 변화는 뚜렷하지 않습니다."}
+          {:else}예측 기간 후반의 값이 초반보다 대체로 {movement.direction==="up"?"높을":"낮을"} 것으로 예상됩니다.{/if}</p>
+          <p class="context">{measure(movement.low,unit)===measure(movement.high,unit)
+            ? "예측값 약 "+measure(movement.low,unit)
+            : "그래프의 예측선 "+measure(movement.low,null)+"~"+measure(movement.high,unit)}</p>
+        {/if}
         <div class="result-head">
           <h3 id="projection-result-title">{signalName(names, projection.channel)} · 앞으로 {HORIZON_LABEL[projection.horizon]} 전망</h3>
           <span class="intro">마지막 측정 {clockText(Date.parse(projection.record.last))}</span>

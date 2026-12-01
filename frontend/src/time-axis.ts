@@ -56,11 +56,27 @@ export function sinceStart(position: number, period: number): string {
   return "기록 시작 후 " + elapsedText((position - 1) * period);
 }
 
-/** Keep the original measurement address beside the interval-derived display time. */
+const known = (period?: number | null): period is number =>
+  period !== null && period !== undefined && Number.isFinite(period) && period > 0;
+
+/** 화면에 쓰는 측정 시점: 측정 간격을 알면 기록 시작 후 경과 시간('1시간 15분'), 모르면 측정 번호.
+ * 측정 번호는 데이터가 기록을 세는 번호라 사람이 '언제'로 읽지 못한다. */
+export function acquisitionAt(position: number, period?: number | null): string {
+  if (!known(period)) return position + "번째 측정";
+  return position <= 1 ? "기록 시작" : elapsedText((position - 1) * period);
+}
+/** '1시간 15분 ~ 2시간 2분' · 간격을 모르면 '76–123번째 측정'. */
+export function acquisitionSpan(from: number, to: number, period?: number | null): string {
+  if (!known(period)) return (from === to ? from : from + "–" + to) + "번째 측정";
+  return from === to ? acquisitionAt(from, period) : acquisitionAt(from, period) + " ~ " + acquisitionAt(to, period);
+}
+/** 측정 하나를 가리키는 이름: 간격을 알면 '기록 시작 후 1시간 15분', 모르면 '76번째 측정'. */
 export function measurementLabel(position: number, period?: number | null): string {
-  const ordinal = position + "번째 측정";
-  return period !== null && period !== undefined && Number.isFinite(period) && period > 0
-    ? sinceStart(position, period) + " (" + ordinal + ")" : ordinal;
+  return known(period) ? sinceStart(position, period) : position + "번째 측정";
+}
+/** 측정 횟수를 시간으로: 간격을 알면 '30분', 모르면 '30회'. 예측 기간·속도 구간에 쓴다. */
+export function acquisitionCount(count: number, period?: number | null): string {
+  return known(period) ? elapsedText(count * period) : count + "회";
 }
 
 function zeroLabel(unit: number): string {

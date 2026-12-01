@@ -61,7 +61,7 @@ test("a bearing answer leads to the comparison of the change it talked about, no
     // 대화가 말한 변화(초기 1–37번째 대 72–123번째)를 그대로 비교한다. 이상 점수 화면이 아니다.
     assert.equal(q.get("feature_a_from"),"1");assert.equal(q.get("feature_b_to"),"123");
     assert.equal(q.get("model_binding"),null);
-    assert.equal(link.label,replaying?"이 시점까지의 진동 비교":"초기와 변화 구간의 진동 비교");
+    assert.equal(link.label,replaying?"이 시점까지의 진동 비교":"비교 기간과 변화 구간의 진동 비교");
   }
 });
 

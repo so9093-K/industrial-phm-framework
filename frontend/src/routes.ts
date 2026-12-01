@@ -24,7 +24,7 @@ export const TAB_INFO: Record<Tab, string> = {
   summary: "특이사항 요약", anomaly: "이상 점수", signals: "실측 신호", change: "변화 분석", outlook: "전망",
 };
 export const METHOD_INFO: Record<Method, string> = {
-  model: "이상 점수", baseline: "초기 범위 이탈",
+  model: "이상 점수", baseline: "비교 범위 이탈",
   compare: "기간 비교", relation: "신호 관계", spectrum: "주파수", electrical: "3상 전력",
 };
 export const DATA_INFO: Record<DataKind, string> = {history: "시계열 기록", vibration: "진동 측정"};

@@ -477,7 +477,7 @@ def build_history_model(
     seconds = request.window_seconds
     snapshot = history.current_snapshot_id()
     start = window_start(request.reference_start, seconds)
-    # 운전 수준을 정하는 전류가 고른 신호에 없으면 입력에 더한다: 구간마다 그 수준을 읽어야 한다.
+    # 부하를 정하는 전류가 고른 신호에 없으면 입력에 더한다: 구간마다 그 수준을 읽어야 한다.
     channels = (
         request.channels
         if levels is None or levels.channel in request.channels
@@ -643,7 +643,7 @@ def _build_by_level(
     names = feature_names(channels)
     index = names.index(f"{levels.channel}.mean")
     bands = [levels.band(row[index]) for row in reference]
-    # 기록의 모든 운전 수준을 센다(기준 기간에 없던 수준은 0개): 판정하지 않을 수준을 말해야 한다.
+    # 기록의 모든 부하를 센다(기준 기간에 없던 수준은 0개): 판정하지 않을 수준을 말해야 한다.
     # 정지는 기준 기간에 있었을 때만 센다(한 번도 멈추지 않은 설비에 '정지'를 말하지 않는다).
     running = range(1, len(levels.edges) + 1)
     counts = {band: bands.count(band) for band in sorted({*running, *bands})}
@@ -663,7 +663,7 @@ def _build_by_level(
             None,
             len(reference),
             skipped,
-            reason=f"운전 수준별로 학습하려면 한 수준에 구간이 {MIN_REFERENCE_WINDOWS}개 이상 "
+            reason=f"부하별로 학습하려면 한 수준에 구간이 {MIN_REFERENCE_WINDOWS}개 이상 "
             f"있어야 합니다. 기준 기간에는 {said}입니다. 기간을 늘리세요.",
             levels=operating,
         )

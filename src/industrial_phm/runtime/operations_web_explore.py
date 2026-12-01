@@ -15,7 +15,6 @@ from http import HTTPStatus
 from itertools import pairwise
 from typing import Any
 from urllib.parse import parse_qs
-from zoneinfo import ZoneInfo
 
 from industrial_phm.application.acquisition_snapshot import (
     AcquisitionSnapshotError,
@@ -61,6 +60,7 @@ from industrial_phm.history.ducklake import (
 from industrial_phm.models.package import SUPPORTED_TASKS
 from industrial_phm.runtime.operations_live import OperationsReadError
 from industrial_phm.runtime.operations_web_operation import (
+    OPERATION_ZONE,
     LevelSeries,
     StreamOperation,
     comparison_operation,
@@ -70,6 +70,7 @@ from industrial_phm.runtime.operations_web_operation import (
     stream_operation,
 )
 from industrial_phm.runtime.operations_workspace import OperationsWorkspace
+from industrial_phm.runtime.public_datasets import asset_nameplate
 
 EXPLORE_READ_ROUTES = frozenset(
     {
@@ -99,7 +100,7 @@ _ATTENTION_REUSE_SECONDS = 30.0
 # 변화 시기마다 보이는 변화 수. 시기는 모두 보이고, 한 시기 안에서는 대표 신호만 고른다.
 _CHANGES_PER_PERIOD = 3
 # 운전 방식은 화면의 날짜(한국 시간)로 하루씩 견준다.
-_OPERATION_DAYS = ZoneInfo("Asia/Seoul")
+_OPERATION_DAYS = OPERATION_ZONE
 _findings_cache: dict[
     tuple[str, str, datetime | None, tuple[str, ...] | None],
     tuple[HistoryAssetSummary, dict[str, Any]],
@@ -488,7 +489,7 @@ def _departures(
     if len(series) != 1:
         raise ValueError("choose one signal and its source record")
     baseline = (query.get("baseline") or ["first-30"])[0]
-    # 고른 신호 하나만 읽는다(운전 수준을 나눌 전류는 stream_records가 함께 읽는다). 설비의 모든
+    # 고른 신호 하나만 읽는다(부하를 나눌 전류는 stream_records가 함께 읽는다). 설비의 모든
     # 신호를 읽고 하나를 고르던 때는 기록 변화 찾기가 매번 약 9초 걸렸다.
     all_records, operations, levels = stream_records(
         history,
@@ -839,7 +840,7 @@ def record_overview(
 
     Args:
         points: 기록의 집계 구간 ``(시작, 끝, 평균)``. 모든 운전 상태를 포함한다.
-        judged: 변화를 판단한 집계 구간. 한 운전 수준의 값이거나 정지를 뺀 기록이다.
+        judged: 변화를 판단한 집계 구간. 한 부하의 값이거나 정지를 뺀 기록이다.
         bucket_seconds: 집계 구간 길이(초). 이보다 1.5배 넘게 벌어지면 빈 구간으로 본다.
         slots: 표시 칸 수.
 
@@ -930,7 +931,7 @@ def stream_records(
         read = source_levels(history, asset_id, stored, until=until)
         chosen, operating = read if read else (None, None)
         if chosen is not None and chosen[0] not in selected:
-            # 운전 수준은 그 출처의 전류로 나눈다. 고른 신호만 읽을 때도 전류를 함께 읽어, 모든
+            # 부하는 그 출처의 전류로 나눈다. 고른 신호만 읽을 때도 전류를 함께 읽어, 모든
             # 신호를 읽을 때와 같은 수준별 기록을 낸다.
             selected = [*selected, chosen[0]]
         main = identity(*chosen) if chosen else None
@@ -1037,6 +1038,8 @@ def _record_findings(
         "operation": [],
         "bucket_seconds": None,
         "meaning": "departures-from-the-first-30-percent-not-fault-diagnosis",
+        # 설비 명판(제조사·연식·정격 용량·전압): 지금 값을 정격과 견주어 얼마나 무거운지 읽게 한다.
+        "nameplate": asset_nameplate(asset_id),
     }
     history = _history(workspace)
     if history is None:
@@ -1291,9 +1294,13 @@ def _record_findings(
                 )
 
             companion_rows = sorted(candidates, key=companion_rank)[:3]
+            if unit == "A":
+                companion_rows = _current_companions(
+                    candidates, record["channel"], lambda row: by_key[part(row["channel"])[0]]
+                )
         trace = change_trace(judged[name], record["bucket_seconds"], item["start"], item["end"])
         operation = operations.get((record["source_id"], record["point_id"]))
-        # 같은 때의 부하(운전 수준을 정하는 전류): 모든 운전 수준의 측정을 그대로 평균한다.
+        # 같은 때의 부하(부하를 정하는 전류): 모든 부하의 측정을 그대로 평균한다.
         # 두 수준을 오가는 설비는 중앙값이 한쪽 수준만 가리켜 부하가 줄어든 것을 숨긴다.
         load = None
         if operation is not None and operation.key != record_key and operation.key in by_key:
@@ -1378,7 +1385,7 @@ def _record_findings(
                 else None,
             }
         )
-    shown += _operation_intervals(operations, by_key, named)
+    shown = _operation_first(shown, _operation_intervals(operations, by_key, named))
     for item in shown:
         owned = {
             key: item[key]
@@ -1427,6 +1434,32 @@ def _record_findings(
                 _findings_cache.pop(previous, None)
     _findings_cache[key] = (summary, body)
     return body
+
+
+def _operation_first(
+    signals: list[dict[str, Any]], operations: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The findings in the order every screen reads them, the first standing for the record.
+
+    When the first signal change lies inside days the equipment ran differently, those days
+    come first: values compared at one level are part of that change. 공기압축기 1337 ran at
+    about 150 A for 64% of its reference days and 15% from 25 November; the change the record
+    led with was the phase current at the 76 A level inside those days (93 → 74 A).
+    """
+    lead = signals[0] if signals else None
+    covering = next(
+        (
+            item
+            for item in operations
+            if lead is not None
+            and datetime.fromisoformat(item["start"]) <= datetime.fromisoformat(lead["start"])
+            and datetime.fromisoformat(lead["end"]) <= datetime.fromisoformat(item["end"])
+        ),
+        None,
+    )
+    if covering is None:
+        return [*signals, *operations]
+    return [covering, *signals, *(item for item in operations if item is not covering)]
 
 
 def _operation_intervals(
@@ -1507,6 +1540,40 @@ def _operation_intervals(
                 }
             )
     return found
+
+
+def _current_companions(
+    candidates: list[dict[str, Any]],
+    channel: str,
+    record_of: Callable[[dict[str, Any]], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The signals that narrow down why a current changed, read at the same time and level.
+
+    The other phases say whether all three moved; the voltage whether the supply moved; the
+    active power whether the equipment did more work; the power factor whether the added
+    current was working current. 공기압축기 5650's current rose 1.9 times with only its other
+    phases beside it, and the answer to "why" could only say the load had risen.
+    """
+    phase = channel[:2] if channel.startswith(("R상", "S상", "T상")) else None
+
+    def pick(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+        # 같은 상의 값이 있으면 그것을, 없으면 세 상의 평균을 쓴다.
+        own = [row for row in rows if phase and record_of(row)["channel"].startswith(phase)]
+        mean = [row for row in rows if "평균" in record_of(row)["channel"]]
+        return next(iter(own or mean or rows), None)
+
+    phases = sorted(
+        (
+            row
+            for row in candidates
+            if row["unit"] == "A" and record_of(row)["channel"].startswith(("R상", "S상", "T상"))
+        ),
+        key=lambda row: record_of(row)["channel"],
+    )[:2]
+    voltage = pick([row for row in candidates if row["unit"] == "V" and "선간" not in row["label"]])
+    power = pick([row for row in candidates if row["unit"] == "W"])
+    factor = pick([row for row in candidates if "역률" in row["label"]])
+    return [row for row in (*phases, voltage, power, factor) if row is not None]
 
 
 def related(changed: list[dict[str, Any]], similar: list[dict[str, Any]]) -> list[dict[str, Any]]:

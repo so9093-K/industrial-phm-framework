@@ -7,8 +7,8 @@
   import MeasurementSchematic from "./MeasurementSchematic.svelte";
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
-  import {measurementScale} from "../time-axis";
-  import {bandName, levelColors, type Operation} from "../record-findings";
+  import {acquisitionAt, acquisitionSpan, measurementScale} from "../time-axis";
+  import {legendName, levelColors, nameplateText, ratedLine, type Nameplate, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
   import {changeSentence, quantityName, rise, subject} from "../change-story";
@@ -18,11 +18,13 @@
   import {clockText, spanText} from "../date-format";
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
-   * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 운전 수준의 값은 고른 신호에만 그린다. */
-  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
+   * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 부하의 값은 고른 신호에만 그린다. */
+  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
     episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
-    /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 운전 수준 띠를 그린다. */
+    /** 설비 명판: 오른쪽 칸 위에 적고, 전류 그래프에 정격 전류선을 긋는다. */
+    nameplate?:Nameplate|null;
+    /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
     measurementMap?:{kind:"bearing"|"compressor";signal:string}|null;
@@ -34,20 +36,25 @@
   let rail=$state<"context"|"assistant">("context");
   const chatting=$derived(rail==="assistant"&&!!assistant);
   const focused=$derived(lanes.find(lane=>lane.focus)??lanes[0]);
+  const focusFrom = $derived(focused?.interval.from ?? episode.from);
+  const focusTo = $derived(focused?.interval.to ?? episode.to);
+  const window = $derived.by(() => {
+    const span = focusWindow(record, {from: focusFrom, to: focusTo});
+    return axis === "acquisition" ? {from: Math.floor(span.from), to: Math.ceil(span.to)} : span;
+  });
+  const canZoom = $derived(window.from > record.from || window.to < record.to);
   // 마지막까지 변화가 관찰된 경우 관제 카드와 같은 마지막 측정값을 쓴다.
   const now=$derived(axis==="acquisition"&&ongoing ? focused?.values?.latest ?? null : null);
   $effect(() => {
-    // 특이사항이 기록의 1/4보다 짧으면 확대해서 연다(진동 측정도 시간 기록과 같다). 전체 보기에서는 커지는 모양이 읽히지 않는다.
-    zoomed = startsZoomed(record, episode) || episode.to - episode.from < (record.to - record.from) / 4;
+    zoomed = canZoom && startsZoomed(record, {from: focusFrom, to: focusTo});
     centeredAt = null;
   });
-  const window = $derived(focusWindow(record, episode));
   const range = $derived.by(() => {
-    if (!zoomed) return record;
+    if (!zoomed || !canZoom) return record;
     if (centeredAt === null) return window;
-    // A broad change can fill most of the record. The overview still lets the user navigate a shorter window.
-    const width = Math.min(window.to - window.from, (record.to - record.from) / 3);
-    const from = Math.max(record.from, Math.min(record.to - width, centeredAt - width / 2));
+    const width = window.to - window.from;
+    const start = centeredAt - width / 2;
+    const from = Math.max(record.from, Math.min(record.to - width, axis === "acquisition" ? Math.round(start) : start));
     return {from, to: from + width};
   });
   function moveWindow(at: number) {
@@ -55,8 +62,8 @@
     zoomed = true;
   }
   const lo=$derived(range.from),hi=$derived(Math.max(range.to,range.from+1));
-  const place=(at:number)=>axis==="time"?clockText(at):at+"번째 측정";
-  const span=(r:Span)=>axis==="time"?spanText(r.from,r.to):r.from+"–"+r.to+"번째 측정";
+  const place=(at:number)=>axis==="time"?clockText(at):acquisitionAt(at,periodSeconds);
+  const span=(r:Span)=>axis==="time"?spanText(r.from,r.to):acquisitionSpan(r.from,r.to,periodSeconds);
   // 운전 방식은 하루씩 견주었으므로 날짜와 날 수로 적는다.
   const days=(r:Span)=>dayText(r.from,true)+" ~ "+dayText(r.to-1,true)+" · "+Math.round((r.to-r.from)/86_400_000)+"일";
   const scale=$derived(axis==="time"?{kind:"clock" as const}:measurementScale(periodSeconds));
@@ -101,13 +108,16 @@
     const gaps=points.slice(1).map((p,i)=>p.x-points[i].x).sort((a,b)=>a-b);
     return Math.max(gaps[Math.floor(gaps.length/2)]??1,axis==="time"?1000:1)*1.5;
   });
-  // 포인터가 없으면 보이는 범위 안의 마지막 점(확대 중이면 확대 범위의 끝)을 읽는다.
-  const shownLast=$derived(charts[0]?.group.series.find(row=>row.key===focused?.key)?.points.at(-1)?.x??null);
+  const focusPoints=$derived(charts[0]?.group.series.find(row=>row.key===focused?.key)?.points??[]);
+  const shownLast=$derived(focusPoints.at(-1)?.x??null);
+  const changePoint=$derived(zoomed && focused
+    ? focusPoints.filter(point=>point.x>=focused.interval.from && point.x<=focused.interval.to).at(-1)?.x??null
+    : null);
   // 보이는 범위 밖의 자리(재생으로 범위가 바뀐 뒤의 이전 선택 등)는 읽지 않는다.
   const inside=(at:number|null)=>at!==null&&at>=lo&&at<=hi?at:null;
-  const readAt=$derived(inside(cursor)??inside(selected)??shownLast);
+  const readAt=$derived(inside(cursor)??inside(selected)??changePoint??shownLast);
   // 보이는 구간(기록 전체·확대)이 바뀔 때마다 그 구간의 부하 추이를 다시 읽는다.
-  // 운전 수준 띠는 전류 추이를 읽지 못했을 때 표시한다.
+  // 부하 띠는 전류 추이를 읽지 못했을 때 표시한다.
   let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false);
   $effect(()=>{
     const source=load,from=lo,to=hi;
@@ -125,22 +135,25 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식이 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
-    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
-    {#if measurementMap}<MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/>{/if}
+  <header class="headline"><div><h2>{#if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
+    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval)+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
-      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
+      <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
+      {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
+        <div class="schematic-pop"><MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/></div></details>{/if}
+      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"부하 ("+lane.label+")":lane.label}</option>{/each}</select></label>
       {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
       {#if decisionAction}{@render decisionAction()}{/if}
     </div>
   </header>
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
-  <div class="toolbar"><div class="choices" role="group" aria-label="보는 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>기록 전체</button><button type="button" aria-pressed={zoomed && centeredAt === null} onclick={() => { zoomed = true; centeredAt = null; }}>특이사항 확대</button></div>
+  <div class="toolbar">{#if canZoom}<div class="choices" role="group" aria-label="그래프 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>전체 기록</button><button type="button" aria-pressed={zoomed && range.from === window.from && range.to === window.to} onclick={() => { zoomed = true; centeredAt = null; }}>변화 구간</button></div>{/if}
     {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
+    <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
-      <li><i class="band-key"></i>초기 범위</li><li><i class="dash"></i>초기 수준</li><li><i class="change-key"></i>특이사항</li>
-      {#if focused.halves}<li><i class="half-key"></i>특이사항 구간 전반·후반 변화량</li>{/if}
+      {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
+      {#if focused.halves}<li><i class="half-key"></i>구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
   </div>
@@ -150,33 +163,33 @@
         <strong>{chart.group.label}</strong>
         {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
-      <TrendChart group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
-        reference={chart.main===focused?focused.values?.before??null:null} band={chart.main===focused?focused.usual:null}
-        marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:240):76}
+      <TrendChart weekends limit={index===0?ratedLine(nameplate,chart.group.unit,chart.group.series.flatMap(row=>row.points.map(point=>point.value))):null} group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
+        reference={chart.main===focused&&!focused.shares?focused.values?.before??null:null} band={chart.main===focused&&!focused.shares?focused.usual:null}
+        marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:280):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
-        guide={cursor} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
+        guide={cursor ?? (selected === null ? changePoint : null)} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
     {/each}
     {#if load&&loadGroup}
       <div class="lane-heading"><strong>{load.label}</strong><span class="levels"><span><i class="mean-key"></i>평균</span><span><i class="spread-key"></i>최저~최고</span></span>
         {#if readAt!==null}{@const point=valueAt(loadPoints??[],readAt,loadReach)}<span class="readout"><span><i style:background="var(--color-ink-muted)"></i><b>{point?measure(point.value,load.unit,3):"—"}</b>{#if point&&point.high>point.low}<small>{measure(point.low,load.unit,3)}~{measure(point.high,load.unit,3)}</small>{/if}</span></span>{/if}</div>
-      <!-- 운전 수준 띠 대신 실제 전류 추이: 전압이 오른 동안 부하가 어땠는지 같은 시간축에서 읽힌다. -->
+      <!-- 부하 띠 대신 실제 전류 추이: 전압이 오른 동안 부하가 어땠는지 같은 시간축에서 읽힌다. -->
       <div class="load-chart">
-        <TrendChart group={loadGroup} series={loadGroup.series} spread={loadPoints??[]} {lo} {hi} axis={false} height={84} colors={["var(--color-ink-muted)"]}
+        <TrendChart weekends group={loadGroup} series={loadGroup.series} spread={loadPoints??[]} {lo} {hi} axis={false} height={84} colors={["var(--color-ink-muted)"]}
           changes={[{key:"focus",channel:"focus",label:focused.label,from:focused.interval.from,to:focused.interval.to,up:focused.up,before:null,after:null}]}
           guide={cursor} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
       </div>
     {:else if load&&axis==="time"&&loadPoints===null&&!loadFailed}
       <p class="load-pending" role="status">{load.label} 추이 불러오는 중</p>
     {:else if operation}
-      <!-- 관제 화면과 같은 운전 수준 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
-      <div class="lane-heading"><strong>운전 수준</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
+      <!-- 관제 화면과 같은 부하 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
+      <div class="lane-heading"><strong>부하(전류)</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{legendName(operation,band)}</span>{/if}{/each}</span></div>
       <OperationLane {operation} {lo} {hi} height={28} axis={false} guide={cursor} picked={selected}
         marks={focused.shares?[focused.interval]:[]} onHover={at=>cursor=at} onPick={at=>onSelect?.(at)}/>
     {:else if load&&axis==="time"}
       <p class="load-pending">{loadFailed ? load.label+" 추이를 읽지 못했습니다." : "선택한 기간에 "+load.label+" 측정값이 없습니다."}</p>
     {/if}
     <div class="strip"><span></span><XAxis {lo} {hi} {scale}/></div>
-    {#if zoomed}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} position={centeredAt} {scale} {place} onMove={moveWindow}/>{/if}
+    {#if zoomed && canZoom}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} {scale} {place} onMove={moveWindow}/>{/if}
   </div>
   {#if chatting && assistant}
     <aside class="dock" aria-label="특이사항의 값과 AI 질문">
@@ -184,13 +197,17 @@
     </aside>
   {:else}
     <div class="related-context">
-      {#if focused.shares?.length}<div class="focus-values" aria-label="운전 수준별 측정 비율의 초기와 특이사항 구간">
-        <span class="name">운전 수준별 측정 비율 · 초기 → 특이사항 구간</span>
+      {#if nameplate}<div class="nameplate"><span class="name">설비 명판</span><span>{nameplateText(nameplate)}</span>
+        {#if nameplate.ratedCurrentA}<span class="rated" title={nameplate.basis ?? ""}>정격 전류 약 {nameplate.ratedCurrentA} A(어림)</span>{/if}</div>{/if}
+      {#if focused.shares?.length}<div class="focus-values" aria-label="두 기간의 운전 단계별 비율">
+        <span class="name">운전 단계별 비율 · 비교 기간 → 변화 구간</span>
+        {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
         <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
       </div>
-      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
+      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 비교 기준값과 "+(now!==null?"마지막 측정":"변화 구간 값")}>
         <span class="name">{focused.label}</span>
-        <div class="pair"><span><small>초기</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"특이사항 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
+        <div class="pair"><span><small>비교 기준값</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"변화 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
+        {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
       </div>{/if}
       {#if context}{@render context()}{/if}
       {#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -204,6 +221,8 @@
   .timeline{display:grid;gap:var(--space-3);min-width:0}
   .dock{display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
   .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+  .schematic{position:relative;align-self:center;font-size:var(--font-label);color:var(--color-action)}.schematic summary{cursor:pointer}
+  .schematic-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
   .ai-toggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-action);font-size:var(--font-small);font-weight:650}
   .ai-toggle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   .ai-toggle[aria-pressed="true"]{background:var(--color-action);border-color:var(--color-action);color:var(--color-action-ink)}
@@ -213,15 +232,19 @@
   .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 0 auto;padding:0;list-style:none;font-size:var(--font-label);color:var(--color-ink-muted)}.legend li{display:flex;align-items:center;gap:6px}
   .band-key{display:inline-block;width:14px;height:10px;background:var(--color-reference-line);opacity:.2}.dash{display:inline-block;width:18px;border-top:1.5px dashed var(--color-reference-line)}.change-key{display:inline-block;width:14px;height:12px;background:var(--color-change-fill);border-left:1.5px solid var(--color-change-line)}.half-key{display:inline-block;width:0;height:12px;border-left:1.5px dotted var(--color-change-line)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;opacity:.6}
   .reading-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.plots{min-width:0;display:grid;gap:4px}
-  /* 그래프·운전 수준·가로축의 왼쪽 눈금 칸을 같은 폭으로 맞춘다. */
+  /* 그래프·부하·가로축의 왼쪽 눈금 칸을 같은 폭으로 맞춘다. */
   .plots :global(.plotted){grid-template-columns:56px minmax(0,1fr)}.strip{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--space-2)}
   .mean-key{display:inline-block;width:12px;height:2px;border-radius:1px;background:var(--color-ink-muted)}.spread-key{display:inline-block;width:12px;height:10px;background:var(--color-ink-muted);opacity:.25}
   .levels{display:inline-flex;flex-wrap:wrap;gap:4px 12px}.levels span{display:inline-flex;align-items:center;gap:5px}.level-key{display:inline-block;width:12px;height:10px;border-radius:2px}
   .lane-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:8px;padding-left:64px;font-size:var(--font-small)}.lane-heading.main{margin-top:0}.lane-heading .levels{color:var(--color-ink-muted);font-size:var(--font-label)}
   .readout{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}.readout span{display:inline-flex;align-items:center;gap:5px;color:var(--color-ink-muted)}.readout i{display:inline-block;width:12px;height:3px;border-radius:2px}.readout b{color:var(--color-ink);font-weight:650}.readout small{color:var(--color-ink-muted);font-size:var(--font-label)}
+  .nameplate{display:grid;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--color-border);font-size:var(--font-small)}
+  .nameplate .name{font-weight:650;font-size:var(--font-body)}
+  .nameplate .rated{color:var(--color-failure-ink)}
   .related-context{display:grid;gap:14px;align-content:start;border-left:1px solid var(--color-border);padding-left:20px;min-width:0}
   .load-pending{display:grid;align-content:center;min-height:84px;margin:0 0 0 64px;font-size:var(--font-small);color:var(--color-ink-muted)}
   .focus-values{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}.focus-values .name{font-size:var(--font-small);font-weight:650}
+  .reference-period{color:var(--color-ink-muted);font-size:var(--font-label);overflow-wrap:anywhere}
   .pair{display:flex;align-items:end;gap:14px;font-variant-numeric:tabular-nums}.pair span{display:grid;gap:2px;font-size:1.35rem;font-weight:650;color:var(--color-ink-muted)}.pair small{font-size:var(--font-label);font-weight:400}.pair strong{color:var(--color-ink)}.pair b{padding-bottom:4px;color:var(--color-ink-muted);font-weight:400}.actions{border-top:1px solid var(--color-border);padding-top:12px}
   .decision{margin:0;font-size:var(--font-small);color:var(--color-action)}
   .shares{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}.shares li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-small)}.shares b{font-weight:650}

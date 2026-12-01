@@ -13,13 +13,13 @@ const names = new Map([["R상전류", {label: "R상전류", unit: "A"}], ["전�
 test("three signals lead and the rest is one line, adding up to the whole", () => {
   const reason = scoreReason(parts, measured, names)!;
   assert.deepEqual(reason.rows.map((row) => [row.signal, row.share, row.statistic]),
-    [["R상전류", 34, "변동 크기"], ["R상전류고조파", 20, "R상전류고조파.std"], ["R상전압", 19, "R상전압.mean"]]);
+    [["R상전류", 34, "표준편차"], ["R상전류고조파", 20, "R상전류고조파.std"], ["R상전압", 19, "R상전압.mean"]]);
   assert.deepEqual(reason.rest, {signals: 2, share: 27});
 });
 
 test("a value is read against the model's reference period in the signal's unit", () => {
   const [current] = scoreReason(parts, measured, names)!.rows;
-  assert.deepEqual([current.statistic, current.value, current.unit], ["변동 크기", 3.92, "A"]);
+  assert.deepEqual([current.statistic, current.value, current.unit], ["표준편차", 3.92, "A"]);
   assert.equal(reasonRangeText(current), "학습 범위(0.122~1.22 A)보다 높음");
   const low = scoreReason({"전류평균.min": 1}, measured, names)!.rows[0];
   assert.equal(reasonRangeText(low), "학습 범위(52.8~64.2 A)보다 낮음");

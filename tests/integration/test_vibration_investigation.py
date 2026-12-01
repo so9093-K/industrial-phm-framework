@@ -91,12 +91,13 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     count = chosen["to"] - chosen["from"] + 1
     assert card["언제"] == f"{chosen['from']}번째 측정부터 {count}회 측정"
     assert card["지금"].endswith("배)")
-    # 지금 값마다 그 축의 초기 대비 배수를 붙인다: 모델이 그래프 첫 점으로 배수를 계산하지 않게.
+    # 지금 값마다 그 축의 비교 기준값 대비 배수를 붙인다:
+    # 모델이 그래프 첫 점으로 배수를 계산하지 않게.
     now = screen["지금 값(마지막 측정)"]
     assert now[chosen["label"]].split(" · ")[0].endswith("g (30번째 측정)")
     assert all(line.endswith("배") for line in now.values())
     if len(now) > 1:
-        order = screen["지금 초기 대비 변화 폭 순서"]
+        order = screen["지금 비교 기준값 대비 변화 폭 순서"]
         times = [float(part.rsplit("약 ", 1)[1].rstrip("배")) for part in order.split(", ")]
         assert times == sorted(times, reverse=True)
         assert order.startswith(chosen["label"])
@@ -198,7 +199,7 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     assert done["context"]["pointed"] == f"{chosen['from']}번째 측정"
     sent = json.loads(model.requests[3][0]["content"].rsplit("\n\n", 1)[1])["screen"]
     assert next(iter(sent)) == "설비" and list(sent)[1] == "그래프에서 짚은 곳"
-    assert sent["그래프에서 짚은 곳"]["특이사항 구간"] == "안"
+    assert sent["그래프에서 짚은 곳"]["변화 구간"] == "안"
     assert model.requests[3][1:] == [{"role": "user", "content": "여기는 어때?"}]
     with pytest.raises(ValueError, match="pointed"):
         runtime.prepare_web_explanation(workspace, another | {"question": "?", "at": "어제"})
@@ -281,7 +282,7 @@ def test_change_chat_uses_one_completion_with_the_actual_question_and_turns(
             {"question": "뭐가 달라졌어?", "answer": "전압이 올랐어요."},
             {"question": "문제 있어?", "answer": "기록에 변화는 있었어요."},
         ],
-        "screen": {"선택한 변화": {"초기 중앙값": 222, "변화 구간 중앙값": 226}},
+        "screen": {"선택한 변화": {"비교 기준값": 222, "변화 구간 중앙값": 226}},
     }
     assert change_answer.generate_change_answer(context, ExplanationProvider()) == {
         "summary": "**기록상 변화는 있었습니다.** 그때 전류도 낮아졌습니다."

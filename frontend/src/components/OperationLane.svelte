@@ -5,7 +5,7 @@
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
 
-  /** 관제 그래프 아래, 같은 시간축의 운전 수준 띠. 칸마다 수준별 측정 비율을 쌓아, 연속 운전·오가는 운전·
+  /** 관제 그래프 아래, 같은 시간축의 부하 띠. 칸마다 수준별 측정 비율을 쌓아, 연속 운전·오가는 운전·
    * 쉬는 기간이 한눈에 보이게 한다. 운전 방식이 초기와 달랐던 날들은 띠 위에 표시한다. */
   let {operation, lo, hi, until = null, height = 40, axis = true, guide = null, picked = null, marks = [], onHover, onPick}: {
     operation: Operation; lo: number; hi: number;
@@ -52,9 +52,9 @@
 <div class="lane">
   <ValueAxis ticks={[]} height={height + BAR + 2} unit={null}>
     <div class="plot" role="presentation" onpointermove={event => { if (!event.buttons) onHover?.(at(event)); }} onpointerleave={() => onHover?.(null)}>
-    <PlotCursor {positions} value={picked} {lo} {hi} label="운전 수준 시점 선택" formatValue={clockText} onSelect={value => onPick?.(value)}>
+    <PlotCursor {positions} value={picked} {lo} {hi} label="부하 시점 선택" formatValue={clockText} onSelect={value => onPick?.(value)}>
     <svg viewBox={"0 0 " + W + " " + (height + BAR + 2)} preserveAspectRatio="none" role="img" style:height={height + BAR + 2 + "px"}
-      aria-label={"운전 수준 · " + operation.levels.map((_, index) => bandName(operation, index + 1)).join(" · ")}>
+      aria-label={"부하 · " + operation.levels.map((_, index) => bandName(operation, index + 1)).join(" · ")}>
       {#each shown as mark (mark.from)}
         <rect class="mark" x={Math.max(0, x(mark.from))} width={Math.max(2, Math.min(W, x(until === null ? mark.to : Math.min(mark.to, until))) - Math.max(0, x(mark.from)))} y="0" height={BAR}/>
       {/each}

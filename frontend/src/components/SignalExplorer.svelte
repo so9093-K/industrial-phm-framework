@@ -369,7 +369,7 @@
     {#if !now || now.mean === null}
       <p>선택한 {single ? "시점" : "구간"}에 쓸 수 있는 측정이 없습니다. 빈 곳을 0으로 채우지 않습니다.</p>
     {:else}
-      <p class="pick-value">평균 · {now.usable}개 측정 <strong>{measure(now.mean, unit)}</strong>
+      <p class="pick-value">평균 <strong>{measure(now.mean, unit)}</strong> · 측정 {now.usable.toLocaleString("ko-KR")}개
         {#if now.minimum !== null && now.maximum !== null}<span> · 최소~최대 {measure(now.minimum, null)}~{measure(now.maximum, unit)}</span>{/if}</p>
       {#if before?.mean != null}
         <p>직전 구간 대비 <strong>{change(now.mean, before.mean, unit)}</strong> · 직전 구간 평균 {measure(before.mean, unit)}</p>
@@ -541,9 +541,12 @@
           <ul>
             {#each trend.latest as item (JSON.stringify([item.sourceId,item.pointId,item.channelId]))}
               {@const unit = latestUnit(trend, item)}
-              <li>{sourceLabel(sources, item.sourceId, shownSources)}{item.pointId ? " · 측정 위치 " + item.pointId : ""}
-                · {recorded(item.eventAt)} · {item.usable ? num(item.value, "값 없음") + (item.value !== null && unit ? " " + unit : "") : "품질 문제로 표시 안 함"}
-                · 원본 품질 {QUALITY[item.quality] ?? item.quality}</li>
+              <li>
+                <strong>{item.usable && item.value !== null ? measure(item.value, unit) : "측정값 확인 필요"}</strong>
+                · {recorded(item.eventAt)}
+                {#if !item.usable}<span class="context"> · {QUALITY[item.quality] ?? "데이터 품질 확인 필요"}</span>{/if}
+                <SourceIdentity id={item.sourceId} name={sources.get(item.sourceId)} pointId={item.pointId} among={shownSources}/>
+              </li>
             {/each}
           </ul>
         </section>
@@ -551,7 +554,7 @@
     {/if}
     <nav class="continue" aria-label="이 신호로 이어서 보기">
       <span>이 신호로 이어서 보기</span>
-      <a href={linkTo(assetTabUrl(assetId, "anomaly", "baseline", null, selectedChannel), {})}>기록 변화 찾기 →</a>
+      <a href={linkTo(assetTabUrl(assetId, "anomaly", "baseline", null, selectedChannel), {})}>비교 범위 이탈 보기 →</a>
       <a href={linkTo(assetTabUrl(assetId, "change", "compare", "history", selectedChannel), picked&&periodsBefore(picked)?periodParams(periodsBefore(picked)!):{})}>두 기간 비교 →</a>
       <a href={linkTo(assetTabUrl(assetId, "outlook", null, "history", selectedChannel), {})}>전망 →</a>
     </nav>

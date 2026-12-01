@@ -40,3 +40,16 @@ export function outsideRecentRange(fit:ForecastFit):boolean {
   const tolerance=1e-9*Math.max(1,Math.abs(fit.observed),Math.abs(fit.modeled));
   return fit.recentLow!==null&&fit.recentHigh!==null&&(fit.modeled<fit.recentLow-tolerance||fit.modeled>fit.recentHigh+tolerance);
 }
+
+/** Compare the two halves of the forecast line so temporary peaks do not decide its direction. */
+export function forecastMovement(values: readonly number[]): {low: number; high: number; direction: "up" | "down" | "level"} | null {
+  if (!values.length) return null;
+  const low = Math.min(...values), high = Math.max(...values);
+  const half = Math.floor(values.length / 2);
+  const mean = (points: readonly number[]) => points.reduce((sum, value) => sum + value, 0) / points.length;
+  const difference = half ? mean(values.slice(-half)) - mean(values.slice(0, half)) : 0;
+  // A shift smaller than the fluctuations of the line should read as up-and-down movement.
+  const tolerance = Math.max((high - low) / 2, 1e-9 * Math.max(1, Math.abs(low), Math.abs(high)));
+  const direction = Math.abs(difference) <= tolerance ? "level" : difference > 0 ? "up" : "down";
+  return {low, high, direction};
+}

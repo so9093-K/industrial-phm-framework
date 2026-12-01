@@ -66,7 +66,7 @@ def read_load_comparison(
 def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     """The comparison as the chart in the conversation shows it, in the screen's words.
 
-    Numbers alone ('초기 중앙값': 221.94) were read past; the model answered from the card
+    Numbers alone ('비교 기준값': 221.94) were read past; the model answered from the card
     instead. Written as the chart reads ('221.9 → 226.2 V'), the answer starts from it.
     """
     if result["status"] != "ready":
@@ -78,15 +78,15 @@ def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     unit = f" {row['unit']}" if row["unit"] else ""
     # 대화의 차트, 기간 비교 화면, 관제 카드와 같은 말('약 11 A 운전')로, 카드처럼 값의 이름에 단다.
     # 경계값('1 A 이상 26.08 A 미만')을 따로 주었더니 카드의 대표 전류와 섞어 '10.61 A에서 26.08 A
-    # 미만'이라 했고, 운전 수준만 따로 주었더니 그 11 A를 지금 전류 64 A와 견주었다.
+    # 미만'이라 했고, 부하만 따로 주었더니 그 11 A를 지금 전류 64 A와 견주었다.
     typical = float(f"{level['typical']:.2g}")
     condition = f"약 {typical:,.0f} A 운전" if typical >= 10 else f"약 {typical:g} A 운전"
     change = row["comparison"]["median_change"]
     return {
         "신호": row["label"],
-        f"초기 → 특이사항 구간 중앙값 ({condition} 중인 측정끼리)": (
+        f"비교 기간 → 변화 구간 중앙값 ({condition} 중인 측정끼리)": (
             f"{a['quantiles'][2]:.4g} → {b['quantiles'][2]:.4g}{unit}"
             f" ({abs(change):.3g}{unit} {'높음' if change > 0 else '낮음'})"
         ),
-        "측정 수": f"초기 {a['usable_count']:,}회, 특이사항 구간 {b['usable_count']:,}회",
+        "측정 수": f"비교 기간 {a['usable_count']:,}회, 변화 구간 {b['usable_count']:,}회",
     }

@@ -1,6 +1,6 @@
 /** 설비 시간축: 한 설비에서 찾은 변화, 그때의 운전 상태을 같은 가로축에 모은다.
  * 시간이 겹치는 변화는 한 시기로 묶어, 무엇이 먼저였고 무엇이 함께 변했는지 그래프에서 보이게 한다.
- * 새 계산은 하지 않는다. 서버가 준 변화 구간·운전 수준 시간표를 배치만 한다. */
+ * 새 계산은 하지 않는다. 서버가 준 변화 구간·부하 시간표를 배치만 한다. */
 
 export type Span = {from: number; to: number};
 export type TimelinePoint = {x: number; value: number; join?: boolean};
@@ -12,13 +12,13 @@ export type TimelineLane = {
   /** 이 줄이 그리는 변화의 검토 키(AI 답의 근거가 이 줄을 가리킬 때 쓴다). */
   reviewKey?: string;
   points: TimelinePoint[]; detail: TimelinePoint[];
-  usual: {low: number; high: number}; interval: Span; numbers: string; focus: boolean; up: boolean;
+  usual: {low: number; high: number}; interval: Span; referencePeriod?: Span | null; numbers: string; focus: boolean; up: boolean;
   /** 이 변화에 마지막으로 남긴 판단(예: '계속 관찰 · 11월 19일'). */
   decision?: string | null;
   values?: {before:number|null;after:number|null;latest:{value:number;at:number;ratioLabel?:string}|null};
   /** 진동 변화 구간의 앞 절반·뒤 절반에 움직인 양: 빨라지는지 느려지는지 그래프에 그대로 적는다. */
   halves?: {from:number;to:number;change:number}[] | null;
-  /** 운전 방식 변화: 운전 수준별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
+  /** 운전 방식 변화: 부하별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
   shares?: {name:string;before:number;after:number}[] | null;
 };
 /** 시간이 겹치는 변화를 한 시기로 묶는다. 시기는 시작 순서이고, 시기 안의 변화도 시작 순서다. */
@@ -33,15 +33,16 @@ export function episodes<T>(items: T[], span: (item: T) => Span): (Span & {membe
   return out;
 }
 
-/** 변화 구간을 확대해 볼 범위: 시기 길이의 두 배씩 앞뒤를 더해 전후 맥락을 남긴다(기록 밖으로는 넓히지 않는다). */
+/** Keep some context on either side without expanding a long change back to the whole record. */
 export function focusWindow(record: Span, episode: Span): Span {
-  const length = Math.max(episode.to - episode.from, (record.to - record.from) / 200);
-  return {from: Math.max(record.from, episode.from - 2 * length), to: Math.min(record.to, episode.to + 2 * length)};
+  const duration = record.to - record.from;
+  const length = Math.max(episode.to - episode.from, duration / 200);
+  const pad = Math.min(2 * length, duration / 8);
+  return {from: Math.max(record.from, episode.from - pad), to: Math.min(record.to, episode.to + pad)};
 }
-/** 기록 전체에서 시기가 거의 보이지 않을 만큼(1/60 미만) 짧을 때만 확대해 시작한다. 그 밖에는 기록 전체가
- * 곧 맥락이다: 변화 전의 흐름, 운전 상태가 바뀐 때, 측정값의 변화 양상을 한 화면에 보여 준다. */
+/** Short changes are easier to see in the focused view. */
 export function startsZoomed(record: Span, episode: Span): boolean {
-  return episode.to - episode.from < (record.to - record.from) / 60;
+  return episode.to - episode.from < (record.to - record.from) / 4;
 }
 
 

@@ -97,13 +97,13 @@ def selected_change(
 _HISTORY_ANALYSES = {
     "compare_same_load": "'같은 전류 범위 비교': 같은 전류 범위의 측정끼리 전압을 견주어 부하 "
     "차이 때문인지 가려 본다. 대화 안에 차트로 보인다.",
-    "open_compare": "'기간 비교' 화면: 초기와 특이사항 구간의 값과 분포를 자세히 견준다.",
+    "open_compare": "'기간 비교' 화면: 비교 기간과 변화 구간의 값과 분포를 자세히 견준다.",
     "open_relation": "'신호 관계' 화면: 이 신호와 함께 달라진 다른 신호를 같은 시각끼리 견준다.",
     "open_phase_balance": "'3상 전력' 화면: R·S·T 세 상의 전압·전류와 불평형을 함께 본다.",
     "open_signals": "'실측 신호' 화면: 같은 시각의 실측 신호들을 그래프로 펼쳐 본다.",
 }
 _VIBRATION_ANALYSES = {
-    "open_compare": "'기간 비교' 화면: 초기와 특이사항 구간의 진동 특징을 자세히 견준다.",
+    "open_compare": "'기간 비교' 화면: 비교 기간과 변화 구간의 진동 특징을 자세히 견준다.",
     "open_spectrum": "'주파수' 화면: 어느 주파수 대역의 진동 에너지가 커졌는지 본다. 어디를 "
     "점검할지 가릴 때 본다.",
     "open_signals": "'실측 신호' 화면: 측정마다 진동 값과 원본 파형을 본다.",
@@ -416,36 +416,34 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             f"{last_day.month}월 {last_day.day}일({_WEEKDAYS[last_day.weekday()]})까지 "
             f"{change.get('days')}일"
         )
-        # 값이 아니라 운전 방식이 달라진 날들이다. 비율은 '운전 수준별 측정 비율'로 함께 준다.
+        # 값이 아니라 운전 방식이 달라진 날들이다. 비율은 '부하별 측정 비율'로 함께 준다.
         card["무엇이 달라졌나"] = (
-            "하루의 운전 수준별 측정 비율이 초기 날들의 범위를 벗어난 날이 이어짐"
+            "하루의 부하별 측정 비율이 비교 기간 날들의 범위를 벗어난 날이 이어짐"
         )
     before, after = change["reference_value"], change["typical_value"]
     compared = (
-        "초기 → 특이사항 구간 (모든 운전 수준의 평균)"
+        "비교 기간 → 변화 구간 (모든 부하의 평균)"
         if change.get("kind") == "operation"
-        else "초기 → 특이사항 구간"
+        else "비교 기간 → 변화 구간"
     )
     if before is not None and after is not None:
         band = change.get("band")
         if operation and band is not None and 0 < band <= len(operation["levels"]):
-            # 한 운전 수준의 측정끼리 견준 값이다. 화면 제목('약 11 A 운전일 때')처럼 값 옆에
+            # 한 부하의 측정끼리 견준 값이다. 화면 제목('약 11 A 운전일 때')처럼 값 옆에
             # 붙인다. 따로 두었더니 모델이 다른 부하로 돈 마지막 값과 견주었다.
             level = operation["levels"][band - 1]
             unit_name = f" {operation['unit']}" if operation.get("unit") else ""
             compared += f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
         card[compared] = f"{_text(before, None)} → {_text(after, unit)}"
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
-            card["지금"] = f"{_text(axis['value'], unit)} (초기의 약 {axis['ratio_label']})"
+            card["지금"] = f"{_text(axis['value'], unit)} (비교 기준값의 약 {axis['ratio_label']})"
     if load := change.get("load"):
         card[f"같은 기간 {load['label']}"] = (
             f"{_text(load['reference'], None)} → {_text(load['current'], load['unit'])}"
         )
     if halves := change.get("halves"):
         first, second = (f"{half['change']:+.3g}" for half in halves)
-        card["특이사항 구간 앞 절반 → 뒤 절반에 움직인 양"] = (
-            f"{first} → {second} {unit or ''}".strip()
-        )
+        card["변화 구간 앞 절반 → 뒤 절반에 움직인 양"] = f"{first} → {second} {unit or ''}".strip()
     related = [
         f"{row['label']} {_text(row['reference'], None)} → {_text(row['current'], row['unit'])}"
         for row in change.get("related", [])
@@ -472,6 +470,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         elif all(b < a for a, b in phases.values()):
             common_shift = "세 상 전압의 대표값이 모두 낮아짐"
     levels = _level_story(operation, start, end) if history and operation else None
+    usual = (operation.get("usual_stops") if history and operation else None) or None
     recent: dict[str, str] = {}
     if not history:
         from industrial_phm.runtime.operations_web_forecast import recent_feature_values
@@ -502,7 +501,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
                 if datetime.fromisoformat(row["end"]) + width >= record_end
             }
         )
-        now["초기 범위를 벗어나 지금까지 이어지는 신호"] = (
+        now["비교 범위를 벗어나 지금까지 이어지는 신호"] = (
             f"{len(still)}개"
             + (f"({', '.join(still[:5])})" if still else "")
             + f", 살펴본 신호 {record['judged']}개 중"
@@ -512,7 +511,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         at, value = row["trace"][-1][0], row["trace"][-1][1]
         text = f"{_reading(value, row['unit'])} ({when(at)})"
         axis = current_axes.get(row.get("key"))
-        return text + (f" · 초기의 약 {axis['ratio_label']}" if axis else "")
+        return text + (f" · 비교 기준값의 약 {axis['ratio_label']}" if axis else "")
 
     order = ", ".join(f"{row['label']} 약 {row['ratio_label']}" for row in current_axes.values())
     pointed: dict[str, Any] = {}
@@ -535,7 +534,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         pointed = {
             "그래프에서 짚은 곳": {
                 "때": when(at),
-                "특이사항 구간": "안" if inside else "밖",
+                "변화 구간": "안" if inside else "밖",
                 "값": {
                     row["label"]: _reading(
                         min(row["trace"], key=lambda point: distance(point[0]))[1], row["unit"]
@@ -552,10 +551,13 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **pointed,
         "특이사항": card,
         **({"함께 관찰한 변화": f"{compared}: {common_shift}"} if common_shift else {}),
-        **({"운전 수준별 측정 비율 (초기 → 특이사항 구간)": levels} if levels else {}),
+        **({"부하별 측정 비율 (비교 기간 → 변화 구간)": levels} if levels else {}),
+        # 정지가 늘 있던 때인지: '0 A'를 물으면 평소 멈추는 시간으로 답한다.
+        **({"평소 멈추는 시간": usual["text"]} if usual else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
+        **(_against_nameplate(record) if history else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
-        **({"지금 초기 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
+        **({"지금 비교 기준값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
         **now,
         **({f"최근 {RECENT_MEASUREMENTS}회 측정 동안": recent} if recent else {}),
         "그래프(시각, 값)" if history else "그래프(측정 번호, 값)": {
@@ -564,6 +566,53 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             if row["trace"]
         },
     }
+
+
+def _against_nameplate(record: dict[str, Any]) -> dict[str, Any]:
+    """The equipment's nameplate and its last current and active power set against it.
+
+    Whether a current is high is read against the rated current, not against the record's own
+    first days: 258 A is 2.6 times 공기압축기 5650's first days and still under its rating.
+    """
+    plate = record.get("nameplate")
+    if not plate:
+        return {}
+    parts = [
+        plate.get("vendor"),
+        f"{plate['year']}년" if plate.get("year") else None,
+        f"정격 {plate['capacity_kw']:g} kW" if plate.get("capacity_kw") else None,
+        f"{plate['voltage_v']:g} V" if plate.get("voltage_v") else None,
+    ]
+    facts: dict[str, Any] = {"설비 명판": " · ".join(part for part in parts if part)}
+
+    def whole(unit: str) -> dict[str, Any] | None:
+        # 상별 값이 아니라 설비 전체의 값(전류평균, 세 상을 합한 유효전력).
+        return next(
+            (
+                row
+                for row in record.get("signals", [])
+                if row.get("unit") == unit
+                and not str(row.get("label", "")).startswith(("R상", "S상", "T상"))
+                and row.get("latest")
+            ),
+            None,
+        )
+
+    now = {}
+    current, power = whole("A"), whole("W")
+    if current and plate.get("rated_current_a"):
+        value, rated = float(current["latest"]["value"]), float(plate["rated_current_a"])
+        now[current["label"]] = (
+            f"{_reading(value, 'A')}, 정격 전류 약 {rated:g} A의 {round(100 * value / rated)}% "
+            f"({plate['rated_current_basis']})"
+        )
+    if power and plate.get("capacity_kw"):
+        value, capacity = float(power["latest"]["value"]), float(plate["capacity_kw"])
+        share = round(value / 10 / capacity)
+        now[power["label"]] = f"{_text(value / 1000, 'kW')}, 정격 용량 {capacity:g} kW의 {share}%"
+    if now:
+        facts["정격과 견준 마지막 값"] = now
+    return facts
 
 
 def _times(before: float, after: float, history: bool) -> str:
@@ -588,9 +637,9 @@ def _median_comparison(row: dict[str, Any]) -> str | None:
         return None
     before = _text(a["quantiles"][2], None)
     after = _text(b["quantiles"][2], row["unit"])
-    text = f"초기 {before} → 특이사항 구간 {after}"
+    text = f"비교 기간 {before} → 변화 구간 {after}"
     if (outside := row["comparison"].get("b_outside_a_band")) is not None:
-        text += f", 특이사항 구간 {b['usable_count']:,}회 중 {outside:,}회가 초기 범위 밖"
+        text += f", 변화 구간 {b['usable_count']:,}회 중 {outside:,}회가 비교 범위 밖"
     return text
 
 

@@ -67,7 +67,9 @@ def model_name(package_id: str, task: object, step_kind: object = None) -> str:
 def _reference(output: dict[str, Any]) -> str | None:
     """A model's stored threshold verdict at one result, in the screen's words."""
     exceeds = output.get("exceeds_threshold")
-    return None if not isinstance(exceeds, bool) else "모델 기준 " + ("초과" if exceeds else "이하")
+    if not isinstance(exceeds, bool):
+        return None
+    return "모델 기준선 초과" if exceeds else "모델 기준선 이하"
 
 
 def _ratio(output: dict[str, Any]) -> float | None:
@@ -218,7 +220,7 @@ def answer_input(context: dict[str, Any]) -> dict[str, Any]:
         "change": _word(relation(previous.get("score"), output.get("score"))),
     }
     if task == "anomaly-score":
-        primary["reference"] = "모델 기준 " + (
+        primary["reference"] = "모델 기준선 " + (
             "초과" if output.get("exceeds_threshold") else "이하"
         )
         primary["threshold_ratio"] = _ratio(output)
@@ -409,7 +411,7 @@ _INSTRUCTIONS = (
     "가장 관련 있는 두세 가지만 말하세요. 다음 탐색 제안은 summary가 아니라 next_step에만 쓰세요. "
     "질문이 원인이나 점수가 오른 이유를 물으면, contribution_order가 있을 때 이상 점수를 올린 "
     "신호와 그 몫으로 먼저 답하고 함께 달라진 측정 특징을 이어서 말하세요. "
-    "질문이 다른 모델의 결과를 물으면 related_models의 reference(모델 기준 초과/이하)와 change로 "
+    "다른 모델의 결과는 related_models의 reference(모델 기준선 초과/이하)와 change로 "
     "답하세요. 두 모델의 판단이 다르면 각 모델의 reference를 함께 말하세요. "
     "threshold_ratio는 점수를 그 모델의 기준으로 나눈 값이라 숫자로 쓰지 말고 '기준에 가깝다', "
     "'기준을 크게 넘었다'처럼만 말하세요. "
@@ -418,7 +420,7 @@ _INSTRUCTIONS = (
     "좋은지 한 문장입니다. "
     "규칙: 숫자를 쓰지 마세요. 값과 변화율은 화면이 함께 보여줍니다. 시점은 positions와 range에 "
     "있는 라벨(예: #42)을 그대로 쓸 수 있습니다. "
-    "설비 운영자가 읽는 문장입니다. 모델 내부 용어나 영어 약어 대신 '이상 점수', '모델 기준'처럼 "
+    "설비 운영자가 읽는 문장입니다. '이상 점수', '모델 기준선'처럼 "
     "쉬운 말로 쓰세요. "
     "두 시점의 동반 변화는 원인이 아닙니다. '때문', '기인', '유발', '원인' 같은 인과 표현 대신 "
     "'함께 증가했습니다', '같은 두 시점에서 달라졌습니다'처럼 쓰세요. "
@@ -465,7 +467,7 @@ _TASK = {
         "학습 기간에 이런 값이 드물었을 수 있다고 말하고, 학습 기간의 운전 상태 구성과 이 측정의 "
         "운전 조건을 확인하라고 하세요. 설비 이상이라고 말하지 마세요. "
         "기준 비교는 primary.reference와 related_models의 reference에 맞게 쓰세요. "
-        "'모델 기준을 초과했습니다', '모델 기준 이하입니다'처럼 써도 되지만 "
+        "'모델 기준선을 초과했습니다', '모델 기준선 이하입니다'처럼 써도 되지만 "
         "방향이 달라서는 안 됩니다."
     ),
 }
@@ -506,9 +508,10 @@ _FIELD = re.compile(
     r"|contribution_order|history)\b(?:\.\w+)?"
 )
 # A threshold comparison; "…을 기준으로" (as a basis) is not one.
-# 화면은 모델의 기준선을 '모델 기준'이라 부른다. 답이 예전 말('기준')을 써도 같은 검사를 한다.
+# 화면은 모델의 기준선을 '이상 판정 기준'이라 부른다. 답이 예전 말('기준')을 써도 같은 검사를 한다.
 _THRESHOLD = re.compile(
-    r"(?:모델 기준|기준)(?!\s*으로)[^.,\n]{0,8}?(?:초과|넘|이하|미만|웃돌|밑돌|아래|위|미달|높|낮)"
+    r"(?:모델 기준선|기준)(?!\s*으로)[^.,\n]{0,8}?"
+    r"(?:초과|넘|이하|미만|웃돌|밑돌|아래|위|미달|높|낮)"
 )
 _SUPERLATIVE = re.compile(r"가장\s*(?:크|큰|많이|두드러|뚜렷)")
 _ATTRIBUTION = re.compile(r"반영|기여")
@@ -656,7 +659,7 @@ def _threshold_issues(text: str, payload: dict[str, Any]) -> list[str]:
                 if claimed and not subject[1].endswith(claimed):
                     issues.append(
                         f"{subject[0]}의 선택 시점 결과는 '{subject[1]}'입니다. "
-                        "모델 기준 비교 방향을 맞추세요."
+                        "모델 기준선 비교 방향을 맞추세요."
                     )
     return issues
 

@@ -81,3 +81,17 @@ export function kstInstant(value: string): string {
   if (kstInput(result, "second") !== local) throw new Error("시각 형식을 확인하세요.");
   return result;
 }
+
+const DAY_MS = 86_400_000;
+/** 서울 날짜로 토요일 0시부터 월요일 0시까지의 주말 가운데 [from, to)에 걸친 부분. 그래프에 옅게 칠해
+ * 주말마다 멈추는 설비의 0 A가 주말에 있다는 것을 범례를 읽지 않고도 보게 한다. */
+export function weekendSpans(from: number, to: number): {from: number; to: number}[] {
+  const spans: {from: number; to: number}[] = [];
+  // 1970년 1월 1일(목)이 0번째 날이다. 월요일을 0으로 세면 (날 + 3) % 7, 토요일은 5.
+  for (let day = Math.floor((from + KST_OFFSET_MS) / DAY_MS) - 1; day * DAY_MS - KST_OFFSET_MS < to; day++) {
+    if ((day + 3) % 7 !== 5) continue;
+    const start = day * DAY_MS - KST_OFFSET_MS, end = start + 2 * DAY_MS;
+    if (end > from) spans.push({from: Math.max(start, from), to: Math.min(end, to)});
+  }
+  return spans;
+}

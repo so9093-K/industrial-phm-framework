@@ -28,7 +28,7 @@ export const NAME:Record<CapabilityId,string>={
 };
 /** Analysis names and input requirements used before an asset has stored data. */
 export type GuideId=CapabilityId;
-export const METHOD:Record<GuideId,string>={...NAME,anomaly:"초기 범위 이탈 · 이상 점수"};
+export const METHOD:Record<GuideId,string>={...NAME,anomaly:"비교 범위 이탈 · 이상 점수"};
 export const NEEDS:Record<GuideId,string>={
   measurements:"시각 열과 숫자 열이 있는 CSV, 또는 OPC UA로 받은 기록",
   anomaly:"같은 신호의 시간 순서 기록 (이상 점수는 학습 기간을 골라 모델을 만들거나 연결)",
@@ -98,7 +98,7 @@ export function fact(item:Capability,capabilities:Capabilities):string{
       if(item.id==="relation")return "같은 진동 측정의 두 특징값";
       if(item.id==="spectrum")return "원본 파형"+(acquisition?.samplingRate?" · "+acquisition.samplingRate/1000+" kHz":"");
       return acquisition?.first!==null&&acquisition?.first!==undefined?acquisition.first+"~"+acquisition.last+"번째 측정":"진동 측정";
-    case "explore":return "모델 없이 초기 범위 이탈 탐지"
+    case "explore":return "모델 없이 비교 범위 이탈 탐지"
       +(n("packages")?" · 맞는 모델 "+n("packages")+"개 연결 가능":"")
       +(facts.model_waiting===true?" · 모델 결과 대기 중":"");
     case "stored-flow":return "기준까지 남은 여유 · 최대 "+(HORIZON[String(facts.horizon)]??String(facts.horizon))+" 앞까지 예측";

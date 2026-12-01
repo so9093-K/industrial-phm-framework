@@ -5,7 +5,7 @@
   import AcquisitionRange from "./AcquisitionRange.svelte";
   import AcquisitionPeriodTrend from "./AcquisitionPeriodTrend.svelte";
   import type {AcquisitionTiming} from "../asset-data";
-  import {measurementLabel} from "../time-axis";
+  import {acquisitionSpan, measurementLabel} from "../time-axis";
   import RangeCompare from "./RangeCompare.svelte";
   import {systemUrl} from "../routes";
   import {onMount} from "svelte";
@@ -152,7 +152,7 @@
     // 초기와 견준 배수는 관제·조사 화면의 '지금' 값 하나로만 말한다. 중앙값의 배수를 더하면 같은 변화에 배수가 둘이 된다.
     const signal=plainLabel(source?.features.find(item=>item.id===read.featureId)?.label??read.featureId,read.featureId);
     const finding=comparisonFinding({signal,unit:read.unit??null,a:read.a.median,b:read.b.median,usable:read.b.usable,
-      outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null},names);
+      outside:read.outsideCount,low:usual?.low??null,high:usual?.high??null,when:acquisitionSpan(read.spans.b.from,read.spans.b.to,period)},names);
     return {finding};
   });
 
@@ -182,7 +182,7 @@
       message={message||"이 설비에는 분석된 진동 측정이 없습니다."}
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if source && spans}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
+    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{plainLabel(source.features.find(item=>item.id===selected)?.label??selected,selected)}</h3><p>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
     <p class="purpose">진동 측정에서 뽑은 특징값(예: RMS)을 두 기간 A·B로 나누어 비교합니다. 측정 간격이 있으면 경과 시간으로 표시합니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)} · {source.count}회</p>

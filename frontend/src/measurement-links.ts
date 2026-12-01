@@ -2,6 +2,7 @@
  * and raw waveform, the spectrum and the feature comparison. Every target reads the measurement
  * from its own address and shows it as the chosen one; nothing else of the current screen travels. */
 import {assetTabUrl} from "./routes.ts";
+import {acquisitionCount} from "./time-axis.ts";
 
 /** Measurements on each side of the chosen one for a before/after feature comparison. */
 export const AROUND = 10;
@@ -11,6 +12,8 @@ export type MeasurementContext = {
   /** First and last stored measurement of the stream, so no link asks for one that is not there. */
   first: number; last: number;
   feature?: string | null;
+  /** 측정 간격(초). 알면 링크 이름을 시간으로 말한다(앞뒤 10분 비교). */
+  period?: number | null;
   /** The applied model whose results carry this measurement, when known. */
   bindingId?: string | null;
 };
@@ -36,7 +39,7 @@ export function featureCompareHref(assetId: string, feature: string | null | und
 
 export function measurementLinks(assetId: string, ordinal: number, context: MeasurementContext,
   omit: MeasurementLink["key"] | null = null): MeasurementLink[] {
-  const {first, last, feature, bindingId} = context;
+  const {first, last, feature, bindingId, period = null} = context;
   if (!Number.isSafeInteger(ordinal) || ordinal < first || ordinal > last) return [];
   const chosenFeature: Record<string, string> = feature ? {vibration_feature: feature} : {};
   const links: MeasurementLink[] = [
@@ -50,7 +53,7 @@ export function measurementLinks(assetId: string, ordinal: number, context: Meas
     links.push({key: "spectrum", label: "바로 앞 측정과 주파수 비교",
       href: withParams(assetTabUrl(assetId, "change", "spectrum"),
         {spectrum_a_from: ordinal - 1, spectrum_a_to: ordinal - 1, spectrum_b_from: ordinal, spectrum_b_to: ordinal})});
-    links.push({key: "features", label: "앞뒤 " + AROUND + "회 비교",
+    links.push({key: "features", label: "앞뒤 " + acquisitionCount(AROUND, period) + " 비교",
       href: featureCompareHref(assetId, feature, {a: {from: Math.max(first, ordinal - AROUND), to: ordinal - 1},
         b: {from: ordinal, to: Math.min(last, ordinal + AROUND - 1)}})});
   }

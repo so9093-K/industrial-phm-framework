@@ -3,6 +3,7 @@
   import {tracePath} from "../asset-overview";
   import {pointInBucket, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetSeries} from "../fleet-observation";
   import {measurementScale} from "../time-axis";
+  import {weekendSpans} from "../date-format";
   import {nearestPosition} from "../plot-selection";
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
@@ -10,11 +11,11 @@
   /** 추이 그래프의 공통 규칙: 같은 단위의 신호 묶음을 한 눈금에 겹치고, 찾은 변화는 옅은 구간과 시작선으로,
    * 처음 수준은 회색 점선으로 표시한다. 오른쪽 끝은 마지막 측정(모니터링 중이면 모니터링 시점)이다.
    * 포인터를 올린 자리(cursor)는 부모가 값 줄에 읽어 쓴다. 공유 가로축을 위에 따로 그릴 때는 axis=false.
-   * 조사 화면은 처음 범위(band: 변화로 판단하지 않는 범위)와 같은 운전 수준의 값(marks)을 더 그린다.
+   * 조사 화면은 처음 범위(band: 변화로 판단하지 않는 범위)와 같은 부하의 값(marks)을 더 그린다.
    * spread는 첫 계열의 칸마다 최저~최고: 두 수준을 오가는 값은 평균선만으로는 실제로 없던 값처럼 보인다. */
   let {group, series, lo, hi, changes, reference = null, band = null, marks = [], spread = [], live = false, height = 150, axis = true,
     colors = SERIES_COLORS, guide = null, endLabel = false, selectedRange = false, halves = null, picked = $bindable(null), cursor = $bindable(null),
-    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], onPick, onHover}: {
+    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], weekends = false, limit = null, onPick, onHover}: {
     group: FleetGroup; series: FleetSeries[]; lo: number; hi: number; changes: FleetChange[]; reference?: number | null;
     band?: {low: number; high: number} | null; marks?: {x: number; value: number}[]; colors?: string[];
     spread?: {x: number; low: number; high: number; join: boolean}[];
@@ -24,6 +25,10 @@
     guideSamples?: boolean;
     distinctLines?: boolean;
     onsetLink?: {href: string; label: string; title: string; text?: string; onOpen: () => void};
+    /** 넘으면 안 되는 값(정격 전류 같은). 붉은 점선과 이름으로 긋고 눈금에 넣는다. */
+    limit?: {value: number; label: string} | null;
+    /** 시간축에서 주말(토·일)을 옅게 칠한다. 평일과 주말에 달리 도는 설비가 많다. */
+    weekends?: boolean;
     /** 고른 변화 밖의 다른 변화 시기: 옅게만 칠한다(시작선·표시 없음). */
     others?: {from: number; to: number}[];
     formatValue?: (at: number) => string;
@@ -34,8 +39,8 @@
   const W = 1000;
   let hover: number | null = $state(null);
   const values = $derived(series.flatMap(row => row.points.map(point => point.value)));
-  // 처음 범위와 같은 운전 수준의 값도 같은 눈금 안에 들어와야 한다.
-  const extra = $derived([...(reference === null ? [] : [reference]), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
+  // 처음 범위와 같은 부하의 값도 같은 눈금 안에 들어와야 한다.
+  const extra = $derived([...(reference === null ? [] : [reference]), ...(limit ? [limit.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
     ...spread.flatMap(point => [point.low, point.high])]);
   // 최저~최고 띠: 이어진 칸끼리 한 덩어리로(측정이 끊긴 곳에서는 띠도 끊는다).
   const spreadPath = $derived.by(() => {
@@ -54,6 +59,9 @@
   const positions = $derived(series.find(row => row.key === group.focus)?.points.map(point => point.x) ?? series[0]?.points.map(point => point.x) ?? []);
   const scale = $derived(group.axis === "acquisition" ? measurementScale(group.periodSeconds) : {kind: "clock" as const});
   const shown = $derived(changes.filter(change => change.from <= lo + span && change.to >= lo));
+  // 하루보다 좁으면 주말인지가 읽을 거리가 아니고, 석 달보다 넓으면 칠한 띠가 그래프를 덮는다.
+  const weekendRanges = $derived(weekends && group.axis === "time" && span >= 86_400_000 && span <= 92 * 86_400_000
+    ? weekendSpans(lo, lo + span) : []);
   $effect(() => { cursor = hover ?? picked; });
   function move(event: PointerEvent) {
     if (event.buttons) return;
@@ -87,6 +95,7 @@
       <PlotCursor {positions} value={picked} {lo} hi={lo + span} label={group.label + " 측정 시점 선택"} {formatValue} onSelect={value => { picked = value; onPick?.(value); }}>
         <svg viewBox={"0 0 " + W + " " + height} preserveAspectRatio="none" role="img" style:height={height + "px"}
           aria-label={series.map(row => row.label).join(" · ") + " 실측 추이" + (shown.length ? " · 특이사항 " + shown.length + "곳" : "")}>
+          {#each weekendRanges as weekend (weekend.from)}<rect class="weekend" x={x(weekend.from)} width={x(weekend.to) - x(weekend.from)} {height}/>{/each}
           {#each ticks as tick (tick.value)}<line x1="0" x2={W} y1={tick.y} y2={tick.y} class="grid"/>{/each}
           {#each others.filter(other => other.from <= lo + span && other.to >= lo) as other (other.from + ":" + other.to)}
             {@const start = Math.max(0, x(other.from))}
@@ -98,6 +107,7 @@
           {/each}
           {#if band}<rect class="band" x="0" width={Math.min(W, x(end))} y={y(band.high)} height={Math.max(1, y(band.low) - y(band.high))}/>{/if}
           {#if reference !== null}<line class="reference" x1="0" x2={Math.min(W, x(end))} y1={y(reference)} y2={y(reference)}/>{/if}
+          {#if limit}<line class="limit" x1="0" x2={W} y1={y(limit.value)} y2={y(limit.value)}/>{/if}
           {#if spread.length}<path class="spread" d={spreadPath} style:fill={colors[0]}/>{/if}
           {#each series as row, index (row.key)}
             <path d={tracePath(row.points.map(point => ({x: x(point.x), y: y(point.value), join: point.join})))} stroke={colors[index % colors.length]}
@@ -115,6 +125,10 @@
           href={onsetLink.href} aria-label={onsetLink.label} title={onsetLink.title} onclick={onsetLink.onOpen}>{onsetLink.text ?? "특이사항 상세"} →</a>
       {/if}
       {#each shown as change (change.key + change.from)}{#if change.from >= lo}<span class="mark" style:left={pct(change.from) + "%"}></span>{/if}{/each}
+      {#if limit}<span class="limit-label" style:top={y(limit.value) / height * 100 + "%"}>{limit.label}</span>{/if}
+      <!-- 낮은 보조 그래프에는 이름을 적지 않는다. 같은 시간축의 주 그래프가 적는다. -->
+      {#if height >= 120}{#each weekendRanges as weekend (weekend.from)}{#if pct(weekend.to) - pct(weekend.from) >= 4}
+        <span class="weekend-label" style:left={(pct(weekend.from) + pct(weekend.to)) / 2 + "%"}>주말</span>{/if}{/each}{/if}
       <!-- 커지는 변화는 앞 절반 값을 위에, 뒤 절반 값을 아래에 적는다(앞에서 낮고 뒤에서 높은 선을 가리지 않게). 작아지는 변화는 반대. -->
       {#if paced}{#each paced as half, i (half.from)}
         <span class="half-label" style:left={(pct(half.from) + pct(half.to)) / 2 + "%"}>
@@ -146,6 +160,10 @@
   .onset-link:hover{text-decoration:underline}
   svg{display:block;width:100%;overflow:hidden}
   .grid{stroke:#e3eaee;stroke-width:1}
+  .weekend{fill:#eef2f7}
+  .limit{stroke:var(--color-failure-ink);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+  .limit-label{position:absolute;left:6px;transform:translateY(-120%);padding:0 4px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
+  .weekend-label{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap;color:var(--color-ink-muted);font-size:var(--font-label);pointer-events:none}
   .change{fill:var(--color-change-fill)}
   .change.other{fill:none;stroke:var(--color-change-mark);stroke-width:1;stroke-dasharray:3 2;vector-effect:non-scaling-stroke}
   .change.pinned{stroke:var(--color-change-line);stroke-width:1.5;vector-effect:non-scaling-stroke;fill:color-mix(in srgb,var(--color-change-fill) 86%,var(--color-change-line))}

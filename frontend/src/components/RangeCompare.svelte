@@ -89,8 +89,8 @@
 {#if rows.length || shares.length}
   <figure class="ranges" class:has-fresh={!!fresh}>
     {#if reference}
-      <p class="reference-key" id={referenceId}><i aria-hidden="true"></i><strong>{names.a} 비교 범위 {rangeText}</strong>
-        <span>{names.a} 측정값의 가운데 90%</span></p>
+      <p class="reference-key" id={referenceId}><i aria-hidden="true"></i><strong>{names.a} 범위 {rangeText}</strong>
+        <span>{names.a} 값의 가운데 90%</span></p>
     {/if}
     {#if shares.length}
       <div class="share-axis" aria-hidden="true" style={"height:" + HEIGHT + "px"}>

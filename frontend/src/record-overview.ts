@@ -2,7 +2,7 @@
 import {yTicks, type Tick} from "./chart-axis.ts";
 
 export type OverviewRow = {at: string; mean: number; low: number; high: number; judged: number | null; join: boolean};
-/** 판단한 값이 기록 전체와 어떻게 다른지: 같음, 한 운전 수준만, 정지를 뺀 값. */
+/** 판단한 값이 기록 전체와 어떻게 다른지: 같음, 한 부하만, 정지를 뺀 값. */
 export type OverviewKind = "all" | "level" | "running";
 
 function invalid(): never { throw new Error("기록 전체 추이의 형식이 올바르지 않습니다."); }

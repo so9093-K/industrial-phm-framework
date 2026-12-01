@@ -1,7 +1,7 @@
 /** 선택한 변화의 맥락과 두 기간 비교의 범위 이탈 요약. */
 import {countShare} from "./analysis-messages.ts";
 import {quantityName, rise, subject, topic} from "./change-story.ts";
-import {findingLinks, relatedSignalHref, type FoundInterval, type RecordFindings} from "./record-findings.ts";
+import {findingLinks, relatedSignalHref, shareChanges, type FoundInterval, type LevelNames, type RecordFindings} from "./record-findings.ts";
 import {vibrationLinks, type VibrationChange, type VibrationFindings} from "./vibration-findings.ts";
 import {measure, significant} from "./chart-axis.ts";
 
@@ -21,9 +21,9 @@ export function changeFollowup(asset: string, focus: EvidenceFocus, replaying = 
     return href ? {label: "변화 전후 값 비교", href} : null;
   }
   if (!focus.record.bindingId) return null;
-  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '모델 기준 이하'로
+  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '이상 판정 기준 이하'로
   // 나올 수 있어(베어링 1-1의 72번째: 0.568 < 0.754), 대화와 반대로 읽혔다.
-  return {label: replaying ? "이 시점까지의 진동 비교" : "초기와 변화 구간의 진동 비교",
+  return {label: replaying ? "이 시점까지의 진동 비교" : "비교 기간과 변화 구간의 진동 비교",
     href: vibrationLinks(asset, focus.change).compare};
 }
 
@@ -66,29 +66,46 @@ export type ComparisonFinding = {
 };
 export function comparisonFinding(facts: {signal: string; unit: string | null; a: number | null; b: number | null;
   usable: number; outside: number | null; low: number | null; high: number | null;
-  condition?: string | null}, names: {a: string; b: string} = {a: "초기", b: "특이사항 구간"}): ComparisonFinding | null {
-  const {signal, unit, a, b, usable, outside, low, high, condition = null} = facts;
+  condition?: string | null; when?: string | null}, names: {a: string; b: string} = {a: "비교 기간", b: "변화 구간"}): ComparisonFinding | null {
+  const {signal, unit, a, b, usable, outside, low, high, condition = null, when = null} = facts;
   if (a === null || b === null) return null;
   const range = low === null || high === null ? null : {low, high};
-  const bandName = names.a + " 범위";
+  // 근거 문장은 비교한 기간을 이름(변화 구간) 대신 때(when: '1시간 15분 ~ 2시간 2분', '10월 4일 ~ 5일')로 말한다.
+  const before = names.a;
+  const after = when ?? names.b;
+  const band = range ? `${before} 값의 범위(${measure(range.low, null)}~${measure(range.high, unit)})` : `${before} 값의 범위`;
   // 차이는 화면에 보이는 두 중앙값의 자릿수에 맞춘다.
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
-  // 현상 문장의 주어는 설비의 말이다('수평 진동이 커졌습니다', 'R상전압이 높아졌습니다'). 통계 이름(중앙값)은
-  // 아래 수치 칸이 말한다. 진동 크기는 커지고 작아지며, 전압·전류 같은 값은 높아지고 낮아진다.
-  // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다.
+  // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다. 통계 이름(중앙값)은 수치 칸이 말한다.
   const spoken = quantityName(signal);
   const headline = range && b >= range.low && b <= range.high
-    ? `${topic(spoken)} ${bandName} 안에 있습니다.`
-    : gap === 0 ? `${topic(spoken)} ${names.a}와 같습니다.`
-    : `${subject(spoken)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
+    ? `${topic(spoken)} ${band} 안에 있습니다.`
+    : gap === 0 ? `${topic(spoken)} ${before}와 같습니다.`
+    : `${subject(spoken)} ${before}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
   let evidence: string | null = null;
   if (usable && outside !== null && range) {
-    const lead = `${names.b} 측정값 ${count(usable)}개`;
+    const lead = `${after} 측정값 ${count(usable)}개`;
     const share = 100 * outside / usable;
     const percent = share >= 0.1 && share <= 99.9 ? share.toFixed(1) + "%" : countShare(outside, usable);
-    evidence = outside === 0 ? `${lead} 모두 ${bandName} 안에 있었습니다.`
-      : outside >= usable ? `${lead} 모두 ${bandName}를 벗어났습니다.`
-      : `${lead} 중 ${count(outside)}개(${percent})가 ${bandName}를 벗어났습니다.`;
+    evidence = outside === 0 ? `${lead} 모두 ${band} 안에 있었습니다.`
+      : outside >= usable ? `${lead} 모두 ${band}를 벗어났습니다.`
+      : `${lead} 중 ${count(outside)}개(${percent})가 ${band}를 벗어났습니다.`;
   }
   return {headline, condition, a: measure(a, unit), b: measure(b, unit), evidence};
+}
+
+/** 부하(전류)를 모든 운전 단계에 걸쳐 견준 결과. 정지와 여러 단계를 섞은 값의 범위는 무엇이든 품어
+ * '범위 안'이 되므로, 운전 단계마다 머문 시간의 비율이 얼마나 옮겨 갔는지로 말한다(공기압축기 1337:
+ * 약 150 A 운전 64% → 15%). */
+export function loadFinding(levels: LevelNames, shares: {a: number[]; b: number[]},
+  medians: {a: number | null; b: number | null}, unit: string | null): ComparisonFinding | null {
+  const {a, b} = medians;
+  if (a === null || b === null) return null;
+  const moved = shareChanges(levels, {baseline: shares.a, interval: shares.b}).slice(0, 2);
+  const pct = (share: number) => Math.round(share * 100) + "%";
+  const clauses = moved.map((row, index) => `${row.name} 비중이 ${pct(row.before)}에서 ${pct(row.after)}로 `
+    + (row.after < row.before ? (index < moved.length - 1 ? "줄고" : "줄었습니다.") : (index < moved.length - 1 ? "늘고" : "늘었습니다.")));
+  const gap = displayed(b) - displayed(a);
+  return {headline: gap === 0 ? "부하는 비교 기간과 같습니다." : gap < 0 ? "부하가 줄었습니다." : "부하가 늘었습니다.",
+    condition: null, a: measure(a, unit), b: measure(b, unit), evidence: clauses.length ? clauses.join(", ") : null};
 }

@@ -161,9 +161,9 @@
       <label class="compare">비교할 이전 측정
         <select value={compare === null ? "" : String(compare)} disabled={requesting}
           onchange={(event) => choose(event.currentTarget.value)}>
-          {#if compare !== null && !earlier.includes(compare)}<option value={String(compare)}>{place(compare)}{compare === suggested ? " · 모델 기준 초과 직전" : ""}</option>{/if}
+          {#if compare !== null && !earlier.includes(compare)}<option value={String(compare)}>{place(compare)}{compare === suggested ? " · 모델 기준선 초과 직전" : ""}</option>{/if}
           {#each earlier as position (position)}
-            <option value={String(position)}>{place(position)}{position === suggested ? " · 모델 기준 초과 직전" : position === earlier[0] ? " · 바로 이전" : ""}</option>
+            <option value={String(position)}>{place(position)}{position === suggested ? " · 모델 기준선 초과 직전" : position === earlier[0] ? " · 바로 이전" : ""}</option>
           {/each}
         </select>
       </label>

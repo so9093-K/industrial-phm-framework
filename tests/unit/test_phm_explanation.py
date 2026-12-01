@@ -330,7 +330,7 @@ def test_facts_state_meanings_the_model_must_not_reinterpret() -> None:
             recorded_replay=False,
         )
     )
-    assert "모델 기준 1.00 를 초과" in anomaly
+    assert "모델 기준선 1.00 를 초과" in anomaly
     assert "모델 점수를 올린 신호(올린 몫): b 80% · c 16% · a 4%" in anomaly
     assert "FAIL (protocol v1 §3)" in anomaly and "RUL" not in anomaly
 
@@ -340,7 +340,7 @@ def test_status_verdicts_are_flagged_but_negations_are_not() -> None:
 
     observed = "이 데이터는 정상 범위 내에 있음을 시사합니다. 이상 없음으로 보이며 고장입니다."
     assert verdict_phrases(observed) == ["고장입니다", "이상 없음", "정상 범위"]
-    assert verdict_phrases("모델 기준 이하는 '정상' 판정이 아닙니다. 고장 판정이 아닙니다.") == []
+    assert verdict_phrases("모델 기준선 이하는 '정상' 판정이 아닙니다. 고장 판정이 아닙니다.") == []
     assert verdict_phrases("현재 이상 징후가 심각하지 않으며 위험이 낮습니다.") == [
         "위험이 낮",
         "이상 징후가 심각하지 않",

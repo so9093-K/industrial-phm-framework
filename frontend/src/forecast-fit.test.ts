@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {forecastApart,parseForecastFit,worseThanPersistence,outsideRecentRange} from "./forecast-fit.ts";
+import {forecastApart,forecastMovement,parseForecastFit,worseThanPersistence,outsideRecentRange} from "./forecast-fit.ts";
 import {forecastMessage} from "./analysis-messages.ts";
+
+test("repeated swings are distinct from a sustained rise or fall in the forecast", () => {
+  assert.deepEqual(forecastMovement([49, 61, 49, 61, 49, 61, 49, 61]), {low: 49, high: 61, direction: "level"});
+  assert.equal(forecastMovement([49, 52, 54, 57, 61])?.direction, "up");
+  assert.equal(forecastMovement([61, 57, 54, 52, 49])?.direction, "down");
+  assert.equal(forecastMovement([50, 50, 61, 50])?.direction, "level");
+});
 
 test("the model start gap remains an observed difference, without offsetting its forecast",()=>{
   const raw={history:[["2026-11-05T00:00:00Z",42.96],["missing",null]],forecast:[["2026-11-05T00:00:00Z",50.99,38.65,64.58],["2026-11-05T01:00:00Z",50.97,37,64]],bucket_seconds:3196.749,model:{points:1000,interval_width:0.8}};

@@ -256,12 +256,12 @@ def outlook_sentences(outlook: dict[str, Any]) -> list[str]:
             place(outlook, departure["since"])
             + " 이후 값의 "
             + one(departure["since_share"] * 100)
-            + "%가 초기 범위 밖이며, "
+            + "%가 비교 범위 밖이며, "
         )
     elif departure and departure["outside"]:
-        lead = f"초기 범위를 벗어난 값이 {num(departure['outside'])}개이고, "
+        lead = f"비교 범위를 벗어난 값이 {num(departure['outside'])}개이고, "
     else:
-        lead = "초기 범위 밖인 값은 없고, "
+        lead = "비교 범위 밖인 값은 없고, "
     sentences = [lead + motion]
     for name in ("management", "end"):
         if outlook["conditions"][name] is None or not outlook["scenarios"]:
@@ -354,7 +354,7 @@ def _departure_range(indicator: dict[str, Any], departure: dict[str, Any]) -> st
     low = baseline["median"] - threshold * baseline["spread"]
     high = baseline["median"] + threshold * baseline["spread"]
     return (
-        f" · 초기 범위 {num(low)}~{num(high)}"
+        f" · 비교 범위 {num(low)}~{num(high)}"
         f" (기준 구간 중앙값에서 변동폭의 {num(threshold)}배 안)"
         f" · 마지막 측정 {num(indicator['latest'])}"
         + (" (범위 밖)" if abs(departure["latest_distance"]) >= threshold else " (범위 안)")
@@ -372,7 +372,7 @@ def _model_text(model: dict[str, Any]) -> str:
     )
     text = f"{model_label(model['package_id'])} · {where} 점수 {num(latest['score'])}"
     if isinstance(latest.get("threshold"), (int, float)):
-        text += f" · 모델 기준 {num(latest['threshold'])} " + (
+        text += f" · 모델 기준선 {num(latest['threshold'])} " + (
             "초과" if latest.get("exceeds") else "이하"
         )
     acquisitions = model["step_kind"] == "acquisition-snapshot"
@@ -391,17 +391,17 @@ def _model_text(model: dict[str, Any]) -> str:
     total = model.get("exceeding")
     if first:
         text += (
-            f" · 모델 기준 초과 {total}회" if isinstance(total, int) else " · 모델 기준 초과"
+            f" · 모델 기준선 초과 {total}회" if isinstance(total, int) else " · 모델 기준선 초과"
         ) + (f" (처음 {where_first(first)})")
     elif total == 0:
-        text += " · 모델 기준 초과 없음"
+        text += " · 모델 기준선 초과 없음"
     if run is not None:
         start = (
             _clock(run["start_at"])
             if not acquisitions and run.get("start_at")
             else "#" + str(run["start_position"])
         )
-        text += f" · {start} 이후 모델 기준 초과 {run['steps']}회"
+        text += f" · {start} 이후 모델 기준선 초과 {run['steps']}회"
     recent = model["recent"]
     return text + f" · 최근 {recent['results']}개 중 {recent['exceeding']}개 초과"
 
@@ -455,19 +455,19 @@ def _links(outlook: dict[str, Any]) -> str | None:
     since, models = departure.get("since"), _models(outlook)
     if since is None or not models:
         return None
-    parts = [f"측정값이 초기 범위를 벗어나기 시작 {place(outlook, since)}"]
+    parts = [f"측정값이 비교 범위를 벗어나기 시작 {place(outlook, since)}"]
     agreeing, quiet = 0, 0
     for model in models:
         name, crossings = model_label(model["package_id"]), _model_crossings(outlook, model)
         start, count = crossings or (None, None)
         if start is None:
             quiet += 1
-            parts.append(f"{name} 모델 기준 초과 없음")
+            parts.append(f"{name} 모델 기준선 초과 없음")
             continue
         gap, same = _gap(outlook, start, since)
         agreeing += same
         parts.append(
-            f"{name} {place(outlook, start)} 이후 모델 기준 초과"
+            f"{name} {place(outlook, start)} 이후 모델 기준선 초과"
             + (f" {count}회" if count is not None else "")
             + f" ({gap}"
             + (", 같은 무렵)" if same else ")")
@@ -565,11 +565,11 @@ def outlook_facts(outlook: dict[str, Any]) -> dict[str, str]:
             place(outlook, departure["since"])
             + " 이후 값의 "
             + one(departure["since_share"] * 100)
-            + "%가 초기 범위 밖"
+            + "%가 비교 범위 밖"
             if departure["since"] is not None
-            else f"초기 범위 밖인 값 {num(departure['outside'])}개"
+            else f"비교 범위 밖인 값 {num(departure['outside'])}개"
             if departure["outside"]
-            else "초기 범위 밖인 값 없음"
+            else "비교 범위 밖인 값 없음"
         ) + _departure_range(indicator, departure)
     # Every anomaly model on this input, so a model that stays quiet never speaks for all.
     models = _models(outlook)
@@ -578,7 +578,8 @@ def outlook_facts(outlook: dict[str, Any]) -> dict[str, str]:
         if len(models) > 1:
             over = sum(model["latest"].get("exceeds") is True for model in models)
             text += (
-                f" · 이상 탐지 모델 {len(models)}개 중 {over}개가 마지막 측정에서 모델 기준 초과"
+                f" · 이상 탐지 모델 {len(models)}개 중 {over}개가 "
+                "마지막 측정에서 모델 기준선 초과"
                 + (" (이상 탐지 모델끼리 다르게 말함)" if 0 < over < len(models) else "")
             )
         facts["model"] = text

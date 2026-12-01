@@ -12,16 +12,16 @@
     void readModelOperation(bindingId, request.signal).then(value => { operation = value; }).catch(() => { operation = null; });
     return () => request.abort();
   });
-  const told = $derived(levels ? "운전 수준별로 학습한 모델 · " + levels : operation ? unlearnedText(operation) : null);
+  const told = $derived(levels ? "부하별로 학습한 모델 · " + levels : operation ? unlearnedText(operation) : null);
 </script>
 
 {#if operation && operation.windows.length}
   {@const shown = operation}
   <section class="operation" aria-labelledby={"model-operation-" + bindingId}>
     {#if told}<p class="told">{told}</p>{/if}
-    <details><summary id={"model-operation-" + bindingId}>운전 상태별 모델 기준 초과 · {shown.label}</summary>
+    <details><summary id={"model-operation-" + bindingId}>운전 상태별 모델 기준선 초과 · {shown.label}</summary>
     <div class="table"><table>
-      <thead><tr><th scope="col">상태</th><th scope="col">전류</th><th scope="col">학습 기간</th><th scope="col">분석한 구간</th><th scope="col">모델 기준 초과</th></tr></thead>
+      <thead><tr><th scope="col">상태</th><th scope="col">전류</th><th scope="col">학습 기간</th><th scope="col">분석한 구간</th><th scope="col">모델 기준선 초과</th></tr></thead>
       <tbody>{#each shown.windows as row (row.band)}
         <tr><th scope="row">{bandName(shown.names, row.band)}</th><td>{bandRange(shown.names, row.band)}</td>
           <td>{shown.reference?.shares ? percent(shown.reference.shares[row.band]) : "기록 없음"}</td>

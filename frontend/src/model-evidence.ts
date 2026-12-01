@@ -23,7 +23,7 @@ export type ModelBinding={
 };
 const kstShort=(iso:string)=>clockText(iso);
 /** A model someone built from their own record learned a period they chose, not one confirmed
- * normal in the field; its "모델 기준 초과/이하" is read against that choice. */
+ * normal in the field; its "이상 판정 기준 초과/이하" is read against that choice. */
 export function builtModelNote(binding:{reference?:string}):string|null{
   return binding.reference?"직접 선택한 학습 기간으로 만든 모델 · 현장 검증 전 · "+binding.reference:null;
 }
@@ -36,10 +36,10 @@ function referenceOf(summary:Record<string,unknown>|null):string|undefined{
   const scope=obj(summary?.training_scope),channels=obj(summary?.input)?.channels;
   if(!BUILT_RECIPES.includes(String(summary?.recipe_id))||typeof scope?.reference_start!=="string"
     ||typeof scope?.reference_end!=="string"||!Array.isArray(channels))return undefined;
-  // 운전 수준을 읽으려고 더한 전류는 사람이 고른 신호가 아니다.
+  // 부하를 읽으려고 더한 전류는 사람이 고른 신호가 아니다.
   const added=obj(scope.operating_levels)?.added===true?1:0;
   const label=referenceLabel(scope.reference_start,scope.reference_end,channels.length-added);
-  return scope.operating_levels?label+" · 운전 수준별":label;
+  return scope.operating_levels?label+" · 부하별":label;
 }
 function levelsOf(summary:Record<string,unknown>|null):string|undefined{
   const levels=learnedLevels(obj(summary?.training_scope)?.operating_levels);
@@ -49,7 +49,7 @@ function levelsOf(summary:Record<string,unknown>|null):string|undefined{
  * named as the screens name levels; another reason is kept as recorded. */
 export function skipReasonText(reason:string|null):string{
   const level=/^operating level not learned: (stopped|(.+) A)$/.exec(reason??"");
-  if(level)return "학습 기간에 적었던 운전 수준("+(level[1]==="stopped"?"정지":"약 "+level[2]+" A 운전")+")이라 판정하지 않았습니다.";
+  if(level)return "학습 기간에 적었던 부하("+(level[1]==="stopped"?"정지":"약 "+level[2]+" A 운전")+")이라 판정하지 않았습니다.";
   return reason??"제외 사유가 기록되지 않았습니다.";
 }
 export const isUnjudged=(reason:string|null)=>(reason??"").startsWith("operating level not learned");

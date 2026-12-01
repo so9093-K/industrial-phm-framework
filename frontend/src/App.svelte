@@ -301,12 +301,12 @@
       </div>
     {:else}
       <PageHeading title={PAGE_INFO[route.page].label} description={PAGE_INFO[route.page].description}
-        meta={route.page === "monitor" ? "목록 확인 시각 · " + refreshedText(snapshot.assessedAt) : ""}
+        meta={route.page === "monitor" ? "갱신 " + refreshedText(snapshot.assessedAt) : ""}
         compact={route.page==="monitor"}
         actionHref={route.page==="monitor"&&snapshot.assets.length?systemUrl("connections"):undefined}
         actionLabel="데이터 가져오기"
         loading={false} onRefresh={() => void refresh()} />
-      {#if route.page !== "monitor"}<p class="meta">목록 확인 시각 · {refreshedText(snapshot.assessedAt)}</p>{/if}
+      {#if route.page !== "monitor"}<p class="meta">갱신 {refreshedText(snapshot.assessedAt)}</p>{/if}
       {#if snapshot.systemReadUncertain}
         <StatusNotice kind="uncertain" message={unreadNotice(snapshot.errorScopes)} actionLabel="다시 읽기" onAction={() => void refresh()} />
       {/if}

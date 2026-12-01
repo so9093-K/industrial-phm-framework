@@ -31,10 +31,10 @@ export function selectedScoreMessage(summary: {score: number | null; threshold: 
   const threshold = summary.threshold === null ? "" : equalDisplay ? String(summary.threshold) : short(summary.threshold);
   const numbers = summary.score === null ? "이 측정의 이상 점수가 기록되지 않았습니다."
     : "이 측정의 이상 점수는 " + score
-      + (summary.threshold === null ? "이며, 비교 기준값은 기록되지 않았습니다." : ", 모델 기준은 " + threshold + "입니다.");
+      + (summary.threshold === null ? "이며, 비교 기준값은 기록되지 않았습니다." : ", 모델 기준선은 " + threshold + "입니다.");
   const judged = summary.score !== null && summary.threshold !== null && summary.exceeds !== null;
   return {
-    headline: judged ? "선택한 측정이 이 모델의 기준을 " + (summary.exceeds ? "넘었습니다." : "넘지 않았습니다.") : "이 측정의 모델 기준 판정을 확인할 수 없습니다.",
+    headline: judged ? "선택한 측정이 이 모델의 기준을 " + (summary.exceeds ? "넘었습니다." : "넘지 않았습니다.") : "이 측정의 모델 기준선 판정을 확인할 수 없습니다.",
     meaning: numbers,
     certainty: judged && summary.exceeds
       ? "같은 측정의 원본 값과 앞선 측정의 차이를 함께 확인하세요."
@@ -95,8 +95,8 @@ export function tie(side: RelationSide): Tie | null {
   return {kind: p > 0 ? "same" : "opposite", strong: Math.abs(p) >= 0.7};
 }
 function relationMeaning(t: Tie, x: string, y: string): string {
-  if (t.kind === "same") return subject(x) + " 높을수록 " + y + "도 높습니다";
-  if (t.kind === "opposite") return subject(x) + " 높을수록 " + topic(y) + " 낮습니다";
+  if (t.kind === "same") return subject(x) + " 높을 때 " + y + "도 대체로 높고, 낮을 때는 함께 낮습니다";
+  if (t.kind === "opposite") return subject(x) + " 높을 때 " + topic(y) + " 대체로 낮고, " + subject(x) + " 낮을 때는 대체로 높습니다";
   return withAnd(x) + " " + y + (t.kind === "none" ? " 사이에 뚜렷한 관계가 없습니다"
     : "의 관계가 일정하지 않습니다");
 }
@@ -320,7 +320,7 @@ export function comparisonMessage(score: {previous: number | null; current: numb
   let headline = score.previous !== null && score.current !== null
     ? "이상 점수가 " + short(score.previous) + " → " + short(score.current)
       + (ratio !== null && (ratio >= 1.5 || ratio <= 1 / 1.5) ? "로 약 " + times(ratio) + "가 됐습니다" : "입니다")
-      + (score.exceeds === true ? "(모델 기준 초과)." : ".")
+      + (score.exceeds === true ? "(모델 기준선 초과)." : ".")
     : "";
   // Farthest outside first, measured in the width of the range.
   const far = (value: number, range: {low: number; high: number}) => {

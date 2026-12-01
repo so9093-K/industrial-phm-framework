@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {acquisitionAt} from "../time-axis";
   import type {EvidenceFocus} from "../change-evidence";
   import {readSpectrum, type Acquisition, type Spectrum, type Spans} from "../spectrum";
   import {aroundBand, comparisonBand, frequencyLabel, relativePower} from "../frequency-view";
@@ -55,8 +56,8 @@
     if (!spectrum) return [];
     const reference = Math.max(...spectrum.a, ...spectrum.b);
     return [
-      {label: "초기 평균", values: relativePower(spectrum.a, reference)},
-      {label: selected === null ? "특이사항 구간 평균" : selected + "번째 측정", values: relativePower(spectrum.b, reference), comparison: true},
+      {label: "비교 기간 평균", values: relativePower(spectrum.a, reference)},
+      {label: selected === null ? "변화 구간 평균" : acquisitionAt(selected, focus.kind === "vibration" ? focus.record.periodSeconds : null), values: relativePower(spectrum.b, reference), comparison: true},
     ];
   });
   const label = (row: typeof rows[number]) => row.label;
@@ -70,19 +71,19 @@
   {#if condition}<p class="condition">{condition} 조건 비교</p>{/if}
   {#if rows.length}
     <!-- 한 줄에 이름과 비교 구간 → 변화 구간. 그림은 왼쪽 그래프가 맡는다. -->
-    <dl>{#each rows.slice(0, focus.kind==="vibration"?1:3) as row(label(row))}<div class="fact">
+    <dl>{#each rows.slice(0, focus.kind==="vibration"?1:5) as row(label(row))}<div class="fact">
       <dt>{row.label}</dt><dd><span>{measure(row.reference,row.unit,3)}</span><i aria-hidden="true">→</i><strong>{measure(after(row),row.unit,3)}</strong></dd>
     </div>{/each}</dl>
   {:else}<p>함께 비교할 신호가 이 기록에 없습니다.</p>{/if}
   {#if focus.kind === "vibration" && input}
     <section class="spectrum-preview" aria-label="선택한 진동의 주파수">
       <header>
-        <h3>{selected === null ? "주파수 스펙트럼 · 초기 대비" : "주파수 스펙트럼 · " + selected + "번째 측정"}</h3>
+        <h3>{selected === null ? "주파수 스펙트럼 · 비교 기간 대비" : "주파수 스펙트럼 · " + acquisitionAt(selected, focus.kind === "vibration" ? focus.record.periodSeconds : null)}</h3>
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}
         <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={110}
-          label={"초기 평균과 " + series[1].label + "의 주파수 비교"}/>
+          label={"비교 기간 평균과 " + series[1].label + "의 주파수 비교"}/>
         {#if selected === null && changedBand}
           <p class="band-share">{frequencyLabel(changedBand.from)}–{frequencyLabel(changedBand.to)} Hz 대역 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
         {/if}

@@ -4,6 +4,7 @@
   import type {AssetData} from "../asset-data";
   import {sourceSummary,type Sources} from "../operations-status";
   import {clockText} from "../date-format";
+  import {acquisitionAt, elapsedText} from "../time-axis";
   import {streamKey} from "../observation";
   import {playbackScope, scopeParams, type PlaybackScope} from "../record-playback";
   import AssetSummary from "./AssetSummary.svelte";
@@ -42,7 +43,8 @@
   const displayView=$derived(view??(!params.has("summary_change")&&streams.some(row=>Date.parse(row.endAt)>=Date.now()-3600_000)?"recent":"record"));
   // '최근 측정'은 지금 받고 있는 측정(최근 1시간)이 있을 때만 뜻이 있다. 저장된 과거 기록에서는 전환을 두지 않는다.
   const receiving=$derived(streams.some(row=>Date.parse(row.endAt)>=Date.now()-3600_000));
-  const place=(n:number)=>replayKind==="history"?clockText(n):Math.floor(n)+"번째 측정";
+  const period=$derived(data?.vibration?.timing?.periodSeconds ?? null);
+  const place=(n:number)=>replayKind==="history"?clockText(n):acquisitionAt(Math.floor(n),period);
   $effect(()=>{
     if(displayView!=="recent"||!stream||chosen)return;
     const current=stream;
@@ -78,7 +80,7 @@
 {#if displayView==="record"&&!(dataState==="loading"&&!data)&&replayKind&&Number.isFinite(replayFrom)&&replayTo>replayFrom}
   {#if scope}<p class="span" aria-busy={replayBusy}>모니터링 시점 <b>{place(scope.until)}</b>까지의 기록{replayBusy?" · 읽는 중":""}
     <button type="button" class="whole" onclick={()=>scope=null}>전체 기록 보기</button></p>
-  {:else}<p class="span" aria-busy={replayBusy}>기록 {place(replayFrom)} ~ {place(replayTo-(replayKind==="history"?1000:0))}{replayBusy?" · 읽는 중":""}</p>{/if}
+  {:else}<p class="span" aria-busy={replayBusy}>{replayKind!=="history"&&period?"기록 "+elapsedText((Math.floor(replayTo)-1)*period)+" · "+elapsedText(period)+"마다 측정":"기록 "+place(replayFrom)+" ~ "+place(replayTo-(replayKind==="history"?1000:0))}{replayBusy?" · 읽는 중":""}</p>{/if}
 {/if}
 </div>
 {#if dataState==="loading"&&!data}<StatusNotice message="저장된 측정 목록을 읽고 있습니다."/>

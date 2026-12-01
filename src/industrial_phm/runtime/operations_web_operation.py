@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from industrial_phm.application.measurement_history import (
     HistoryStream,
@@ -18,6 +19,7 @@ from industrial_phm.application.measurement_history import (
     ProfileLevel,
     ValueOccupancy,
 )
+from industrial_phm.application.operating_schedule import usual_stops
 from industrial_phm.application.operating_state import (
     OperatingLevels,
     find_levels,
@@ -31,6 +33,8 @@ from industrial_phm.history import DuckLakeAssetHistory
 _TIMELINE_BUCKETS = 1000
 # A time bucket counts as stopped when the equipment was stopped for at least this share of it.
 STOPPED_MAJORITY = 0.5
+# 운전 방식은 화면의 날짜와 시각(한국 시간)으로 읽는다.
+OPERATION_ZONE = ZoneInfo("Asia/Seoul")
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,8 +187,18 @@ def operation_body(
     """
     occupancy = operation.occupancy
     record = (occupancy.start_at, occupancy.end_at)
+
+    def stopped_share(since: datetime, until: datetime) -> float | None:
+        shares = operation.shares(since, until)
+        return shares[0] if shares else None
+
+    usual = usual_stops(stopped_share, *record, OPERATION_ZONE)
     return {
         "key": operation.key,
+        # 평소 멈추는 요일과 시각: 정지가 늘 있던 일인지 읽는 데 쓴다.
+        "usual_stops": {"text": usual.text(), "short": usual.short(), "weeks": usual.weeks}
+        if usual
+        else None,
         **levels_body(operation.levels),
         "baseline": {"from": baseline[0].isoformat(), "to": baseline[1].isoformat()}
         if baseline

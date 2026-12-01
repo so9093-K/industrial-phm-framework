@@ -18,14 +18,14 @@
   import {measure} from "../chart-axis";
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
-  import {elapsedText,measurementScale} from "../time-axis";
+  import {acquisitionAt, acquisitionCount, elapsedText, measurementScale} from "../time-axis";
   import StatusNotice from "./StatusNotice.svelte";
   import {reachText} from "../reach";
   import {num} from "../format";
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,measuredPaceReach,reachAt,reachSummary,reachReading} from "../outlook-view";
+  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -135,18 +135,31 @@
     }
   }
   function timeBasis(record:AcquisitionProjection):string{
-    if(record.timeBasis==="recorded")return "기록된 측정 간격 "+elapsedText(record.effectivePeriod);
+    if(record.timeBasis==="recorded")return elapsedText(record.effectivePeriod)+"마다 측정";
     if(record.timeBasis==="assumed")return "가정한 측정 간격 "+elapsedText(record.effectivePeriod)+" (실제 측정 간격 아님)";
     return "측정 간격 정보 없음 — 측정 횟수로만 계산";
   }
-  /** '72번째 측정 · 1시간 11분'(기록된 간격이 있으면 경과 시간도). */
-  const place=(at:number,period:number|null)=>Math.round(at)+"번째 측정"+(period!==null?" · "+elapsedText((Math.round(at)-1)*period):"");
+  /** 측정 시점은 기록 시작 후 시간('1시간 11분'). 측정 간격을 모를 때만 측정 번호. */
+  const place=(at:number,period:number|null)=>acquisitionAt(Math.round(at),period);
+  const periodOf=(record:AcquisitionProjection)=>record.timeBasis==="ordinal"?null:record.effectivePeriod;
   const baseline=$derived.by(()=>{const shown:AcquisitionProjection|null=outlook,evolution=shown?.evolution;return evolution?{median:evolution.baselineMedian,low:evolution.baselineRange?.low??null,high:evolution.baselineRange?.high??null}:null;});
   const suggestions=$derived.by(()=>{const shown:AcquisitionProjection|null=outlook;
     return shown?limitSuggestions(shown.unit,baseline,options?.features.find(item=>item.id===shown.featureId)?.label??"",shown.history.at(-1)?.value??null,true):[];});
   function suggest(value:number,toward:Direction){direction=toward;managementText=String(value);remember();void calculate();}
   const formatOffset=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
-  const paceLabel=(record:AcquisitionProjection)=>"최근 "+(record.evolution?.ratePoints??"")+"회 속도 유지";
+  const paceLabel=(record:AcquisitionProjection)=>"최근 "+acquisitionCount(record.evolution?.ratePoints??0,periodOf(record))+" 속도 유지";
+  /** 전망 화면의 현상 한 문장. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
+  function outlookHeadline(o:AcquisitionProjection,period:number|null,worse:boolean):string|null{
+    const at=(x:number)=>place(x,period);
+    const pace=o.evolution?"최근 "+acquisitionCount(o.evolution.ratePoints,period)+" 속도가 이어지면 ":"";
+    for(const [key,name] of [["management","관리 기준"],["end","종료 기준"]] as const){
+      const value=o.conditions[key];
+      if(value===null)continue;
+      const reading=reachReading(o.scenarios,key,worse);
+      return reachSentence(name+" "+measure(value,o.unit),reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline,reading?.id==="linear"?pace:"");
+    }
+    return null;
+  }
   const scenarioLabel=(id:string)=>({current:"기본 설정",recent:"최근 구간 중심",responsive:"변화에 민감",linear:"최근 속도 유지"} as Record<string,string>)[id]??id;
   onMount(()=>{void loadOptions();return()=>{listAbort?.abort();resultAbort?.abort();};});
 </script>
@@ -169,7 +182,7 @@
         <select value={featureId} onchange={e=>{featureId=e.currentTarget.value;managementText="";endText="";invalidate();void calculate();}}>
           {#each options.features as item (item.id)}
             <option value={item.id} disabled={!item.countForecast}>
-              {item.label} · {item.validPoints}회{item.countForecast?"":" (부족)"}
+              {item.label}{item.countForecast?"":" (측정이 부족해 전망 불가)"}
             </option>
           {/each}
         </select>
@@ -177,7 +190,7 @@
 
 
       {#if timeHorizon!==null}<label>예측 기간<select value={timeHorizon} onchange={e=>{timeHorizon=e.currentTarget.value as Horizon;invalidate();void calculate();}}>{#each ["1h","24h","7d","30d"] as h}<option value={h}>{HORIZON_LABEL[h as Horizon]}</option>{/each}</select></label>{/if}
-      {#if timeHorizon===null}<label>예측 횟수
+      {#if timeHorizon===null}<label>예측할 측정 수
         <input type="number" min="1" max="2000" step="1" value={countText}
           oninput={e=>{countText=e.currentTarget.value;invalidate();}}/>
       </label>{/if}
@@ -216,18 +229,18 @@
       {@const period=outlook.timeBasis==="ordinal"?null:outlook.effectivePeriod}
       {@const worse=worseThanPersistence(outlook.checks?.[0])}
       {@const ahead={management:reachReading(outlook.scenarios,"management",worse),end:reachReading(outlook.scenarios,"end",worse)}}
-      <!-- 최근 측정을 따라가지 못하는 예측은 그리지 않는다. 기준이 없으면 오른쪽 답(예시 기준까지 최근 속도)과 같은 선을 그린다. -->
       {@const apart=forecastApart(outlook.fit??null,outlook.forecast[0],outlook.checks??[])}
-      {@const example=limited?undefined:suggestions.find(item=>item.label.startsWith("마지막 값의 2배"))}
-      {@const lastValue=outlook.history.at(-1)?.value}
-      {@const examplePace=example&&outlook.evolution&&lastValue!==undefined?measuredPaceReach(lastValue,outlook.evolution.rate,example.value,example.direction):null}
       {@const told=outlookMessage({axis:"acquisition",period,unit:outlook.unit,conditions:outlook.conditions,
         scenarios:outlook.scenarios,checks:outlook.reachChecks??[]},
         [{label:"다음 측정이 기준에 다가가는지 특징 추이에서 보기",href:featureTrendHref(outlook.assetId,outlook.featureId)}]) ?? forecastMessage({last:outlook.history.at(-1)?.value??null,start:outlook.forecast[0].estimate,end:outlook.forecast.at(-1)!,unit:outlook.unit,
-          horizon:formatOffset(outlook.forecast.at(-1)!.ordinal)+"번째 측정",checks:outlook.checks??[]})}
+          horizon:place(outlook.forecast.at(-1)!.ordinal,period),checks:outlook.checks??[]})}
+      {@const headline=outlookHeadline(outlook,period,worse)}
       <section class="result" aria-labelledby="acq-result-title">
+        {#if headline}<p class="result-statement">{headline}</p>
+        {:else if apart}<p class="result-statement">예측이 최근 측정을 따라가지 못합니다.</p>
+        {:else if told}<p class="result-statement">{told.headline}</p>{/if}
         <div class="result-head">
-          <h3 id="acq-result-title">{options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature} · 앞으로 {timeHorizon === null ? num(outlook.horizonCount)+"회" : HORIZON_LABEL[timeHorizon]} 전망</h3>
+          <h3 id="acq-result-title">{options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature} · 앞으로 {timeHorizon === null ? acquisitionCount(outlook.horizonCount,period) : HORIZON_LABEL[timeHorizon]} 전망</h3>
           <span class="context">마지막 측정 {place(outlook.record.last,period)} · {timeBasis(outlook)}</span>
         </div>
         <ForecastCaution fit={outlook.fit??null} start={outlook.forecast[0]} checks={outlook.checks} unit={outlook.unit} lastLabel="마지막 측정"
@@ -238,23 +251,22 @@
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
             reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
-            pace={outlook.evolution&&(ahead.management?.id==="linear"||ahead.end?.id==="linear"||examplePace)?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
-            example={example&&examplePace?{value:example.value,reach:reachAt(examplePace,outlook.record.last,"acquisition")?.x??null}:null}
+            pace={outlook.evolution&&(ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
             drawForecast={!apart}
             unit={outlook.unit} scale={measurementScale(period)} place={at=>place(at,period)} unreliable={worse}/>
         {/if}
-        {#if outlook.evolution}<SignalEvolution data={outlook.evolution} unit={outlook.unit}/>{/if}
+        {#if outlook.evolution}<SignalEvolution data={outlook.evolution} unit={outlook.unit} period={period}/>{/if}
         <button type="button" class="ui-button" onclick={() => validationOpen = true}>예측 설명</button>
         <TaskDialog bind:open={validationOpen} title="전망 해석·과거 검증">
         {#if told}<AnalysisMessage message={told} showHeadline={false}
           subject={options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature}
-          basis={outlook.record.last + "번째 측정까지의 기록 · " + timeBasis(outlook)}
+          basis={place(outlook.record.last,period) + "까지의 기록 · " + timeBasis(outlook)}
           boundary="기준까지 남은 시간은 기록의 마지막 측정부터 셉니다." />{/if}
         <ForecastFit showValues={limited} fit={outlook.fit??null} checks={outlook.checks} unit={outlook.unit} axis="acquisition"
           requestedCount={timeHorizon===null?outlook.horizonCount:null} effectivePeriod={outlook.effectivePeriod} />
         <ForecastValidation checks={outlook.checks}/>
         <details>
-          <summary>앞으로 {num(outlook.horizonCount)}회 측정의 예측값{timeHorizon?" · "+timeHorizon+"를 측정 간격으로 환산":""}</summary>
+          <summary>앞으로 {acquisitionCount(outlook.horizonCount,period)} 예측값{timeHorizon?" · "+timeHorizon+"를 측정 간격으로 환산":""}</summary>
           <div class="scroll"><table>
             <caption>측정별 특징 예측값 (최대 12개) · 예측 범위는 계산상 범위이며 고장 신뢰구간이 아닙니다</caption>
             <thead><tr><th scope="col">측정</th><th scope="col">예측값</th>
@@ -271,7 +283,7 @@
           <details>
             <summary>계산 방식별 결과 {outlook.scenarios.length}가지</summary>
             <div class="scroll"><table>
-              <caption>계산 방식 사이의 차이는 신뢰 구간이 아닙니다 · 기준 도달은 {outlook.searchUntil}번째 측정까지 찾음</caption>
+              <caption>계산 방식 사이의 차이는 신뢰 구간이 아닙니다 · 기준 도달은 {place(outlook.searchUntil,period)}까지 찾음</caption>
               <thead><tr><th scope="col">계산 방식</th>
                 {#if outlook.conditions.management!==null}<th scope="col">관리 기준</th>{/if}
                 {#if outlook.conditions.end!==null}<th scope="col">종료 기준</th>{/if}
@@ -327,10 +339,6 @@
       {@const period=outlook.timeBasis==="ordinal"?null:outlook.effectivePeriod}
       {@const limited=outlook.conditions.management!==null||outlook.conditions.end!==null}
       {@const worse=worseThanPersistence(outlook.checks?.[0])}
-      {@const example=suggestions.find(item=>item.label.startsWith("마지막 값의 2배"))}
-      {@const last=outlook.history.at(-1)?.value}
-      {@const pace=example&&outlook.evolution&&last!==undefined
-        ? measuredPaceReach(last,outlook.evolution.rate,example.value,example.direction) : null}
       {#if criteriaPending}<p class="criteria-pending" role="status">입력한 기준은 아직 적용하지 않았습니다.</p>{/if}
         {#if limited}
           {@const shown=outlook.history.map(row=>({x:row.ordinal,value:row.value}))}
@@ -349,13 +357,6 @@
               {/if}
             {/each}
           </div>
-        {:else if example && pace}
-          {@const told=reachSummary(pace,"acquisition",period,at=>place(at,period),outlook.record.last,null)}
-          <div class="tiles"><div>
-            <span>예시 기준 {measure(example.value,outlook.unit)} · 마지막 값의 2배</span>
-            <strong>{told.headline}</strong>
-            <span>{paceLabel(outlook)} 시</span>
-          </div></div>
         {/if}
     {/if}
       {#if suggestions.length}<div class="suggest" aria-label="기준 제안"><p>{appliedCriteria?"다른 기준":"기준 선택"}</p>

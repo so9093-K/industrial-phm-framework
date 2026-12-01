@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {measurementLabel, measurementScale, xTicks} from "./time-axis.ts";
+import {acquisitionAt, acquisitionCount, acquisitionSpan, measurementLabel, measurementScale, xTicks} from "./time-axis.ts";
 
 test("a sequence with a recorded interval is drawn as time since its first measurement", () => {
   // XJTU-SY: measurements #1–#100, one per minute.
@@ -61,8 +61,17 @@ test("long records keep a bounded number of ticks and invalid intervals cannot b
 });
 
 test("measurement labels prioritize interval-derived time and keep their exact address", () => {
-  assert.equal(measurementLabel(76, 60), "기록 시작 후 1시간 15분 (76번째 측정)");
+  assert.equal(measurementLabel(76, 60), "기록 시작 후 1시간 15분");
   for (const period of [undefined, null, 0, -1, NaN, Infinity])
     assert.equal(measurementLabel(76, period), "76번째 측정");
-  assert.equal(measurementLabel(1, 60), "기록 시작 후 0초 (1번째 측정)");
+  assert.equal(measurementLabel(1, 60), "기록 시작 후 0초");
+});
+
+test("a measurement is said by when it was taken, its number only when the interval is unknown", () => {
+  assert.equal(acquisitionAt(76, 60), "1시간 15분");
+  assert.equal(acquisitionAt(1, 60), "기록 시작");
+  assert.equal(acquisitionSpan(76, 123, 60), "1시간 15분 ~ 2시간 2분");
+  assert.equal(acquisitionSpan(76, 123, null), "76–123번째 측정");
+  assert.equal(acquisitionCount(10, 60), "10분");
+  assert.equal(acquisitionCount(10, null), "10회");
 });

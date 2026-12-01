@@ -145,12 +145,12 @@
     return trend ? investigationOriginUrl(new URL(trend.href, location.href).href, location.href) : null;
   }
   const place=(position:number)=>binding&&isTimeWindow(binding.stepKind)
-    ?windowLabel(position):measurementLabel(position);
+    ?windowLabel(position):measurementLabel(position,period);
   const timelinePlace=(position:number)=>binding&&isTimeWindow(binding.stepKind) ? place(position) : measurementLabel(position,period);
   // The review sits below the explanation; it names the result it would leave for review.
   const reviewSubject=(current:ModelBinding,run:ModelRun)=>{
     const exceeds=scoreSummary(run.output).exceeds;
-    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"모델 기준 초과":"모델 기준 이하"].join(" · ");
+    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"모델 기준선 초과":"모델 기준선 이하"].join(" · ");
   };
   // The recent list, plus a step chosen from the trend that is older than it.
   function adjacent(direction:number):StepPointer|undefined {
@@ -370,8 +370,8 @@
     const {score, threshold, exceeds} = scoreSummary(result.output);
     const raised = scoreRaisers(result.output.feature_contributions).map(row=>row.signal).join(" · ");
     return {...context,
-      "이상 점수": num(score, "기록 없음"), "모델 기준": num(threshold, "기록 없음"),
-      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "모델 기준 초과" : "모델 기준 이하",
+      "이상 점수": num(score, "기록 없음"), "모델 기준선": num(threshold, "기록 없음"),
+      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "모델 기준선 초과" : "모델 기준선 이하",
       ...(raised ? {"점수를 올린 신호": raised} : {})};
   });
 
@@ -384,9 +384,9 @@
     const counted=investigation?.kind==="history"?"분석":"측정";
     const level=scoreMedian(judged);
     changeResponse=(truncated?"읽은 점수만 · ":"")+(judged.length
-      ? "특이사항 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 모델 기준 초과"
-        +(usual!==null&&level!==null?" · 이상 점수 중앙값 초기 "+num(usual)+" → 특이사항 구간 "+num(level):"")
-      : "특이사항 구간의 이상 점수 없음");
+      ? "변화 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 모델 기준선 초과"
+        +(usual!==null&&level!==null?" · 이상 점수 중앙값 비교 기간 "+num(usual)+" → 변화 구간 "+num(level):"")
+      : "변화 구간의 이상 점수 없음");
     if (points.length>judged.length) changeResponse+=" · 판정하지 않은 "+(points.length-judged.length)+"회";
     if (followLatest && overviewPosition===null) {
       followLatest=false;
@@ -408,7 +408,7 @@
   {:else if listState==="empty"}
     <p class="context">이 설비에 연결된 이상 탐지 모델이 없습니다.</p>
     <ModelBuild {assetId} {writable} hasModel={false} onBuilt={connected}/>
-    <p class="context"><a href={tabSelectionUrl(assetTabUrl(assetId,"anomaly","baseline"),location.href)}>모델 없이 기록 변화 찾기 →</a></p>
+    <p class="context"><a href={tabSelectionUrl(assetTabUrl(assetId,"anomaly","baseline"),location.href)}>모델 없이 비교 범위 이탈 보기 →</a></p>
     <details><summary>기존 모델 연결</summary>
       <ModelConnect {assetId} {writable} hasModel={false} onConnected={connected}/>
     </details>
@@ -462,7 +462,7 @@
       {:else if traceState==="empty"}
         <StatusNotice kind="uncertain" message="아직 모델이 분석한 측정이 없습니다. 기록을 읽지 못한 경우와는 다릅니다."/>
       {:else if trace}
-        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(모델 기준), 넘은 구간. 시간축 옆에 열려도 보인다. -->
+        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(이상 판정 기준), 넘은 구간. 시간축 옆에 열려도 보인다. -->
         {#key binding.bindingId+":"+binding.lastProcessed}
           <ScoreTrend {binding} {period} change={modelChange} selected={selectedStep?.position??null} place={timelinePlace}
             signal={reason?.rows[0]??null} onSelect={inspectStep} onLoaded={receiveTrend}/>
@@ -482,7 +482,7 @@
             {/each}
           </select>
         </label>
-        <div class="step-actions"><button type="button" class="ui-button" disabled={!adjacent(-1)} onclick={()=>{const step=adjacent(-1);if(step)inspectStep(step);}}>이전 측정</button><button type="button" class="ui-button" disabled={!adjacent(1)} onclick={()=>{const step=adjacent(1);if(step)inspectStep(step);}}>다음 측정</button><button type="button" class="ui-button" disabled={!result} onclick={()=>void showSelectedInput()}>{measurements?"원본 파형·입력값":"입력 측정값"}</button></div></div>
+        <div class="step-actions"><button type="button" class="ui-button" disabled={!adjacent(-1)} onclick={()=>{const step=adjacent(-1);if(step)inspectStep(step);}}>이전 측정</button><button type="button" class="ui-button" disabled={!adjacent(1)} onclick={()=>{const step=adjacent(1);if(step)inspectStep(step);}}>다음 측정</button><button type="button" class="ui-button" disabled={!result} onclick={()=>void showSelectedInput()}>{measurements?"원본 파형·모델에 들어간 값":"모델에 들어간 값"}</button></div></div>
         {#if detailState==="loading"}
           <StatusNotice message="선택한 측정의 모델 결과와 입력 파일을 맞춰 보고 있습니다."/>
         {:else if detailState==="failed"}
@@ -497,7 +497,7 @@
           {:else}
             {@const summary=scoreSummary(result.output)}
             <div class="selected-result"><h3>{place(result.position)}</h3>
-              <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 모델 기준 {num(summary.threshold,"기록 없음")}
+              <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 모델 기준선 {num(summary.threshold,"기록 없음")}
                 {#if summary.exceeds !== null} · <strong>{summary.exceeds ? "기준 초과" : "기준 이하"}</strong>{/if}</span>
             </div>
             {#if reason}<ScoreReason {reason} byLevel={binding.estimatorKind === "isolation-forest-by-level-v1"}
@@ -508,7 +508,7 @@
           <div class="selected-meta"><p class="context">측정 시각 {result.eventStart?clock(result.eventStart):"기록 없음"}{result.eventEnd&&result.eventEnd!==result.eventStart?" ~ "+clock(result.eventEnd):""}
             · 모델 처리 {clock(result.processedAt)}{result.replay?" · 저장 기록":""}</p>
           {#if measurements&&binding.stepKind==="acquisition-snapshot"}
-            {@const links=measurementLinks(assetId,result.position,{...measurements,bindingId:binding.bindingId},"model")}
+            {@const links=measurementLinks(assetId,result.position,{...measurements,bindingId:binding.bindingId,period},"model")}
             {#if links.length}<p class="continue">같은 측정으로 이어서 보기
               {#each links.filter(item=>item.key!=="features") as item(item.key)}<a href={item.href}>{item.label} →</a>{/each}</p>{/if}
           {/if}</div>
@@ -518,7 +518,7 @@
           <p class="context">{selectedScoreMessage(summary).meaning}</p>
           <div class="score" role="group" aria-label={place(result.position)+" 모델 결과"} data-model-position={result.position} data-model-event-start={result.eventStart ?? ""}>
             <div><span>이상 점수</span><strong>{num(summary.score,"기록 없음")}</strong></div>
-            <div><span>모델 기준</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
+            <div><span>모델 기준선</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
             <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"기준 초과":"기준 이하"}</strong></div>
           </div>
           </details>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, parseRecordFindings, sharesText, shiftText, unjudgedText, type CheckedSignal} from "./record-findings.ts";
+import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, nameplateText, parseRecordFindings, ratedLine, sharesText, shiftText, unjudgedText, type CheckedSignal} from "./record-findings.ts";
 
 const body = () => ({
   schema_version: 1, asset_id: "comp", meaning: "departures-from-the-first-30-percent-not-fault-diagnosis",
@@ -30,11 +30,11 @@ test("what the whole record held reads as when, how long, against which range, a
   assert.equal(found.count, 9);
   const told = findingText(found.intervals[0], found.bucketSeconds);
   assert.equal(told.when, "10월 24일(토) 16:10 ~ 10월 26일(월) 08:19 (약 1일 16시간)");
-  assert.equal(told.what, "T상전류 · 기록 처음 30%의 비교 범위(46.2~78.4 A)보다 낮았습니다 · 10분 평균으로 가장 낮을 때 0 A");
+  assert.equal(told.what, "T상전류 · 비교 범위(46.2~78.4 A)보다 낮았습니다 · 10분 평균으로 가장 낮을 때 0 A");
   // Signals not judged say why, never "no change"; a held baseline also says what came after.
   assert.deepEqual(found.signals.filter((row) => row.state !== "scored").map(unjudgedText), [
-    "압력(초기와 이후 기록에서 같은 값이 유지됨 · 처음 30%는 6 bar, 그 뒤 6~6 bar)",
-    "유량(기록 처음 30%의 값이 너무 적어 비교 범위를 정하지 못함)"]);
+    "압력(비교 기간과 이후 기록에서 같은 값이 유지됨 · 처음 30%는 6 bar, 그 뒤 6~6 bar)",
+    "유량(비교 기간의 값이 너무 적어 비교 범위를 정하지 못함)"]);
   // The judged count must match the signals, and intervals need a judged signal.
   assert.throws(() => parseRecordFindings({...body(), judged: 4}, "comp"));
   assert.throws(() => parseRecordFindings({...body(), judged: 0, signals: body().signals.slice(2)}, "comp"));
@@ -201,4 +201,15 @@ test("related-signal actions keep the selected source and position while using e
   assert.equal(query.get("monitor_source"),"B");
   assert.equal(query.get("monitor_point"),"motor");
   assert.equal(query.get("monitor_pick"),"10~20");
+});
+
+test("a nameplate reads as one line and draws the rated current only when the current comes near it", () => {
+  const plate = {vendor: "잉가솔랜드", year: 2017, capacityKw: 152, voltageV: 380, ratedCurrentA: 300, basis: "명판 152 kW·380 V에서 어림"};
+  assert.equal(nameplateText(plate), "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V");
+  // 공기압축기 5650: 전류가 295 A까지 올라 정격선이 그래프 안에 있다.
+  assert.deepEqual(ratedLine(plate, "A", [98, 185, 295]), {value: 300, label: "정격 전류 약 300 A"});
+  // 정격의 절반에도 못 미치면 긋지 않는다(1306: 65 A, 정격 약 130 A의 절반 아래).
+  assert.equal(ratedLine({...plate, ratedCurrentA: 130}, "A", [30, 64]), null);
+  assert.equal(ratedLine(plate, "V", [380]), null);
+  assert.equal(ratedLine(null, "A", [295]), null);
 });

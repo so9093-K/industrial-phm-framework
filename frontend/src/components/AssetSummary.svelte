@@ -21,7 +21,7 @@
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
-  import {measurementLabel} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, measurementLabel} from "../time-axis";
   import StatusNotice from "./StatusNotice.svelte";
   import type {AssetData} from "../asset-data";
   import {assetTabUrl, summarySelectionUrl} from "../routes";
@@ -46,8 +46,7 @@
     if (dataState === "failed" || !data) return "확인하지 못함";
     const parts: string[] = [];
     if (data.history) parts.push("시계열 신호 " + data.history.signals + "개");
-    if (data.vibration) parts.push("진동 측정 " + data.vibration.measurements + "회 ("
-      + data.vibration.first + "~" + data.vibration.last + "번째)");
+    if (data.vibration) parts.push("진동 측정 " + data.vibration.measurements + "회");
     return parts.length ? parts.join(" · ") : "분석할 저장 데이터 없음";
   });
   // The same items 관측 현황 lists for this asset; null while unread or unreadable.
@@ -150,7 +149,8 @@
       target.searchParams.set("vibration_feature",change.feature);
       target.searchParams.set("acq_forecast_feature",change.feature);
       target.searchParams.set("spectrum_channel",change.feature.slice(8,change.feature.lastIndexOf(".")));
-      target.searchParams.set("vibration_at",String(change.from));
+      // 분석 탭이 처음 여는 측정은 특이사항의 마지막 측정(지금 값)이다. 시작점은 그래프의 점선이 표시한다.
+      target.searchParams.set("vibration_at",String(change.to));
       if(measured.bindingId)target.searchParams.set("acquisition_binding",measured.bindingId);
       if(measured.sourceId)target.searchParams.set("acquisition_source",measured.sourceId);
       target.searchParams.set("acq_relation_x",change.feature);
@@ -226,7 +226,7 @@
   function historyLane(history: RecordFindings, item: FoundInterval, focused: boolean): TimelineLane {
     const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
     const kind = item.overviewKind ?? "all";
-    // 판단한 값(같은 운전 수준의 값)만 잇는다. 빠진 칸 다음 값은 앞과 잇지 않는다.
+    // 판단한 값(같은 부하의 값)만 잇는다. 빠진 칸 다음 값은 앞과 잇지 않는다.
     const points: TimelinePoint[] = [];
     let skipped = false;
     for (const row of item.overview ?? []) {
@@ -243,6 +243,7 @@
       points, detail: [],
       matched:kind!=="all"?(item.overview??[]).flatMap(row=>row.judged!==null?[{x:Date.parse(row.at),value:row.judged,join:row.join}]:[]):[],
       usual: item.usual, interval: {from: Date.parse(item.start), to: Date.parse(item.end)},
+      referencePeriod: item.baseline ? {from: Date.parse(item.baseline.from), to: Date.parse(item.baseline.to)} : null,
       values:{before:item.reference,after:item.typical,latest:own_?.latest?{value:own_.latest.value,at:Date.parse(own_.latest.at)}:null},
       shares: item.kind === "operation" && own && item.operation ? shareChanges(own, item.operation) : null,
       numbers: magnitude(item.reference, item.typical, item.unit) + latest, focus: focused, up: item.direction === "up"};
@@ -251,9 +252,10 @@
     const points = traces[change.feature] ?? change.trace.map(point => ({x: point.at, value: point.value, join: point.join}));
     const reading = change.to === measured.last ? measured.currentAxes?.[change.feature] : undefined;
     const last = reading && measured.last !== null ? {value: reading.value, at: measured.last, ratioLabel: reading.ratioLabel} : null;
-    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (초기의 약 " + last.ratioLabel + ")" : "";
+    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (비교 기준값의 약 " + last.ratioLabel + ")" : "";
     return {key: vibrationKey(change), reviewKey: change.reviewKey, label: plainLabel(change.label, change.feature), unit: change.unit, condition: null,
       points, detail: [], usual: change.usual, interval: {from: change.from, to: change.to},
+      referencePeriod: change.baseline,
       values:{before:reading?.reference??change.reference,after:change.typical,latest:last},
       halves: change.halves ?? null,
       numbers: magnitude(change.reference, change.typical, change.unit) + latest, focus: focused, up: change.direction === "up"};
@@ -296,10 +298,10 @@
     }
     return shown?.kind==="vibration"&&measured?.intervals[shown.index]?.to===measured?.last;
   });
-  /** 부하 신호(운전 수준을 나눈 전류): 조사 화면이 고른 변화 아래 같은 시간축에 그 실제 추이를 그린다. */
+  /** 부하 신호(부하를 나눈 전류): 조사 화면이 고른 변화 아래 같은 시간축에 그 실제 추이를 그린다. */
   const timelineLoad = $derived.by(() => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
-    // 운전 방식 변화는 그 전류 자체가 위 그래프다. 아래에는 같은 전류 대신 운전 수준 띠를 그린다.
+    // 운전 방식 변화는 그 전류 자체가 위 그래프다. 아래에는 같은 전류 대신 부하 띠를 그린다.
     if (shown?.kind !== "history" || !history || !shown.item.operation || shown.item.kind === "operation") return null;
     const own = history.operation.find(entry => entry.key === shown.item.operation?.key);
     if (!own?.context || !own.channel) return null;
@@ -315,7 +317,7 @@
         join: index > 0 && Date.parse(bucket.bucketStart) - Date.parse(own[index - 1].bucketStart) <= step * 1.5}));
     }};
   });
-  /** 고른 변화가 판단된 출처의 운전 수준 시간표. */
+  /** 고른 변화가 판단된 출처의 부하 시간표. */
   const timelineOperation = $derived.by((): Operation | null => {
     const shown = evidenceFocus, history: RecordFindings | null = findings;
     if (shown?.kind !== "history" || !history || !shown.item.operation) return null;
@@ -330,7 +332,7 @@
   // 특이사항 시기를 고르는 칩: 날짜로 부르고, 같은 날의 시기가 여럿이면 시각까지 붙여 서로 구분한다.
   const dayOf = (at: number) => clockText(at).replace(/ \d\d:\d\d$/, "");
   const episodeChoices = $derived(grouped.map(group => ({
-    label: focus?.kind !== "history" ? group.from + "~" + group.to + "번째"
+    label: focus?.kind !== "history" ? acquisitionSpan(group.from, group.to, vibration?.periodSeconds)
       : grouped.filter(other => dayOf(other.from) === dayOf(group.from)).length > 1 ? clockText(group.from).replace(/\(.\)/, "") : dayOf(group.from),
     selected: group === current, onPick: () => selectChange(group.members[0].pick)})));
   $effect(() => {
@@ -418,7 +420,7 @@
     {#each cumulative as row (row.context?.key ?? row.channel)}<li><strong>{row.label}</strong> ·
       {row.first == null ? "처음 값 미확인" : changeValue(row.first, null)} → {row.last == null ? "마지막 값 미확인" : changeValue(row.last, row.unit)}</li>{/each}
   </ul>
-  <details class="context small"><summary>누적 기록의 분석 방식</summary><p>누적값은 처음 값과 마지막 값을 표시하며, 초기와 견주는 특이사항 판단에서는 제외합니다.</p></details>
+  <details class="context small"><summary>누적 기록의 분석 방식</summary><p>누적값은 처음 값과 마지막 값을 표시하며, 비교 기간과 견주는 특이사항 판단에서는 제외합니다.</p></details>
 {/snippet}
 
 {#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
@@ -428,7 +430,7 @@
   {#if evidenceFocus && decision}{#key [decision.reviewKey, scope?.until].join(":")}
     <ChangeInvestigation assetId={asset.assetId} focus={evidenceFocus} {scope} {colorOf} {labelOf} onStart={onInvestigate} onClose={close}
       pointed={selectedAt !== null ? {at: selectedAt, axis: evidenceFocus.kind === "history" ? "time" : "acquisition",
-        label: evidenceFocus.kind === "history" ? clockText(selectedAt) : selectedAt + "번째 측정"} : null}
+        label: evidenceFocus.kind === "history" ? clockText(selectedAt) : acquisitionAt(selectedAt, vibration?.periodSeconds)} : null}
       onUnpoint={() => selectedAt = null}
       onMemo={async text => {
         const reviewKey = decision!.reviewKey;
@@ -441,7 +443,8 @@
 
 {#snippet actions()}
   <div class="investigation-actions" inert={busy}>
-    {#if evidenceFocus}<ChangeActions assetId={asset.assetId} focus={evidenceFocus} {onInvestigate}/>{/if}
+    {#if evidenceFocus}<ChangeActions assetId={asset.assetId} focus={evidenceFocus}
+      trace={evidenceFocus.kind === "vibration" ? traces[evidenceFocus.change.feature] : undefined} {onInvestigate}/>{/if}
   </div>
 {/snippet}
 
@@ -455,7 +458,7 @@
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
     <AssetTimeline context={evidenceFocus?context:undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
-      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} load={timelineLoad}
+      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}
       onFocus={key => { const item = items.find(row => row.key === key); if (item) selectChange(item.pick); }} />
@@ -466,7 +469,7 @@
       <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>신호를 골라 변화 찾기 →</a></p>
   {:else if data?.history && findings && findings.judged}
     <section class="quiet-record" aria-label="변화가 없는 기록 살펴보기">
-      <p class="context">{findings.operation.length?"같은 운전 수준의 측정끼리 비교해":"기록 초반과 비교해"} 뚜렷하게 다른 구간이 없습니다. 아래는 기록 전체의 추세와 값의 범위입니다.</p>
+      <p class="context">{findings.operation.length?"같은 부하의 측정끼리 비교해":"기록 초반과 비교해"} 뚜렷하게 다른 구간이 없습니다. 아래는 기록 전체의 추세와 값의 범위입니다.</p>
       {#if quietMain}<h3>{quietMain.label}</h3><OverviewTrace main={quietMain} height={260}/>{#if findings.operation.length}<p class="context small">추세에는 서로 다른 운전 상태의 기록도 함께 표시합니다.</p>{/if}{/if}
       <div class="quiet-facts">
         {#if quietSignal}{#if quietSignal.context}<SourceIdentity id={quietSignal.context.sourceId} pointId={quietSignal.context.pointId} interpretationId={quietSignal.context.interpretationId}/>{/if}
@@ -487,7 +490,7 @@
     <p class="context">진동 측정의 특이사항을 불러오지 못했습니다. <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
   {:else if data?.vibration && vibration}
     {#if quietMain}<h3>{quietMain.label}</h3><OverviewTrace main={quietMain} height={260}/>{/if}
-    <p class="context">{vibration.judged?"초반 측정과 비교해 크게 달라진 구간이 없습니다.":"변화를 비교할 초기 측정이 아직 부족합니다."} <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
+    <p class="context">{vibration.judged?"비교 기간과 견줘 크게 달라진 구간이 없습니다.":"변화를 견줄 측정이 아직 부족합니다."} <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
   {/if}
 
   {#if !evidenceFocus && settled}{@render analysisOptions()}{/if}
@@ -527,7 +530,7 @@
       </section>
     {/if}
     {#if findingState === "ready" && findings?.operation.length}
-      <details class="operation-details"><summary>운전 수준의 전체 분포</summary>
+      <details class="operation-details"><summary>부하의 전체 분포</summary>
         {#each findings.operation as operation (operation.key)}<OperationLevels {operation} />{/each}
       </details>
     {/if}
@@ -542,7 +545,7 @@
       <p class="context small">판단하지 못한 신호 · {findings.signals.filter((row) => !["scored", "level-change", "constant", "cumulative", "copied"].includes(row.state)).map(unjudgedText).join(" · ")}</p>
     {/if}
     {#if findings?.unchecked}<p class="context small">목록 순서에 따라 앞의 {findings.signals.length}개만 확인했습니다. 중요한 신호를 자동 선별한 결과는 아닙니다.
-      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>기록 변화 찾기에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
+      나머지 {findings.unchecked}개는 <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>비교 범위 이탈에서 신호를 골라 확인</a>할 수 있습니다.</p>{/if}
   {/if}
 </details>
 

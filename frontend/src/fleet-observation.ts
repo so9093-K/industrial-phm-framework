@@ -13,7 +13,7 @@ import type {PublicDatasets} from "./public-datasets.ts";
 import {routeUrl} from "./routes.ts";
 import {object} from "./writes.ts";
 import {changeAnalyses, changeFollowup, type ChangeFollowup} from "./change-evidence.ts";
-import {parseRecordFindings, shareChanges, type Operation} from "./record-findings.ts";
+import {parseRecordFindings, shareChanges, type Nameplate, type Operation} from "./record-findings.ts";
 import {parseVibrationFindings, type RmsReading} from "./vibration-findings.ts";
 
 export type FleetPoint = {x: number; value: number; join: boolean};
@@ -32,9 +32,9 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
   current?: RmsReading | null;
   /** 조사 화면이 같은 변화를 고르는 열쇠(summary_change). 모니터링 중이면 그 판정 위치(record_until)의 기록에서만 맞는다. */
   ref?: string;
-  /** operation: 운전 수준별 비율이 초기 날들과 달라진 날들. 값은 전류의 모든 수준 평균이다. */
+  /** operation: 부하별 비율이 초기 날들과 달라진 날들. 값은 전류의 모든 수준 평균이다. */
   kind?: "operation";
-  /** 운전 수준별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
+  /** 부하별 비율의 초기 → 변화 구간, 많이 움직인 수준부터. */
   shares?: {name: string; before: number; after: number}[];
   /** 이 변화가 들어 있는 운전 방식 변화(관제 카드가 그 사실을 함께 적는다). */
   during?: FleetChange | null;
@@ -50,12 +50,16 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
 export type Judgment = {decision: ReviewDecision | null; closed: boolean; at: string; note: string | null};
 /** 한 설비 칸이 읽은 것. `live`는 실제로 수신 중인 출처의 최근 관측이다(저장 기록 모니터링이 아니다). */
 export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live: boolean; href: string;
+  /** Whether the shown signals had enough comparable measurements to look for changes. */
+  compared?: boolean;
   /** 묶음 아래 같은 시간축에 그리는 부하 신호(전류). 전압이 오른 때 부하가 어땠는지 함께 보인다. */
   companion: FleetGroup | null;
   /** 이 설비의 특이사항에 남긴 판단(reviewKey별). 읽지 못하면 비어 있다. */
   judgments?: Record<string, Judgment>;
-  /** 부하 신호로 나눈 운전 수준과 시간대별 비율. 있으면 부하 신호 대신 운전 수준 띠를 그린다. */
-  operation?: Operation | null};
+  /** 부하 신호로 나눈 부하와 시간대별 비율. 있으면 부하 신호 대신 부하 띠를 그린다. */
+  operation?: Operation | null;
+  /** 설비 명판. 전류 그래프의 정격 전류선과 '정격의 몇 %'에 쓴다. */
+  nameplate?: Nameplate | null};
 
 function invalid(): never { throw new Error("설비 관측의 형식이 올바르지 않습니다."); }
 const finite = (raw: unknown): number => typeof raw === "number" && Number.isFinite(raw) ? raw : invalid();
@@ -131,11 +135,7 @@ async function json(url: string, signal: AbortSignal, tries = 5): Promise<Record
 }
 
 /** 설비에서 찾은 변화(서버가 고른 대표 변화). `until`이 있으면 그 위치까지의 기록만으로 판정한 결과다. */
-export async function readFleetChanges(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<FleetChange[]> {
-  return (await readFindings(assetId, group, until, signal)).changes;
-}
-
-async function readFindings(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<{changes: FleetChange[]; operation: Operation | null}> {
+export async function readFleetChanges(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<{changes: FleetChange[]; operation: Operation | null; compared: boolean; nameplate?: Nameplate | null}> {
   const query = new URLSearchParams({asset_id: assetId});
   if (group.axis === "time") {
     if (until !== null) {
@@ -159,13 +159,16 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
         ...(item.period ? {period: {from: Date.parse(item.period.from), to: Date.parse(item.period.to)}} : {}),
         from: Date.parse(item.start), to: Date.parse(item.end), before: item.reference ?? null, after: item.typical ?? null};
     });
-    // 띠로 그릴 운전 수준: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).
-    return {changes, operation: record.operation.length === 1 ? record.operation[0] : null};
+    // 띠로 그릴 부하: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).
+    const compared = record.count === record.intervals.length && group.series.every(series => record.signals.some(row => row.context?.key === series.key
+      && (row.state === "scored" || row.state === "level-change" || row.state === "constant")));
+    return {changes, compared, operation: record.operation.length === 1 ? record.operation[0] : null, nameplate: record.nameplate ?? null};
   }
   if (until !== null) query.set("acquisition_until", String(Math.floor(until)));
   const body = await json("/api/v1/explore/vibration?" + query, signal);
   const record = parseVibrationFindings(body, assetId);
-  return {operation: null, changes: record.intervals.map(change => ({key: change.feature, channel: change.feature, label: change.label, up: change.direction === "up",
+  const compared = record.judged > 0 && record.judged === record.features;
+  return {operation: null, compared, changes: record.intervals.map(change => ({key: change.feature, channel: change.feature, label: change.label, up: change.direction === "up",
     ref: JSON.stringify(["vibration", change.feature, change.from, change.to]), reviewKey: change.reviewKey,
     followup: changeFollowup(assetId, {kind: "vibration", change, record}, until !== null),
     analyses: changeAnalyses(assetId, {kind: "vibration", change, record}),
@@ -173,7 +176,7 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
     current: change.to === record.last ? record.currentAxes?.[change.feature] ?? null : null}))};
 }
 
-/** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 운전 수준 띠에 그리므로 든다.
+/** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 부하 띠에 그리므로 든다.
  * 다른 신호의 변화는 설비 화면이 시기별로 모두 보여 준다. */
 export function groupChanges(group: FleetGroup, found: FleetChange[]): FleetChange[] {
   const keys = new Set(group.series.map(row => row.key));
@@ -230,7 +233,7 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
         return {key: channel, channel, label: channel, from: row.from, to: row.to, up: row.up,
           before: reference?.median ?? null, after: row.value, href: picked.pathname + picked.search};
       });
-      return {live: true, href: url.pathname + url.search,
+      return {live: true, compared: reference?.state === "ready", href: url.pathname + url.search,
         group: {label: channel, unit: group?.unit ?? null, axis: "time", focus: channel, bucketMs: step, periodSeconds: null,
           record,
           series: [{key: channel, channel, label: channel, short: channel, points}]},
@@ -247,10 +250,11 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
     href: investigationHref(asset.assetId, group, null), companion: parseGroup(body.companion)};
   if (group) onMeasured?.(measured);
   const [found, judgments] = await Promise.all([
-    group ? readFindings(asset.assetId, group, null, signal) : {changes: [], operation: null},
+    group ? readFleetChanges(asset.assetId, group, null, signal) : {changes: [], operation: null, compared: false, nameplate: null},
     readJudgments(asset.assetId, signal),
   ]);
-  return {...measured, changes: group ? groupChanges(group, found.changes) : [], judgments, operation: found.operation};
+  return {...measured, changes: group ? groupChanges(group, found.changes) : [], compared: found.compared, judgments, operation: found.operation,
+    nameplate: found.nameplate ?? null};
 }
 
 /** 저장한 검토를 특이사항 열쇠별 판단으로: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모.
