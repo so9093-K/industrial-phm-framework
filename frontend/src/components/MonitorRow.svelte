@@ -83,7 +83,8 @@
       ? lastJump([{at: prior.x, value: prior.value}, {at: end.x, value: end.value}], lead.up ? "up" : "down") : null;
     const latest = replaying ? (group.periodSeconds ? timeOf(lead.to) + " 시점" : timeOf(lead.to))
       : group.periodSeconds ? "마지막 측정(" + timeOf(lead.to) + ")" : "마지막 측정";
-    return {headline: subject(direction + " 진동") + (lead.up ? " 커졌습니다." : " 작아졌습니다."), when, jump, latest};
+    return {headline: subject(plotName) + (lead.up ? " 커졌습니다." : " 작아졌습니다."),
+      detail: direction + " 진동 · " + when, jump, latest};
   });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
@@ -139,7 +140,7 @@
           <div class="change-copy">
             {#if vibrationChange}
               <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
-              <small class="change-values">{vibrationChange.when}</small>
+              <small class="change-values">{vibrationChange.detail}</small>
               {#if now}
                 <span class="change-values"><b>{measure(now.reference, group.unit)} → {measure(now.value, group.unit)}</b>
                   <small>기록 초기의 약 {now.ratioLabel}</small></span>
