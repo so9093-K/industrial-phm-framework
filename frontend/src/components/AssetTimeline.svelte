@@ -128,7 +128,7 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}부하가 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 기록 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 기록 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
+  <header class="headline"><div><h2>{#if focused.shares?.length}부하가 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
       <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
@@ -144,7 +144,7 @@
   <div class="toolbar"><div class="choices" role="group" aria-label="보는 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>기록 전체</button><button type="button" aria-pressed={zoomed && centeredAt === null} onclick={() => { zoomed = true; centeredAt = null; }}>특이사항 확대</button></div>
     {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
     <ul class="legend" aria-label="그래프 읽는 법">
-      <li><i class="band-key"></i>초기 범위</li><li><i class="dash"></i>초기 수준</li><li><i class="change-key"></i>특이사항</li>
+      <li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li><li><i class="change-key"></i>특이사항</li>
       {#if focused.halves}<li><i class="half-key"></i>특이사항 구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
@@ -189,13 +189,15 @@
     </aside>
   {:else}
     <div class="related-context">
-      {#if focused.shares?.length}<div class="focus-values" aria-label="운전 단계별 시간 비율의 기록 초기와 특이사항 기간">
-        <span class="name">운전 단계별 시간 비율 · 초기 → 특이사항</span>
+      {#if focused.shares?.length}<div class="focus-values" aria-label="두 기간의 운전 단계별 비율">
+        <span class="name">운전 단계별 비율 · 비교 기간 → 변화 구간</span>
+        {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
         <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
       </div>
-      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 초기와 "+(now!==null?"마지막 측정":"특이사항 구간")}>
+      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 비교 기준값과 "+(now!==null?"마지막 측정":"변화 구간 값")}>
         <span class="name">{focused.label}</span>
-        <div class="pair"><span><small>초기</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"특이사항 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
+        <div class="pair"><span><small>비교 기준값</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"변화 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
+        {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
       </div>{/if}
       {#if context}{@render context()}{/if}
       {#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -229,6 +231,7 @@
   .related-context{display:grid;gap:14px;align-content:start;border-left:1px solid var(--color-border);padding-left:20px;min-width:0}
   .load-pending{display:grid;align-content:center;min-height:84px;margin:0 0 0 64px;font-size:var(--font-small);color:var(--color-ink-muted)}
   .focus-values{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}.focus-values .name{font-size:var(--font-small);font-weight:650}
+  .reference-period{color:var(--color-ink-muted);font-size:var(--font-label);overflow-wrap:anywhere}
   .pair{display:flex;align-items:end;gap:14px;font-variant-numeric:tabular-nums}.pair span{display:grid;gap:2px;font-size:1.35rem;font-weight:650;color:var(--color-ink-muted)}.pair small{font-size:var(--font-label);font-weight:400}.pair strong{color:var(--color-ink)}.pair b{padding-bottom:4px;color:var(--color-ink-muted);font-weight:400}.actions{border-top:1px solid var(--color-border);padding-top:12px}
   .decision{margin:0;font-size:var(--font-small);color:var(--color-action)}
   .shares{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}.shares li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-small)}.shares b{font-weight:650}

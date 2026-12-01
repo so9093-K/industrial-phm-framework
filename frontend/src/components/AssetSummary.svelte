@@ -243,6 +243,7 @@
       points, detail: [],
       matched:kind!=="all"?(item.overview??[]).flatMap(row=>row.judged!==null?[{x:Date.parse(row.at),value:row.judged,join:row.join}]:[]):[],
       usual: item.usual, interval: {from: Date.parse(item.start), to: Date.parse(item.end)},
+      referencePeriod: item.baseline ? {from: Date.parse(item.baseline.from), to: Date.parse(item.baseline.to)} : null,
       values:{before:item.reference,after:item.typical,latest:own_?.latest?{value:own_.latest.value,at:Date.parse(own_.latest.at)}:null},
       shares: item.kind === "operation" && own && item.operation ? shareChanges(own, item.operation) : null,
       numbers: magnitude(item.reference, item.typical, item.unit) + latest, focus: focused, up: item.direction === "up"};
@@ -254,6 +255,7 @@
     const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (초기의 약 " + last.ratioLabel + ")" : "";
     return {key: vibrationKey(change), reviewKey: change.reviewKey, label: plainLabel(change.label, change.feature), unit: change.unit, condition: null,
       points, detail: [], usual: change.usual, interval: {from: change.from, to: change.to},
+      referencePeriod: change.baseline,
       values:{before:reading?.reference??change.reference,after:change.typical,latest:last},
       halves: change.halves ?? null,
       numbers: magnitude(change.reference, change.typical, change.unit) + latest, focus: focused, up: change.direction === "up"};

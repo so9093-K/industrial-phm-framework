@@ -67,15 +67,14 @@ export function quantityName(label: string): string {
 export function rise(label: string, up: boolean): string {
   return /진동/u.test(label) ? (up ? "커졌습니다" : "작아졌습니다") : (up ? "높아졌습니다" : "낮아졌습니다");
 }
-/** '전압이 초기보다 4.26 V(1.9%) 높아졌습니다.' · '진동이 초기의 약 10.1배로 커졌습니다.' */
+/** Describe the change. The timeline shows the actual comparison period beside the values. */
 export function changeSentence(label: string, value: number, reference: number | null, unit: string | null, up: boolean): string {
-  // 문장 안에서는 '기록 초기'라고 쓴다. '초기'만으로는 언제를 가리키는지 읽히지 않는다.
-  const noun = subject(quantityName(label)), base = "기록 초기";
+  const noun = subject(quantityName(label)), base = "비교 기준값";
   const said = versusStart(value, reference, unit, base);
-  if (!said) return noun + " " + base + "보다 " + rise(label, up) + ".";
+  if (!said) return noun + " " + rise(label, up) + ".";
   if (said.endsWith("배")) return noun + " " + said + "로 " + rise(label, true) + ".";
   if (said.endsWith("%") && said.startsWith(base + "의")) return noun + " " + said + "로 " + rise(label, false) + ".";
-  if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice(0, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
+  if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice((base + "보다 ").length, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
   if (said.endsWith("같음")) return noun + " " + base + "와 같습니다.";
   return noun + " " + said + ".";
 }
