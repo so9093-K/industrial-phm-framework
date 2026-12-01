@@ -15,7 +15,6 @@ from http import HTTPStatus
 from itertools import pairwise
 from typing import Any
 from urllib.parse import parse_qs
-from zoneinfo import ZoneInfo
 
 from industrial_phm.application.acquisition_snapshot import (
     AcquisitionSnapshotError,
@@ -61,6 +60,7 @@ from industrial_phm.history.ducklake import (
 from industrial_phm.models.package import SUPPORTED_TASKS
 from industrial_phm.runtime.operations_live import OperationsReadError
 from industrial_phm.runtime.operations_web_operation import (
+    OPERATION_ZONE,
     LevelSeries,
     StreamOperation,
     comparison_operation,
@@ -99,7 +99,7 @@ _ATTENTION_REUSE_SECONDS = 30.0
 # 변화 시기마다 보이는 변화 수. 시기는 모두 보이고, 한 시기 안에서는 대표 신호만 고른다.
 _CHANGES_PER_PERIOD = 3
 # 운전 방식은 화면의 날짜(한국 시간)로 하루씩 견준다.
-_OPERATION_DAYS = ZoneInfo("Asia/Seoul")
+_OPERATION_DAYS = OPERATION_ZONE
 _findings_cache: dict[
     tuple[str, str, datetime | None, tuple[str, ...] | None],
     tuple[HistoryAssetSummary, dict[str, Any]],

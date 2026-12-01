@@ -8,7 +8,7 @@
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
   import {acquisitionAt, acquisitionSpan, measurementScale} from "../time-axis";
-  import {bandName, levelColors, type Operation} from "../record-findings";
+  import {legendName, levelColors, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
   import {changeSentence, quantityName, rise, subject} from "../change-story";
@@ -161,7 +161,7 @@
         <strong>{chart.group.label}</strong>
         {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
-      <TrendChart group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
+      <TrendChart weekends group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
         reference={chart.main===focused&&!focused.shares?focused.values?.before??null:null} band={chart.main===focused&&!focused.shares?focused.usual:null}
         marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:280):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
@@ -172,7 +172,7 @@
         {#if readAt!==null}{@const point=valueAt(loadPoints??[],readAt,loadReach)}<span class="readout"><span><i style:background="var(--color-ink-muted)"></i><b>{point?measure(point.value,load.unit,3):"—"}</b>{#if point&&point.high>point.low}<small>{measure(point.low,load.unit,3)}~{measure(point.high,load.unit,3)}</small>{/if}</span></span>{/if}</div>
       <!-- 부하 띠 대신 실제 전류 추이: 전압이 오른 동안 부하가 어땠는지 같은 시간축에서 읽힌다. -->
       <div class="load-chart">
-        <TrendChart group={loadGroup} series={loadGroup.series} spread={loadPoints??[]} {lo} {hi} axis={false} height={84} colors={["var(--color-ink-muted)"]}
+        <TrendChart weekends group={loadGroup} series={loadGroup.series} spread={loadPoints??[]} {lo} {hi} axis={false} height={84} colors={["var(--color-ink-muted)"]}
           changes={[{key:"focus",channel:"focus",label:focused.label,from:focused.interval.from,to:focused.interval.to,up:focused.up,before:null,after:null}]}
           guide={cursor} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
       </div>
@@ -180,7 +180,7 @@
       <p class="load-pending" role="status">{load.label} 추이 불러오는 중</p>
     {:else if operation}
       <!-- 관제 화면과 같은 부하 띠: 칸마다 수준별 측정 비율. 운전 방식 변화를 선택하면 그 날들을 띠 위에 표시한다. -->
-      <div class="lane-heading"><strong>부하(전류)</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{bandName(operation,band)}</span>{/if}{/each}</span></div>
+      <div class="lane-heading"><strong>부하(전류)</strong><span class="levels">{#each levelColors(operation.levels.length) as color,band(band)}{#if band>0||operation.timeline.some(row=>row.counts[0]>0)}<span><i class="level-key" style:background={color}></i>{legendName(operation,band)}</span>{/if}{/each}</span></div>
       <OperationLane {operation} {lo} {hi} height={28} axis={false} guide={cursor} picked={selected}
         marks={focused.shares?[focused.interval]:[]} onHover={at=>cursor=at} onPick={at=>onSelect?.(at)}/>
     {:else if load&&axis==="time"}

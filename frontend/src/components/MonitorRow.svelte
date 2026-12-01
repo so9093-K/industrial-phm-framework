@@ -6,7 +6,7 @@
   import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
-  import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
+  import {legendName, levelColors, sharesAt, sharesText} from "../record-findings";
   import {acquisitionAt} from "../time-axis";
   import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
@@ -219,18 +219,18 @@
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
-      <TrendChart group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+      <TrendChart weekends group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation}
         <p class="load-label lane-label"><span>부하(전류)</span>
-          {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{bandName(operation, band)}</span>{/if}{/each}
+          {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{legendName(operation, band)}</span>{/if}{/each}
           {#if operationMarks.length}<span><i class="mark-key"></i>부하가 비교 기간과 다른 날</span>{/if}</p>
         <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}
         <p class="load-label">{measurementName(companion.label)}</p>
-        <TrendChart group={companion} series={load} {lo} {hi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
+        <TrendChart weekends group={companion} series={load} {lo} {hi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
           formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {/if}

@@ -470,6 +470,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         elif all(b < a for a, b in phases.values()):
             common_shift = "세 상 전압의 대표값이 모두 낮아짐"
     levels = _level_story(operation, start, end) if history and operation else None
+    usual = (operation.get("usual_stops") if history and operation else None) or None
     recent: dict[str, str] = {}
     if not history:
         from industrial_phm.runtime.operations_web_forecast import recent_feature_values
@@ -551,6 +552,8 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         "특이사항": card,
         **({"함께 관찰한 변화": f"{compared}: {common_shift}"} if common_shift else {}),
         **({"부하별 측정 비율 (비교 기간 → 변화 구간)": levels} if levels else {}),
+        # 정지가 늘 있던 때인지: '0 A'를 물으면 평소 멈추는 시간으로 답한다.
+        **({"평소 멈추는 시간": usual["text"]} if usual else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
         **({"지금 비교 기준값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),

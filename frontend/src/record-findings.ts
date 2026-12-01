@@ -44,6 +44,8 @@ export type Operation = {
   channel?: string | null;
   stoppedBelow: number;
   levels: {low: number; high: number | null; typical: number}[];
+  /** 평소 멈추는 요일과 시각(기록의 여러 주에 걸쳐 같은 때 멈춘 시간). 정지가 늘 있던 일인지 읽게 한다. */
+  usualStops?: {text: string; short: string} | null;
   /** The current's own first 30%, which the shares before and after are split at. */
   baseline: {from: string; to: string} | null;
   /** Share of time per band, stopped first: over the record, its first 30% and after it. */
@@ -191,9 +193,20 @@ export function parseOperation(raw: unknown): Operation {
   if (Object.values(read).some(list => list && list.length !== bands)) invalid();
   return {key: text(row.key), label: text(row.label), unit: typeof row.unit === "string" && row.unit.trim() ? row.unit : null,
     context: recordContext(row.context ?? null), channel: typeof object(row.context)?.channel === "string" ? String(object(row.context)!.channel) : null,
-    stoppedBelow: finite(row.stopped_below), levels, shares: read,
+    stoppedBelow: finite(row.stopped_below), levels, shares: read, usualStops: parseUsualStops(row.usual_stops),
     baseline: row.baseline === null || row.baseline === undefined ? null : period(row.baseline),
     bucketSeconds: finite(row.bucket_seconds), timeline, excluded: finite(row.excluded)};
+}
+
+function parseUsualStops(raw: unknown): Operation["usualStops"] {
+  if (raw === null || raw === undefined) return null;
+  const row = object(raw);
+  if (!row) invalid();
+  return {text: text(row.text), short: text(row.short)};
+}
+/** 부하 범례의 이름. 정지에는 평소 멈추는 때를 붙인다: 그래프의 0 A가 늘 있던 정지인지 바로 읽힌다. */
+export function legendName(operation: LevelNames & Pick<Operation, "usualStops">, band: number): string {
+  return band === 0 && operation.usualStops ? "정지 · " + operation.usualStops.short : bandName(operation, band);
 }
 
 const about = (number: number) => number.toLocaleString("ko-KR", {maximumSignificantDigits: 2});
