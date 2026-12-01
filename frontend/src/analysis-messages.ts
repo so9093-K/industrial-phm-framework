@@ -95,8 +95,8 @@ export function tie(side: RelationSide): Tie | null {
   return {kind: p > 0 ? "same" : "opposite", strong: Math.abs(p) >= 0.7};
 }
 function relationMeaning(t: Tie, x: string, y: string): string {
-  if (t.kind === "same") return subject(x) + " 높을수록 " + y + "도 높습니다";
-  if (t.kind === "opposite") return subject(x) + " 높을수록 " + topic(y) + " 낮습니다";
+  if (t.kind === "same") return subject(x) + " 높을 때 " + y + "도 대체로 높고, 낮을 때는 함께 낮습니다";
+  if (t.kind === "opposite") return subject(x) + " 높을 때 " + topic(y) + " 대체로 낮고, " + subject(x) + " 낮을 때는 대체로 높습니다";
   return withAnd(x) + " " + y + (t.kind === "none" ? " 사이에 뚜렷한 관계가 없습니다"
     : "의 관계가 일정하지 않습니다");
 }

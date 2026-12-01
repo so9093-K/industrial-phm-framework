@@ -215,7 +215,7 @@
               <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}평소와 다른 패턴이 감지됐습니다.</p>
               <button type="button" class="ui-button" onclick={() => onSelect(firstDetected.pointer)}>{showAt(firstDetected.pointer.position)} · 감지된 측정 보기</button>
             {:else}
-              <p class="result-statement">모델이 {trend.truncated ? "확인한 측정에서" : "이 구간에서"} 평소와 다른 패턴을 감지하지 못했습니다.</p>
+              <p class="result-statement">{trend.truncated || inChange.length > changeJudged.length ? "모델이 확인한 범위에서" : "이 구간에서 모델이"} 감지한 이상은 없습니다.</p>
             {/if}
             <details><summary>감지 횟수·점수 비교</summary>
               <p class="context">{judgedText(changeJudged.length, detected.length)}</p>
@@ -241,7 +241,7 @@
         </div>
       </div>
     {:else if (!inChange || showWhole) && summary?.analyzed && !summary.exceeded && !trend.truncated}
-      <p class="result-statement">분석 {summary.analyzed}회 모두 이상 판정 기준 이하</p>
+      <p class="result-statement">모델이 확인한 기록에서 감지한 이상은 없습니다.</p>
     {/if}
     {#if trend.truncated}<StatusNotice kind="uncertain" message="점수 기록을 일부만 읽었습니다. 전체 기록의 마지막 상태는 이 그래프로 판단할 수 없습니다."/>{/if}
     {#if scored.length}<div class="chart" bind:clientWidth={chartWidth}>
