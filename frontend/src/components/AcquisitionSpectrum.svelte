@@ -178,8 +178,10 @@
       <!-- 크기는 RMS 화면들이 말한다. 이 화면은 어느 주파수에서 커졌는지를 먼저 보인다. -->
       {#if result&&channel&&band}
       <div class="spectrum-facts" aria-label={channel.label+" 기간 비교 결과"}>
-        <p class="result-statement">{frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz 대역의 {channel.label} 에너지 비중 ·
-          {names.a} {measure(band.a*100,"%")} → {names.b} {measure(band.b*100,"%")} </p>
+        <!-- 현상은 설비의 말로 한 문장, 비중 수치는 그 아래에. -->
+        <p class="result-statement">{band.b >= band.a ? channel.label + " 에너지가 " + frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역에 몰렸습니다."
+          : frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역의 " + channel.label + " 에너지 비중이 줄었습니다."}</p>
+        <p class="share-line">이 대역의 에너지 비중 · {names.a} {measure(band.a*100,"%")} → {names.b} {measure(band.b*100,"%")}</p>
       </div>{/if}
       <div class="period-controls"><p>{names.a} {spans.a.from}–{spans.a.to}번째 측정 · {names.b} {spans.b.from}–{spans.b.to}번째 측정</p><AnalysisControls title="비교 기간">
       {#snippet children(close)}{#if acquisition&&spans}
@@ -274,7 +276,7 @@
   .spectrum-facts{flex:1 1 500px;display:grid;gap:var(--space-1);align-items:start;max-width:760px}
   .period-controls{margin-left:auto;max-width:100%;display:grid;justify-items:end;gap:var(--space-1)}.period-controls p{margin:0;font-size:var(--font-label);color:var(--color-ink-muted)}
   .period-controls :global(.analysis-controls>button){padding:var(--space-2) var(--space-3);font-size:var(--font-small)}
-  .spectrum-facts>p{margin:0 0 var(--space-2)}
+  .spectrum-facts>p{margin:0 0 var(--space-2)}.share-line{color:var(--color-ink-muted);font-size:var(--font-small)}
   .spectrum-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);padding-block:var(--space-3);border-block:1px solid var(--color-border);margin-bottom:var(--space-4)}
   .button-group{display:flex;gap:var(--space-1)}
   label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-small);min-width:0}

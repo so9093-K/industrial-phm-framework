@@ -11,7 +11,7 @@
   import {bandName, levelColors, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
-  import {versusStart} from "../change-story";
+  import {changeSentence, quantityName, rise, subject} from "../change-story";
   import {shareText} from "../monitor-activity";
   import {SERIES_COLORS, type FleetChange, type FleetGroup} from "../fleet-observation";
   import {focusWindow, startsZoomed, valueAt, visiblePoints, type Span, type TimelineLane} from "../asset-timeline";
@@ -125,8 +125,8 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식 · {shareText(focused.shares[0])}{:else}{focused.label} · {now?.ratioLabel?"초기의 약 "+now.ratioLabel:focused.values&&focused.values.after!==null?versusStart(focused.values.after,focused.values.before,focused.unit):"초기보다 "+(focused.up?"높음":"낮음")}{/if}</h2>
-    <p>{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
+  <header class="headline"><div><h2>{#if focused.shares?.length}운전 방식이 달라졌습니다 · {shareText(focused.shares[0])}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} 초기의 약 {now.ratioLabel}로 {rise(focused.label, !now.ratioLabel.endsWith("%"))}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} 초기보다 {rise(focused.label, focused.up)}.{/if}</h2>
+    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     {#if measurementMap}<MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/>{/if}
     <div class="head-tools">
       <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"운전 방식 ("+lane.label+")":lane.label}</option>{/each}</select></label>
