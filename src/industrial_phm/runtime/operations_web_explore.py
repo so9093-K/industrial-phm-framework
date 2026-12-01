@@ -70,6 +70,7 @@ from industrial_phm.runtime.operations_web_operation import (
     stream_operation,
 )
 from industrial_phm.runtime.operations_workspace import OperationsWorkspace
+from industrial_phm.runtime.public_datasets import asset_nameplate
 
 EXPLORE_READ_ROUTES = frozenset(
     {
@@ -1037,6 +1038,8 @@ def _record_findings(
         "operation": [],
         "bucket_seconds": None,
         "meaning": "departures-from-the-first-30-percent-not-fault-diagnosis",
+        # 설비 명판(제조사·연식·정격 용량·전압): 지금 값을 정격과 견주어 얼마나 무거운지 읽게 한다.
+        "nameplate": asset_nameplate(asset_id),
     }
     history = _history(workspace)
     if history is None:

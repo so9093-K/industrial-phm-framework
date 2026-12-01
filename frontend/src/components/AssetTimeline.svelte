@@ -8,7 +8,7 @@
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
   import {acquisitionAt, acquisitionSpan, measurementScale} from "../time-axis";
-  import {legendName, levelColors, type Operation} from "../record-findings";
+  import {legendName, levelColors, nameplateText, ratedLine, type Nameplate, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
   import {changeSentence, quantityName, rise, subject} from "../change-story";
@@ -19,9 +19,11 @@
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
    * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 부하의 값은 고른 신호에만 그린다. */
-  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
+  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
     episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
+    /** 설비 명판: 오른쪽 칸 위에 적고, 전류 그래프에 정격 전류선을 긋는다. */
+    nameplate?:Nameplate|null;
     /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
@@ -161,7 +163,7 @@
         <strong>{chart.group.label}</strong>
         {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
-      <TrendChart weekends group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
+      <TrendChart weekends limit={index===0?ratedLine(nameplate,chart.group.unit,chart.group.series.flatMap(row=>row.points.map(point=>point.value))):null} group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
         reference={chart.main===focused&&!focused.shares?focused.values?.before??null:null} band={chart.main===focused&&!focused.shares?focused.usual:null}
         marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:280):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
@@ -195,6 +197,8 @@
     </aside>
   {:else}
     <div class="related-context">
+      {#if nameplate}<div class="nameplate"><span class="name">설비 명판</span><span>{nameplateText(nameplate)}</span>
+        {#if nameplate.ratedCurrentA}<span class="rated" title={nameplate.basis ?? ""}>정격 전류 약 {nameplate.ratedCurrentA} A(어림)</span>{/if}</div>{/if}
       {#if focused.shares?.length}<div class="focus-values" aria-label="두 기간의 운전 단계별 비율">
         <span class="name">운전 단계별 비율 · 비교 기간 → 변화 구간</span>
         {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
@@ -234,6 +238,9 @@
   .levels{display:inline-flex;flex-wrap:wrap;gap:4px 12px}.levels span{display:inline-flex;align-items:center;gap:5px}.level-key{display:inline-block;width:12px;height:10px;border-radius:2px}
   .lane-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:8px;padding-left:64px;font-size:var(--font-small)}.lane-heading.main{margin-top:0}.lane-heading .levels{color:var(--color-ink-muted);font-size:var(--font-label)}
   .readout{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}.readout span{display:inline-flex;align-items:center;gap:5px;color:var(--color-ink-muted)}.readout i{display:inline-block;width:12px;height:3px;border-radius:2px}.readout b{color:var(--color-ink);font-weight:650}.readout small{color:var(--color-ink-muted);font-size:var(--font-label)}
+  .nameplate{display:grid;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--color-border);font-size:var(--font-small)}
+  .nameplate .name{font-weight:650;font-size:var(--font-body)}
+  .nameplate .rated{color:var(--color-failure-ink)}
   .related-context{display:grid;gap:14px;align-content:start;border-left:1px solid var(--color-border);padding-left:20px;min-width:0}
   .load-pending{display:grid;align-content:center;min-height:84px;margin:0 0 0 64px;font-size:var(--font-small);color:var(--color-ink-muted)}
   .focus-values{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}.focus-values .name{font-size:var(--font-small);font-weight:650}

@@ -6,7 +6,7 @@
   import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
-  import {legendName, levelColors, sharesAt, sharesText} from "../record-findings";
+  import {legendName, levelColors, nameplateText, ratedLine, sharesAt, sharesText} from "../record-findings";
   import {acquisitionAt} from "../time-axis";
   import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
@@ -70,6 +70,13 @@
   const now = $derived(lead?.current ?? null);
   // 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라 기준선으로 긋지 않는다.
   const shownBefore = $derived(lead?.kind === "operation" ? null : now?.reference ?? lead?.before ?? null);
+  // 정격 전류: 그래프에 선으로 긋고, 값이 변한 전류는 마지막 값이 정격의 몇 %인지 적는다.
+  const rated = $derived(ratedLine(read.nameplate, group.unit, series.flatMap(row => row.points.map(point => point.value))));
+  const ratedNote = $derived.by(() => {
+    const plate = read.nameplate, last = lead && lead.kind !== "operation" ? series.find(row => row.key === lead.key)?.points.at(-1) : undefined;
+    if (!plate?.ratedCurrentA || group.unit !== "A" || !last) return null;
+    return "마지막 값 " + measure(last.value, "A", 3) + " · 정격 전류 약 " + plate.ratedCurrentA + " A의 " + Math.round(100 * last.value / plate.ratedCurrentA) + "%";
+  });
   const shownAfter = $derived(now?.value ?? lead?.after ?? null);
   const vibrationChange = $derived.by(() => {
     if (!rms || !lead || lead.kind === "operation") return null;
@@ -139,6 +146,7 @@
         <div class="title"><a class="name" href={activity?.href ?? href} onclick={onPause}><AssetName label={name}/></a>
           {#if role || read.live}<span class="kind">{[role, read.live ? flowLabel(flow) : null].filter(Boolean).join(" · ")}</span>{/if}</div>
         {#if !read.live}<span class="kind">저장 기록{group.axis === "time" ? " · 마지막 측정 " + dateLabel(group.record.to) : ""}</span>{/if}
+        {#if read.nameplate}<span class="kind">{nameplateText(read.nameplate)}</span>{/if}
       </header>
       {#if lead}
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
@@ -164,7 +172,8 @@
                   {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
                 </small>
               </span>
-              {#if now}<small class="change-note">마지막 값은 비교 기준값의 약 {now.ratioLabel}입니다.</small>{/if}
+              {#if ratedNote}<small class="change-note">{ratedNote}</small>
+              {:else if now}<small class="change-note">마지막 값은 비교 기준값의 약 {now.ratioLabel}입니다.</small>{/if}
             {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
             {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
@@ -219,7 +228,7 @@
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
-      <TrendChart weekends group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+      <TrendChart weekends limit={rated} group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation}

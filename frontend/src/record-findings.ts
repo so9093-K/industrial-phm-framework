@@ -78,7 +78,11 @@ export type RecordFindings = {
   signals: CheckedSignal[]; judged: number; unchecked: number;
   intervals: FoundInterval[]; count: number;
   operation: Operation[];
+  /** 설비 명판(제조사·연식·정격 용량·전압과 그것으로 어림한 정격 전류). 라벨이 없으면 null. */
+  nameplate?: Nameplate | null;
 };
+export type Nameplate = {vendor: string | null; year: number | null; capacityKw: number | null; voltageV: number | null;
+  ratedCurrentA: number | null; basis: string | null};
 
 function invalid(): never { throw new Error("기록 특이사항의 형식이 올바르지 않습니다."); }
 const finite = (raw: unknown): number => typeof raw === "number" && Number.isFinite(raw) ? raw : invalid();
@@ -156,7 +160,29 @@ export function parseRecordFindings(raw: unknown, assetId: string): RecordFindin
   }
   return {assetId, baseline: range(root.baseline), record: range(root.record ?? null),
     bucketSeconds: root.bucket_seconds === null ? null : finite(root.bucket_seconds),
-    signals, judged, unchecked: finite(root.unchecked), intervals, count, operation};
+    signals, judged, unchecked: finite(root.unchecked), intervals, count, operation, nameplate: parseNameplate(root.nameplate)};
+}
+
+function parseNameplate(raw: unknown): Nameplate | null {
+  if (raw === null || raw === undefined) return null;
+  const row = object(raw);
+  if (!row) invalid();
+  const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  const words = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
+  return {vendor: words(row.vendor), year: number(row.year), capacityKw: number(row.capacity_kw), voltageV: number(row.voltage_v),
+    ratedCurrentA: number(row.rated_current_a), basis: words(row.rated_current_basis)};
+}
+/** 명판 한 줄: "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V". */
+export function nameplateText(plate: Nameplate): string {
+  return [plate.vendor, plate.year ? plate.year + "년" : null,
+    plate.capacityKw ? "정격 " + plate.capacityKw.toLocaleString("ko-KR") + " kW" : null,
+    plate.voltageV ? plate.voltageV.toLocaleString("ko-KR") + " V" : null].filter(Boolean).join(" · ");
+}
+/** 전류 그래프에 긋는 정격 전류선. 값이 정격의 절반에도 못 미치면 긋지 않는다: 먼 선은 그래프를 납작하게
+ * 만들고, 그때는 '정격의 몇 %'라는 말로 충분하다. */
+export function ratedLine(plate: Nameplate | null | undefined, unit: string | null, values: number[]): {value: number; label: string} | null {
+  if (!plate?.ratedCurrentA || unit !== "A" || !values.length) return null;
+  return Math.max(...values) >= plate.ratedCurrentA / 2 ? {value: plate.ratedCurrentA, label: "정격 전류 약 " + plate.ratedCurrentA + " A"} : null;
 }
 
 const period = (raw: unknown) => {

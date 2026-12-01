@@ -458,7 +458,7 @@
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
     <AssetTimeline context={evidenceFocus?context:undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
-      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} load={timelineLoad}
+      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}
       onFocus={key => { const item = items.find(row => row.key === key); if (item) selectChange(item.pick); }} />

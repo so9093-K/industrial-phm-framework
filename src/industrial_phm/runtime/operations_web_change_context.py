@@ -555,6 +555,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         # 정지가 늘 있던 때인지: '0 A'를 물으면 평소 멈추는 시간으로 답한다.
         **({"평소 멈추는 시간": usual["text"]} if usual else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
+        **(_against_nameplate(record) if history else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
         **({"지금 비교 기준값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
         **now,
@@ -565,6 +566,53 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             if row["trace"]
         },
     }
+
+
+def _against_nameplate(record: dict[str, Any]) -> dict[str, Any]:
+    """The equipment's nameplate and its last current and active power set against it.
+
+    Whether a current is high is read against the rated current, not against the record's own
+    first days: 258 A is 2.6 times 공기압축기 5650's first days and still under its rating.
+    """
+    plate = record.get("nameplate")
+    if not plate:
+        return {}
+    parts = [
+        plate.get("vendor"),
+        f"{plate['year']}년" if plate.get("year") else None,
+        f"정격 {plate['capacity_kw']:g} kW" if plate.get("capacity_kw") else None,
+        f"{plate['voltage_v']:g} V" if plate.get("voltage_v") else None,
+    ]
+    facts: dict[str, Any] = {"설비 명판": " · ".join(part for part in parts if part)}
+
+    def whole(unit: str) -> dict[str, Any] | None:
+        # 상별 값이 아니라 설비 전체의 값(전류평균, 세 상을 합한 유효전력).
+        return next(
+            (
+                row
+                for row in record.get("signals", [])
+                if row.get("unit") == unit
+                and not str(row.get("label", "")).startswith(("R상", "S상", "T상"))
+                and row.get("latest")
+            ),
+            None,
+        )
+
+    now = {}
+    current, power = whole("A"), whole("W")
+    if current and plate.get("rated_current_a"):
+        value, rated = float(current["latest"]["value"]), float(plate["rated_current_a"])
+        now[current["label"]] = (
+            f"{_reading(value, 'A')}, 정격 전류 약 {rated:g} A의 {round(100 * value / rated)}% "
+            f"({plate['rated_current_basis']})"
+        )
+    if power and plate.get("capacity_kw"):
+        value, capacity = float(power["latest"]["value"]), float(plate["capacity_kw"])
+        share = round(value / 10 / capacity)
+        now[power["label"]] = f"{_text(value / 1000, 'kW')}, 정격 용량 {capacity:g} kW의 {share}%"
+    if now:
+        facts["정격과 견준 마지막 값"] = now
+    return facts
 
 
 def _times(before: float, after: float, history: bool) -> str:
