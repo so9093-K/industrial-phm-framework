@@ -117,7 +117,8 @@
 {/if}
 
 <style>
-  .ranges { margin: var(--space-3) 0; min-width: 0; display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-2);row-gap:var(--space-1); }
+  /* 위 여백은 세로축 이름(측정 비율)의 자리다. 위 문장과 겹치지 않는다. */
+  .ranges { margin: var(--space-3) 0; padding-top: 24px; min-width: 0; display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-2);row-gap:var(--space-1); }
   .row-labels{display:grid;grid-auto-rows:44px;align-items:center;font-size:var(--font-small);font-weight:650}
   .share-axis{position:relative;min-width:3.5rem;font-size:12px;color:var(--color-ink-muted);font-variant-numeric:tabular-nums}
   .share-axis .name{position:absolute;left:0;top:-20px;font-size:12px;white-space:nowrap}
