@@ -71,7 +71,7 @@
   {#if condition}<p class="condition">{condition} 조건 비교</p>{/if}
   {#if rows.length}
     <!-- 한 줄에 이름과 비교 구간 → 변화 구간. 그림은 왼쪽 그래프가 맡는다. -->
-    <dl>{#each rows.slice(0, focus.kind==="vibration"?1:3) as row(label(row))}<div class="fact">
+    <dl>{#each rows.slice(0, focus.kind==="vibration"?1:5) as row(label(row))}<div class="fact">
       <dt>{row.label}</dt><dd><span>{measure(row.reference,row.unit,3)}</span><i aria-hidden="true">→</i><strong>{measure(after(row),row.unit,3)}</strong></dd>
     </div>{/each}</dl>
   {:else}<p>함께 비교할 신호가 이 기록에 없습니다.</p>{/if}

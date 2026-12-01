@@ -1291,6 +1291,10 @@ def _record_findings(
                 )
 
             companion_rows = sorted(candidates, key=companion_rank)[:3]
+            if unit == "A":
+                companion_rows = _current_companions(
+                    candidates, record["channel"], lambda row: by_key[part(row["channel"])[0]]
+                )
         trace = change_trace(judged[name], record["bucket_seconds"], item["start"], item["end"])
         operation = operations.get((record["source_id"], record["point_id"]))
         # 같은 때의 부하(부하를 정하는 전류): 모든 부하의 측정을 그대로 평균한다.
@@ -1533,6 +1537,40 @@ def _operation_intervals(
                 }
             )
     return found
+
+
+def _current_companions(
+    candidates: list[dict[str, Any]],
+    channel: str,
+    record_of: Callable[[dict[str, Any]], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The signals that narrow down why a current changed, read at the same time and level.
+
+    The other phases say whether all three moved; the voltage whether the supply moved; the
+    active power whether the equipment did more work; the power factor whether the added
+    current was working current. 공기압축기 5650's current rose 1.9 times with only its other
+    phases beside it, and the answer to "why" could only say the load had risen.
+    """
+    phase = channel[:2] if channel.startswith(("R상", "S상", "T상")) else None
+
+    def pick(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+        # 같은 상의 값이 있으면 그것을, 없으면 세 상의 평균을 쓴다.
+        own = [row for row in rows if phase and record_of(row)["channel"].startswith(phase)]
+        mean = [row for row in rows if "평균" in record_of(row)["channel"]]
+        return next(iter(own or mean or rows), None)
+
+    phases = sorted(
+        (
+            row
+            for row in candidates
+            if row["unit"] == "A" and record_of(row)["channel"].startswith(("R상", "S상", "T상"))
+        ),
+        key=lambda row: record_of(row)["channel"],
+    )[:2]
+    voltage = pick([row for row in candidates if row["unit"] == "V" and "선간" not in row["label"]])
+    power = pick([row for row in candidates if row["unit"] == "W"])
+    factor = pick([row for row in candidates if "역률" in row["label"]])
+    return [row for row in (*phases, voltage, power, factor) if row is not None]
 
 
 def related(changed: list[dict[str, Any]], similar: list[dict[str, Any]]) -> list[dict[str, Any]]:
