@@ -1,13 +1,13 @@
 <script lang="ts">
   import {untrack} from "svelte";
-  import {clockText, dayText} from "../date-format";
+  import {clockText, dateLabel, dayText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
   import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {bandName, levelColors, sharesAt, sharesText} from "../record-findings";
-  import {acquisitionAt, acquisitionSpan, measurementLabel} from "../time-axis";
+  import {acquisitionAt} from "../time-axis";
   import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
   import TrendChart from "./TrendChart.svelte";
@@ -45,14 +45,15 @@
   const rms = $derived(group.axis === "acquisition" && group.series.every(row => row.channel.endsWith(".rms") && vibrationDirection(row.label)));
   const phases = $derived(group.axis === "time" && group.series.every(row => /^[RST]상\s*전압$/u.test(row.channel)));
   // 측정 설명은 펼쳐 볼 때만 보인다. 그래프 제목 곁에 풀어 쓴 설명을 두지 않는다.
-  const guide = $derived(rms ? "수평·수직은 센서가 진동을 재는 방향입니다. RMS는 한 번의 측정에서 진동의 전체 크기를 나타내는 값입니다."
+  const guide = $derived(rms ? "RMS는 한 번의 측정에서 흔들림의 크기를 하나의 값으로 나타내는 계산 방법입니다."
     + (group.unit === "g" ? " 단위 g는 중력가속도입니다." : "")
-    : phases ? "R·S·T상은 3상 전원의 각 상입니다. 세 상이 함께 움직이면 공급 전압의 변화이고, 한 상만 다르면 상 사이의 불평형입니다."
+    : phases ? "그래프의 R·S·T는 전원의 세 상을 구분하는 이름입니다. 선을 나란히 보면 세 전압이 함께 움직였는지 확인할 수 있습니다."
     : null);
   const plotName = $derived(rms ? "베어링 진동" : phases && group.series.length > 1
     ? new Set(group.series.map(row => row.channel[0])).size === 3 ? "3상 전압" : "상별 전압"
     : measurementName(plainLabel(group.label, group.focus)));
   const changeName = $derived(lead ? measurementName(plainLabel(lead.label, lead.channel)) : null);
+  const changedPhase = $derived(phases ? /^([RST])상\s*전압$/u.exec(changeName ?? "")?.[1] : undefined);
   const plotGroup = $derived({...group, label: plotName});
   const plotSeries = $derived(series.map(row => {
     const direction = rms ? vibrationDirection(row.label) : null;
@@ -72,19 +73,15 @@
     if (!rms || !lead || lead.kind === "operation") return null;
     const direction = vibrationDirection(lead.label);
     if (!direction) return null;
-    const timeOf = (x: number) => acquisitionAt(x, group.periodSeconds);
-    const when = lead.from === lead.to ? measurementLabel(lead.from, group.periodSeconds)
-      : continuing ? measurementLabel(lead.from, group.periodSeconds) + "부터" : acquisitionSpan(lead.from, lead.to, group.periodSeconds);
     const points = series.find(row => row.key === lead.key)?.points ?? [];
     const at = points.findIndex(point => point.x === lead.to);
     const end = points[at], prior = points[at - 1];
     // A sampled trend may skip measurements. Describe a jump only between adjacent measured points.
     const jump = now && end?.value === now.value && prior?.x === end.x - 1
       ? lastJump([{at: prior.x, value: prior.value}, {at: end.x, value: end.value}], lead.up ? "up" : "down") : null;
-    const latest = replaying ? (group.periodSeconds ? timeOf(lead.to) + " 시점" : timeOf(lead.to))
-      : group.periodSeconds ? "마지막 측정(" + timeOf(lead.to) + ")" : "마지막 측정";
+    const held = jump && now && lead.to - lead.from > 1 && (lead.up ? jump.before > now.reference : jump.before < now.reference);
     return {headline: subject(plotName) + (lead.up ? " 커졌습니다." : " 작아졌습니다."),
-      detail: direction + " 진동 · " + when, jump, latest};
+      direction: direction === "수평" ? "가로" : "세로", jump, held};
   });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
@@ -134,20 +131,20 @@
       <header class="equipment-head">
         <div class="title"><a class="name" href={activity?.href ?? href} onclick={onPause}><AssetName label={name}/></a>
           {#if role || read.live}<span class="kind">{[role, read.live ? flowLabel(flow) : null].filter(Boolean).join(" · ")}</span>{/if}</div>
+        {#if !read.live}<span class="kind">저장 기록{group.axis === "time" ? " · 마지막 측정 " + dateLabel(group.record.to) : ""}</span>{/if}
       </header>
       {#if lead}
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
             {#if vibrationChange}
               <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
-              <small class="change-values">{vibrationChange.detail}</small>
-              {#if now}
-                <span class="change-values"><b>{measure(now.reference, group.unit)} → {measure(now.value, group.unit)}</b>
-                  <small>기록 초기의 약 {now.ratioLabel}</small></span>
+              {#if vibrationChange.jump}
+                <span>{vibrationChange.direction} 방향의 흔들림은 {vibrationChange.held ? (lead.up ? "커진" : "작아진") + " 상태가 이어졌고, " : ""}{replaying ? "이 시점에" : "마지막 두 측정 사이에"} <b>{measure(vibrationChange.jump.before, group.unit)}에서 {measure(vibrationChange.jump.value, group.unit)}까지</b> 크게 {lead.up ? "늘었습니다." : "줄었습니다."}</span>
+              {:else if now}
+                <span>{vibrationChange.direction} 방향의 흔들림은 {replaying ? "이 시점에" : "마지막 측정에서"} <b>{measure(now.value, group.unit)}</b>였습니다. 앞부분의 기준값은 {measure(now.reference, group.unit)}입니다.</span>
               {:else if shownBefore !== null && shownAfter !== null}
-                <span class="change-values"><b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b></span>
+                <span>{vibrationChange.direction} 방향의 흔들림은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
               {/if}
-              {#if now && vibrationChange.jump}<small class="change-values">{vibrationChange.latest} 값은 {measure(now.value, group.unit)}, 직전 값은 {measure(vibrationChange.jump.before, group.unit)}입니다.</small>{/if}
             {:else}
               <span class="change-head"><strong>{lead.kind === "operation" ? "부하가 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong>
                 <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
@@ -158,7 +155,7 @@
                   <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
                 {/if}
                 <small>
-                  {lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
+                  {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
                 </small>
               </span>
               {#if now}<small class="change-note">마지막 값은 기록 초기의 약 {now.ratioLabel}입니다.</small>{/if}
@@ -187,6 +184,7 @@
     <div class="plot-area">
       <div class="plot-title">
         <h2>{plotName}{group.unit ? " · " + group.unit : ""}</h2>
+        {#if rms || phases}<span class="plot-caption">{rms ? "센서가 잰 가로·세로 방향의 흔들림" : "R·S·T 각 상에서 잰 전압"}</span>{/if}
         {#if guide}<details class="measurement-guide"><summary aria-label={plotName + " 측정 설명"}>측정 설명</summary>
           <p>{guide}</p></details>{/if}
         <div class="reading">
@@ -292,6 +290,7 @@
   .plot-area :global(.plotted) { grid-template-columns:44px minmax(0,1fr); }
   .plot-title { position:relative; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0 0 5px; }
   .plot-title h2 { margin:0; font-size:var(--font-small); }
+  .plot-caption { color:var(--color-ink-muted); font-size:var(--font-label); }
   .measurement-guide { font-size:var(--font-label); color:var(--color-action); }
   .measurement-guide summary { cursor:pointer; }
   .measurement-guide p { position:absolute; z-index:2; inset-block-start:100%; inset-inline-start:0; box-sizing:border-box; width:min(20rem, 100%); margin:6px 0 0; padding:10px 12px;

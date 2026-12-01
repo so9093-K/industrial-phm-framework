@@ -80,7 +80,7 @@ export function changeSentence(label: string, value: number, reference: number |
   return noun + " " + said + ".";
 }
 
-/** 진동 센서의 측정 방향: 수평·수직. '가로 방향의 흔들림'처럼 풀어 쓰면 오히려 무엇을 잰 값인지 흐려진다. */
+/** Stable direction names for chart series and selection controls. */
 export function vibrationDirection(label: string): string | null {
   if (/^수평(?: |$)/u.test(label)) return "수평";
   if (/^수직(?: |$)/u.test(label)) return "수직";

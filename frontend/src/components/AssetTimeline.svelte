@@ -101,11 +101,14 @@
     const gaps=points.slice(1).map((p,i)=>p.x-points[i].x).sort((a,b)=>a-b);
     return Math.max(gaps[Math.floor(gaps.length/2)]??1,axis==="time"?1000:1)*1.5;
   });
-  // 포인터가 없으면 보이는 범위 안의 마지막 점(확대 중이면 확대 범위의 끝)을 읽는다.
-  const shownLast=$derived(charts[0]?.group.series.find(row=>row.key===focused?.key)?.points.at(-1)?.x??null);
+  const focusPoints=$derived(charts[0]?.group.series.find(row=>row.key===focused?.key)?.points??[]);
+  const shownLast=$derived(focusPoints.at(-1)?.x??null);
+  const changePoint=$derived(zoomed && focused
+    ? focusPoints.filter(point=>point.x>=focused.interval.from && point.x<=focused.interval.to).at(-1)?.x??null
+    : null);
   // 보이는 범위 밖의 자리(재생으로 범위가 바뀐 뒤의 이전 선택 등)는 읽지 않는다.
   const inside=(at:number|null)=>at!==null&&at>=lo&&at<=hi?at:null;
-  const readAt=$derived(inside(cursor)??inside(selected)??shownLast);
+  const readAt=$derived(inside(cursor)??inside(selected)??changePoint??shownLast);
   // 보이는 구간(기록 전체·확대)이 바뀔 때마다 그 구간의 부하 추이를 다시 읽는다.
   // 부하 띠는 전류 추이를 읽지 못했을 때 표시한다.
   let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false);
@@ -156,7 +159,7 @@
         reference={chart.main===focused?focused.values?.before??null:null} band={chart.main===focused?focused.usual:null}
         marks={chart.main===focused?(focused.matched??[]):[]} height={index===0?(charts.length>2?190:240):76}
         halves={index===0&&chart.main===focused?focused.halves??null:null}
-        guide={cursor} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
+        guide={cursor ?? (selected === null ? changePoint : null)} picked={selected} onPick={at=>onSelect?.(at)} onHover={at => cursor = at}/>
     {/each}
     {#if load&&loadGroup}
       <div class="lane-heading"><strong>{load.label}</strong><span class="levels"><span><i class="mean-key"></i>평균</span><span><i class="spread-key"></i>최저~최고</span></span>

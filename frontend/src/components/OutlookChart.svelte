@@ -8,23 +8,20 @@
   /** 전망 그래프. 관제·조사 화면과 같은 규칙으로 측정(파랑 실선)·처음 수준(회색 점선)·처음 범위(회색 띠)·
    * 조사에서 고른 변화(노란 구간)를 그리고, 그 뒤에 예측(같은 색 점선)과 예측 범위, 관리·종료 기준선,
    * 기준에 닿는 자리를 더한다. 포인터를 올린 자리의 측정값·예측값을 위 줄에서 읽는다. */
-  let {history, future, last, baseline = null, change = null, limits, direction = "upper", reach, pace = null, example = null, drawForecast = true, unit, scale, place, bucketMeans = false, unreliable = false, height = 260}: {
+  let {history, future, last, baseline = null, change = null, limits, direction = "upper", reach, pace = null, drawForecast = true, unit, scale, place, bucketMeans = false, unreliable = false, height = 260}: {
     history: OutlookPoint[]; future: OutlookFuture[]; last: number;
     baseline?: {median: number | null; low: number | null; high: number | null} | null; change?: OutlookWindow | null;
     limits: OutlookLimits; direction?: "upper" | "lower";
     reach: {management: {x: number; sure: boolean; already?: boolean} | null; end: {x: number; sure: boolean; already?: boolean} | null};
     /** 마지막 측정에서 최근 속도(x 한 칸당)를 그대로 이은 직선. 기준까지의 답이 이 읽기일 때만 그린다. */
     pace?: {rate: number; label: string} | null;
-    /** 기준을 정하지 않았을 때 오른쪽 답이 쓰는 예시 기준과 최근 속도로 닿는 자리. 답과 같은 선을 그린다. */
-    example?: {value: number; reach: number | null} | null;
     /** 예측을 그리는지. 최근 측정을 따라가지 못하는 예측은 그리지 않고, 범위만 앞으로 넓혀 둔다. */
     drawForecast?: boolean;
     unit: string | null; scale: XScale; place: (x: number) => string; bucketMeans?: boolean; unreliable?: boolean; height?: number} = $props();
   const W = 1000;
-  const view = $derived(outlookWindow(history, future, change));
+  const view = $derived(outlookWindow(history, drawForecast || pace ? future : [], change));
   const shown = $derived(history.filter(point => point.x >= view.from));
-  const scaled = $derived(outlookScale([...shown.map(p => p.value), ...(drawForecast ? future : []).flatMap(p => [p.estimate, p.lower ?? p.estimate, p.upper ?? p.estimate]),
-    ...(example ? [example.value] : [])], baseline, limits));
+  const scaled = $derived(outlookScale([...shown.map(p => p.value), ...(drawForecast ? future : []).flatMap(p => [p.estimate, p.lower ?? p.estimate, p.upper ?? p.estimate])], baseline, limits));
   const pad = $derived(Math.max((scaled.high - scaled.low) * .08, Math.abs(scaled.high) * .005, 1e-9));
   const lo = $derived(scaled.low - pad), hi = $derived(scaled.high + pad);
   const x = (n: number) => (n - view.from) / (view.to - view.from) * W;
@@ -50,8 +47,6 @@
   const lines = $derived([
     ...(limits.management !== null && !scaled.outside.management ? [{key: "management", name: "관리 기준", value: limits.management, reach: marked(limits.management, reach.management)}] : []),
     ...(limits.end !== null && !scaled.outside.end ? [{key: "end", name: "종료 기준", value: limits.end, reach: marked(limits.end, reach.end)}] : []),
-    ...(example && limits.management === null && limits.end === null ? [{key: "management", name: "예시 기준", value: example.value,
-      reach: example.reach === null ? null : {x: example.reach, sure: true, text: place(example.reach)}}] : []),
   ]);
   let hover: number | null = $state(null);
   function move(event: PointerEvent) {

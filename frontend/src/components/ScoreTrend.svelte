@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {acquisitionSpan, xTicks, measurementScale, measurementLabel} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, xTicks, measurementScale} from "../time-axis";
   import {spanText} from "../date-format";
   import {onMount} from "svelte";
   import {movePosition} from "../plot-selection";
@@ -28,14 +28,15 @@
     return current && change ? changeScores(current.points, change) : null;
   });
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
-  const changeExceeded = $derived(changeJudged.filter(point=>point.exceeds).length);
+  const detected = $derived(changeJudged.filter(point=>point.exceeds));
+  const firstDetected = $derived(detected[0] ?? null);
+  const showAt = (position: number) => isTimeWindow(binding.stepKind) ? place(position) : acquisitionAt(position, period);
   function judgedText(judged: number, over: number): string {
     const scope = trend?.truncated ? "확인한 " : "";
     const unit = change?.kind === "history" ? "개" : "회";
     const inputs = (unit === "개" ? "시간 구간 " : "측정 ") + judged + unit;
-    return over
-      ? `모델이 ${scope}${inputs} 중 ${over}${unit}(${Math.round(over / judged * 1000) / 10}%)를 이상으로 표시했습니다.`
-      : `모델이 ${scope}${inputs}에서 이상으로 표시한 결과는 없습니다.`;
+    return over ? `${scope}${inputs} 중 모델 기준선 초과 ${over}${unit} (${Math.round(over / judged * 1000) / 10}%)`
+      : `${scope}${inputs} 모두 모델 기준선 이하`;
   }
   // 같은 모델이 기록 처음 30%에 매긴 점수(중앙값)와 변화 구간의 점수: 기준을 넘지 않아도 모델이 반응했는지 보인다.
   const usual = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? initialScore(current.points, inChange) : null; });
@@ -78,7 +79,7 @@
   const threshold = $derived(scored.find((point) => point.threshold !== null)?.threshold ?? null);
   // What to read first: a run still going on, else a latest one-off crossing, else "below now".
   const story = $derived.by(() => { const current: ScoreTrend | null = trend; return current && !current.truncated ? exceedanceStory(current) : null; });
-  const told = $derived(story ? exceedanceText(story, position=>isTimeWindow(binding.stepKind)?place(position):measurementLabel(position), "마지막 분석") : null);
+  const told = $derived(story ? exceedanceText(story, showAt, "마지막 분석") : null);
   const first = $derived(story?.anchor ?? null);
   const priorities = $derived.by(() => { const read: ScoreTrend | null = trend; return priorityIntervals(read?.intervals ?? []); });
   /** The signals that raised the scores of one exceedance interval, its results' parts added up. */
@@ -210,8 +211,16 @@
       <div class="change-score">
         <div>
           {#if changeJudged.length}
-            <p class="result-statement">{judgedText(changeJudged.length, changeExceeded)}</p>
-            {#if !trend.truncated && usual !== null && changeLevel !== null}<p class="context">이상 점수 초기 {num(usual)} → 특이사항 구간 {num(changeLevel)} (중앙값) · 이상 판정 기준 {num(threshold)}</p>{/if}
+            {#if firstDetected}
+              <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}평소와 다른 패턴이 감지됐습니다.</p>
+              <button type="button" class="ui-button" onclick={() => onSelect(firstDetected.pointer)}>{showAt(firstDetected.pointer.position)} · 감지된 측정 보기</button>
+            {:else}
+              <p class="result-statement">모델이 {trend.truncated ? "확인한 측정에서" : "이 구간에서"} 평소와 다른 패턴을 감지하지 못했습니다.</p>
+            {/if}
+            <details><summary>감지 횟수·점수 비교</summary>
+              <p class="context">{judgedText(changeJudged.length, detected.length)}</p>
+              {#if !trend.truncated && usual !== null && changeLevel !== null}<p class="context">이상 점수의 중앙값 {num(usual)} → {num(changeLevel)}</p>{/if}
+            </details>
           {:else}
             <p class="result-statement">특이사항 기간에 읽은 이상 점수가 없습니다.</p>
           {/if}
@@ -239,8 +248,8 @@
     {#if focus}<div class="chart-head"><strong>선택 구간의 이상 점수 추이</strong>
       <button type="button" class="ui-button" onclick={()=>{showWhole=true;focus=null;hovered=null;}}>전체 기록 보기</button></div>{/if}
     <ul class="legend" aria-label="이상 점수 범례">
-      <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>이상 판정 기준 초과</li>
-      <li><i class="key threshold-key"></i>이상 판정 기준 {num(threshold)}</li>
+      <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>다른 패턴이 감지된 곳</li>
+      <li><i class="key threshold-key"></i>모델 기준선 {num(threshold)}</li>
       {#if usual !== null}<li><i class="key usual-key"></i>초기 중앙값 {num(usual)}</li>{/if}
       {#if wholeChange}<li><i class="key change-key"></i>특이사항 구간</li>{/if}
       <li title="아래 띠 · 이상 판정 기준 초과 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
