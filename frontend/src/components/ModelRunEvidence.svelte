@@ -150,7 +150,7 @@
   // The review sits below the explanation; it names the result it would leave for review.
   const reviewSubject=(current:ModelBinding,run:ModelRun)=>{
     const exceeds=scoreSummary(run.output).exceeds;
-    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"임계값 초과":"임계값 이하"].join(" · ");
+    return [names.get(current.bindingId)??"모델",place(run.position),exceeds===null?"판단 정보 없음":exceeds?"모델 기준 초과":"모델 기준 이하"].join(" · ");
   };
   // The recent list, plus a step chosen from the trend that is older than it.
   function adjacent(direction:number):StepPointer|undefined {
@@ -370,8 +370,8 @@
     const {score, threshold, exceeds} = scoreSummary(result.output);
     const raised = scoreRaisers(result.output.feature_contributions).map(row=>row.signal).join(" · ");
     return {...context,
-      "이상 점수": num(score, "기록 없음"), "임계값": num(threshold, "기록 없음"),
-      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "임계값 초과" : "임계값 이하",
+      "이상 점수": num(score, "기록 없음"), "모델 기준": num(threshold, "기록 없음"),
+      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "모델 기준 초과" : "모델 기준 이하",
       ...(raised ? {"점수를 올린 신호": raised} : {})};
   });
 
@@ -384,7 +384,7 @@
     const counted=investigation?.kind==="history"?"분석":"측정";
     const level=scoreMedian(judged);
     changeResponse=(truncated?"읽은 점수만 · ":"")+(judged.length
-      ? "특이사항 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 임계값 초과"
+      ? "특이사항 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 모델 기준 초과"
         +(usual!==null&&level!==null?" · 이상 점수 중앙값 초기 "+num(usual)+" → 특이사항 구간 "+num(level):"")
       : "특이사항 구간의 이상 점수 없음");
     if (points.length>judged.length) changeResponse+=" · 판정하지 않은 "+(points.length-judged.length)+"회";
@@ -462,7 +462,7 @@
       {:else if traceState==="empty"}
         <StatusNotice kind="uncertain" message="아직 모델이 분석한 측정이 없습니다. 기록을 읽지 못한 경우와는 다릅니다."/>
       {:else if trace}
-        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(임계값), 넘은 구간. 시간축 옆에 열려도 보인다. -->
+        <!-- 이상 탐지의 중심 그림: 점수 추이와 임계선(모델 기준), 넘은 구간. 시간축 옆에 열려도 보인다. -->
         {#key binding.bindingId+":"+binding.lastProcessed}
           <ScoreTrend {binding} {period} change={modelChange} selected={selectedStep?.position??null} place={timelinePlace}
             signal={reason?.rows[0]??null} onSelect={inspectStep} onLoaded={receiveTrend}/>

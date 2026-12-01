@@ -212,7 +212,7 @@
         <div>
           {#if changeJudged.length && phenomenon}
             <p class="result-statement">{phenomenon}</p>
-            <p class="context">중앙값 초기 {num(usual)} → 특이사항 구간 {num(changeLevel)} · 점수가 높을수록 학습 기간의 측정과 다릅니다{trend.truncated ? " · 읽은 점수만" : ""}</p>
+            <p class="context">중앙값 초기 {num(usual)} → 특이사항 구간 {num(changeLevel)}{trend.truncated ? " · 읽은 점수만" : ""}</p>
             <p class="evidence">특이사항 구간 {judgedText(changeJudged.length, changeExceeded)}</p>
           {:else}
             <p class="result-statement">{changeJudged.length

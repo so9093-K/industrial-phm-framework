@@ -21,7 +21,7 @@ export function changeFollowup(asset: string, focus: EvidenceFocus, replaying = 
     return href ? {label: "변화 전후 값 비교", href} : null;
   }
   if (!focus.record.bindingId) return null;
-  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '임계값 이하'로
+  // 대화가 말한 변화를 그대로 보여 주는 비교로 잇는다. 변화가 시작된 측정의 이상 점수는 '모델 기준 이하'로
   // 나올 수 있어(베어링 1-1의 72번째: 0.568 < 0.754), 대화와 반대로 읽혔다.
   return {label: replaying ? "이 시점까지의 진동 비교" : "초기와 변화 구간의 진동 비교",
     href: vibrationLinks(asset, focus.change).compare};
@@ -70,14 +70,17 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
   const {signal, unit, a, b, usable, outside, low, high, condition = null} = facts;
   if (a === null || b === null) return null;
   const range = low === null || high === null ? null : {low, high};
-  const bandName = names.a + " 비교 범위";
+  const bandName = names.a + " 범위";
   // 차이는 화면에 보이는 두 중앙값의 자릿수에 맞춘다.
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
-  const median = signal + " 중앙값";
+  // 현상 문장의 주어는 설비의 말이다('수평 진동이 커졌습니다', 'R상전압이 높아졌습니다'). 통계 이름(중앙값)은
+  // 아래 수치 칸이 말한다. 진동 크기는 커지고 작아지며, 전압·전류 같은 값은 높아지고 낮아진다.
+  const spoken = signal.replace(/ 크기 \(RMS\)$/u, "");
+  const vibration = /진동/u.test(spoken);
   const headline = range && b >= range.low && b <= range.high
-    ? `${topic(median)} ${bandName} 안에 있습니다.`
-    : gap === 0 ? `${topic(median)} 표시 자릿수에서 차이가 없습니다.`
-    : `${subject(median)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${gap > 0 ? "높아졌습니다." : "낮아졌습니다."}`;
+    ? `${topic(spoken)} ${bandName} 안에 있습니다.`
+    : gap === 0 ? `${topic(spoken)} ${names.a}와 같습니다.`
+    : `${subject(spoken)} ${names.a}보다 약 ${measure(Math.abs(gap), unit)} ${gap > 0 ? (vibration ? "커졌습니다." : "높아졌습니다.") : (vibration ? "작아졌습니다." : "낮아졌습니다.")}`;
   let evidence: string | null = null;
   if (usable && outside !== null && range) {
     const lead = `${names.b} 측정값 ${count(usable)}개`;

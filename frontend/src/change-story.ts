@@ -47,14 +47,15 @@ export function plainLabel(label: string, feature?: string | null): string {
 }
 
 /** Short display names. Source channels and feature IDs keep their recorded values. */
+/** 화면의 신호 이름은 기록의 이름 그대로다(R상전압, 전류평균). 화면마다 띄어쓰기나 어순이 다르면 다른 신호로 읽힌다. */
 export function measurementName(label: string): string {
-  if (label === "전류평균") return "평균 전류";
-  return label.replace(/^([RST]상)(?=\S)/u, "$1 ");
+  return label;
 }
 
+/** 진동 센서의 측정 방향: 수평·수직. '가로 방향의 흔들림'처럼 풀어 쓰면 오히려 무엇을 잰 값인지 흐려진다. */
 export function vibrationDirection(label: string): string | null {
-  if (/^수평(?: |$)/u.test(label)) return "가로 방향";
-  if (/^수직(?: |$)/u.test(label)) return "세로 방향";
+  if (/^수평(?: |$)/u.test(label)) return "수평";
+  if (/^수직(?: |$)/u.test(label)) return "수직";
   return null;
 }
 

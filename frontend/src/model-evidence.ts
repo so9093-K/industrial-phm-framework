@@ -23,7 +23,7 @@ export type ModelBinding={
 };
 const kstShort=(iso:string)=>clockText(iso);
 /** A model someone built from their own record learned a period they chose, not one confirmed
- * normal in the field; its "임계값 초과/이하" is read against that choice. */
+ * normal in the field; its "모델 기준 초과/이하" is read against that choice. */
 export function builtModelNote(binding:{reference?:string}):string|null{
   return binding.reference?"직접 선택한 학습 기간으로 만든 모델 · 현장 검증 전 · "+binding.reference:null;
 }
