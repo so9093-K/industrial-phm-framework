@@ -13,14 +13,14 @@
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
 
-  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
     /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
     found?: FleetChange[];
     /** 설비가 하는 일(한 줄): '압축공기 공급', '회전축 지지'. 모르면 null. */
     role?: string | null;
     /** 재생 중이면 위치(시각 또는 측정 번호, 기록 시작 전이면 null)와 그 위치까지 판정한 변화. */
-    replaying: boolean; until: number | null; analyzed: number | null; readingChanges?: boolean; analysisFailed: boolean;
+    replaying: boolean; until: number | null; analyzed: number | null; readingChanges?: boolean; compared: boolean; analysisFailed: boolean;
     lo: number; hi: number; height: number; playing: boolean;
     onQuestion: (activity: ChangeActivity, point: MonitorChatPoint | null) => void;
     onPoint: (point: MonitorChatPoint | null) => void;
@@ -62,6 +62,7 @@
   // 변화 구간이 기록 끝(재생 중이면 판정한 위치)에 닿는지에 따라 강조를 조절한다.
   const judgedUntil = $derived(replaying ? analyzed ?? until ?? group.record.to : group.record.to);
   const continuing = $derived(lead ? ongoing(group, [lead], judgedUntil) : false);
+  const findingSubject = $derived(lead?.kind === "operation" ? "부하" : rms ? "진동" : lead ? quantityName(changeName ?? lead.label) : null);
   // 재생 중 판정은 화면 위치보다 늦게 도착한다. 따라오기 전에는 '없음'이라고 하지 않는다.
   const lagging = $derived(replaying && analyzed !== null && until !== null
     && analyzed < until - (group.axis === "time" ? (group.bucketMs ?? 60_000) * 1.5 : 1));
@@ -84,6 +85,11 @@
       direction: direction === "수평" ? "가로" : "세로", jump, held};
   });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
+  const quietStatus = $derived(analysisFailed ? "변화를 확인하지 못했습니다."
+    : readingChanges || (replaying && until !== null && (analyzed === null || lagging)) ? "변화를 살펴보는 중입니다."
+    : !lastFocus ? read.live ? "최근 측정이 없습니다." : "이 시점까지 볼 수 있는 측정이 없습니다."
+    : compared ? "확인한 신호에서 큰 변화가 발견되지 않았습니다."
+    : "변화를 확인하려면 비교할 측정이 더 필요합니다.");
   const readAt = $derived(cursor ?? lastFocus?.x ?? null);
   const stamp = $derived(cursor === null && lastFocus && group.axis === "time"
     ? Math.min(until ?? group.record.to, lastFocus.x + (group.bucketMs ?? 0)) : readAt);
@@ -146,8 +152,7 @@
                 <span>{vibrationChange.direction} 방향의 흔들림은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
               {/if}
             {:else}
-              <span class="change-head"><strong>{lead.kind === "operation" ? "부하가 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong>
-                <span class="state" class:ongoing={continuing}>{continuing ? "이어짐" : "끝남"}</span></span>
+              <span class="change-head"><strong>{lead.kind === "operation" ? "부하가 달라졌습니다." : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong></span>
               <span class="change-values">
                 {#if lead.kind === "operation"}
                   {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
@@ -166,19 +171,20 @@
             {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
           </div>
           <div class="finding-actions">
+            <a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause}
+              aria-label={name + " " + findingSubject + (continuing ? " 우선 확인" : " 변화 조사")}>
+              {findingSubject} {continuing ? "우선 확인" : "변화 조사"} →
+            </a>
             {#if activity?.question}
               <button type="button" class="ui-button ai" onclick={() => onQuestion(activity!, chatPoint(picked))}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>
             {/if}
-            {#if !onsetLink}<a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause} aria-label={name + " 특이사항 상세"}>특이사항 상세 →</a>{/if}
           </div>
         </section>
       {/if}
       {#if analysisFailed || !lead}<footer class="row-footer">
-        {#if analysisFailed}<span role="status">이 모니터링 시점의 특이사항을 읽지 못했습니다</span>
-        {:else if !lead}<span>{readingChanges || (replaying && (analyzed === null || lagging)) ? "특이사항을 찾고 있습니다"
-          : replaying ? "지금까지 특이사항 없음" : "이 기록에는 특이사항이 없습니다"}</span>
-          <a class="secondary-action" {href} onclick={onPause}>기록 살펴보기 →</a>{/if}
+        <span role="status">{quietStatus}</span>
+        {#if !lead && lastFocus}<a class="secondary-action" {href} onclick={onPause}>측정값 보기 →</a>{/if}
       </footer>{/if}
     </div>
     <div class="plot-area">
@@ -279,9 +285,6 @@
   .change-head strong { font-size:var(--font-section); line-height:1.35; }
   .judged { margin-top:4px; color:var(--color-ink-muted); font-size:var(--font-label); }
   .judged b { color:var(--color-ink); font-weight:650; }
-  .state { flex:none; padding:1px 8px; border-radius:999px; font-size:var(--font-label); font-weight:650;
-    color:var(--color-ink-muted); background:var(--color-surface); border:1px solid var(--color-border); }
-  .state.ongoing { color:var(--color-caution-ink); border-color:var(--color-change-mark); }
   .finding-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
   .finding-actions .ui-button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 9px; font-size:var(--font-label); font-weight:650; white-space:nowrap; text-decoration:none; }
   .ai { color:var(--color-action); }

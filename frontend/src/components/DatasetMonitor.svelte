@@ -75,7 +75,7 @@
     history.replaceState(history.state, "", url);
   }
 
-  type Card = {read: FleetRead | null; error: boolean; busy: boolean; found: FleetChange[]; analyzed: number | null; failedAt: number | null;
+  type Card = {read: FleetRead | null; error: boolean; busy: boolean; found: FleetChange[]; compared?: boolean; analyzed: number | null; failedAt: number | null;
     /** 이 읽기에 요청한 신호 이름(null이면 설비 자신의 첫 변화 묶음). */
     like: string | null};
   /** 설비마다 처음 읽은 묶음(자신의 첫 변화). 데이터셋의 '보는 신호' 선택지가 된다. */
@@ -117,7 +117,8 @@
     const list = members.map(asset => ({asset, card: cards[asset.assetId]}));
     return list.sort((a, b) => {
       const [x1, x2] = attention(a.card?.read ?? null), [y1, y2] = attention(b.card?.read ?? null);
-      return x1 - y1 || x2 - y2 || a.asset.assetId.localeCompare(b.asset.assetId, "ko");
+      return x1 - y1 || Number(!!b.card?.read?.live) - Number(!!a.card?.read?.live)
+        || x2 - y2 || a.asset.assetId.localeCompare(b.asset.assetId, "ko");
     });
   });
   // 보는 신호: 고른 것, 아니면 모든 줄의 첫 읽기가 끝난 뒤 첫 줄의 묶음. 그 전에는 설비 자신의 묶음으로 읽는다.
@@ -236,7 +237,8 @@
       void readFleetChanges(id, group, until, request.signal).then(found => {
         const now = cards[id] ? untilOf(cards[id]) : null;
         if (request.signal.aborted || cards[id]?.read?.group !== group || fraction === null || now === null || now < until) return;
-        cards[id].found = groupChanges(group, found);
+        cards[id].found = groupChanges(group, found.changes);
+        cards[id].compared = found.compared;
         cards[id].analyzed = until;
       }).catch(() => {
         if (!request.signal.aborted && cards[id]?.read?.group === group) cards[id].failedAt = until;
@@ -253,7 +255,7 @@
     cancelAnalysisTimer();
     for (const request of judging.values()) request.abort();
     judging.clear(); requested.clear(); started.clear();
-    for (const card of Object.values(cards)) { card.found = []; card.analyzed = null; card.failedAt = null; }
+    for (const card of Object.values(cards)) { card.found = []; card.compared = false; card.analyzed = null; card.failedAt = null; }
   }
   function setFraction(value: number | null) {
     if (!dataset) return;
@@ -350,6 +352,7 @@
             href={card.read.live ? card.read.href : investigationHref(asset.assetId, group, replay(card) ? until : null)}
             activity={pinned ?? changes.get(asset.assetId) ?? null} selected={pinned !== null}
             replaying={replay(card)} {until} analyzed={card.analyzed} readingChanges={card.busy}
+            compared={replay(card) ? card.analyzed !== null && card.compared === true : card.read.compared === true}
             analysisFailed={card.error || card.failedAt !== null && card.failedAt === until}
             lo={shared?.from ?? group.record.from} hi={shared ? (clock ?? shared.to) : (until ?? group.record.from)}
             role={equipmentRole(home?.key, home?.detail[asset.assetId])?.short ?? null}
@@ -368,7 +371,7 @@
             <div class="chart pending" style:height={chartHeight + "px"}>
               {#if card?.error}<span>측정을 읽지 못했습니다</span><button type="button" class="ui-button quiet" onclick={() => reload(asset.assetId)}>다시 읽기</button>
               {:else if card?.read && !switching && card.like}<span>이 설비에는 '{options.find(row => row.like === card.like)?.label ?? card.like}' 기록이 없습니다</span>
-              {:else if card?.read && !switching}<span>표시할 측정이 없습니다</span>
+              {:else if card?.read && !switching}<span>상태를 살펴볼 측정이 없습니다</span>
               {:else}<span role="status">{switching ? "보는 신호로 다시 읽고 있습니다" : "측정 추이를 읽고 있습니다"}</span>{/if}
             </div>
           </li>

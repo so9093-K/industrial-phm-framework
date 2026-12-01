@@ -50,6 +50,8 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
 export type Judgment = {decision: ReviewDecision | null; closed: boolean; at: string; note: string | null};
 /** 한 설비 칸이 읽은 것. `live`는 실제로 수신 중인 출처의 최근 관측이다(저장 기록 모니터링이 아니다). */
 export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live: boolean; href: string;
+  /** Whether the shown signals had enough comparable measurements to look for changes. */
+  compared?: boolean;
   /** 묶음 아래 같은 시간축에 그리는 부하 신호(전류). 전압이 오른 때 부하가 어땠는지 함께 보인다. */
   companion: FleetGroup | null;
   /** 이 설비의 특이사항에 남긴 판단(reviewKey별). 읽지 못하면 비어 있다. */
@@ -131,11 +133,7 @@ async function json(url: string, signal: AbortSignal, tries = 5): Promise<Record
 }
 
 /** 설비에서 찾은 변화(서버가 고른 대표 변화). `until`이 있으면 그 위치까지의 기록만으로 판정한 결과다. */
-export async function readFleetChanges(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<FleetChange[]> {
-  return (await readFindings(assetId, group, until, signal)).changes;
-}
-
-async function readFindings(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<{changes: FleetChange[]; operation: Operation | null}> {
+export async function readFleetChanges(assetId: string, group: FleetGroup, until: number | null, signal: AbortSignal): Promise<{changes: FleetChange[]; operation: Operation | null; compared: boolean}> {
   const query = new URLSearchParams({asset_id: assetId});
   if (group.axis === "time") {
     if (until !== null) {
@@ -160,12 +158,15 @@ async function readFindings(assetId: string, group: FleetGroup, until: number | 
         from: Date.parse(item.start), to: Date.parse(item.end), before: item.reference ?? null, after: item.typical ?? null};
     });
     // 띠로 그릴 부하: 부하 신호로 나눈 출처가 하나일 때만(여럿이면 어느 띠인지 섞인다).
-    return {changes, operation: record.operation.length === 1 ? record.operation[0] : null};
+    const compared = record.count === record.intervals.length && group.series.every(series => record.signals.some(row => row.context?.key === series.key
+      && (row.state === "scored" || row.state === "level-change" || row.state === "constant")));
+    return {changes, compared, operation: record.operation.length === 1 ? record.operation[0] : null};
   }
   if (until !== null) query.set("acquisition_until", String(Math.floor(until)));
   const body = await json("/api/v1/explore/vibration?" + query, signal);
   const record = parseVibrationFindings(body, assetId);
-  return {operation: null, changes: record.intervals.map(change => ({key: change.feature, channel: change.feature, label: change.label, up: change.direction === "up",
+  const compared = record.judged > 0 && record.judged === record.features;
+  return {operation: null, compared, changes: record.intervals.map(change => ({key: change.feature, channel: change.feature, label: change.label, up: change.direction === "up",
     ref: JSON.stringify(["vibration", change.feature, change.from, change.to]), reviewKey: change.reviewKey,
     followup: changeFollowup(assetId, {kind: "vibration", change, record}, until !== null),
     analyses: changeAnalyses(assetId, {kind: "vibration", change, record}),
@@ -230,7 +231,7 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
         return {key: channel, channel, label: channel, from: row.from, to: row.to, up: row.up,
           before: reference?.median ?? null, after: row.value, href: picked.pathname + picked.search};
       });
-      return {live: true, href: url.pathname + url.search,
+      return {live: true, compared: reference?.state === "ready", href: url.pathname + url.search,
         group: {label: channel, unit: group?.unit ?? null, axis: "time", focus: channel, bucketMs: step, periodSeconds: null,
           record,
           series: [{key: channel, channel, label: channel, short: channel, points}]},
@@ -247,10 +248,10 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
     href: investigationHref(asset.assetId, group, null), companion: parseGroup(body.companion)};
   if (group) onMeasured?.(measured);
   const [found, judgments] = await Promise.all([
-    group ? readFindings(asset.assetId, group, null, signal) : {changes: [], operation: null},
+    group ? readFleetChanges(asset.assetId, group, null, signal) : {changes: [], operation: null, compared: false},
     readJudgments(asset.assetId, signal),
   ]);
-  return {...measured, changes: group ? groupChanges(group, found.changes) : [], judgments, operation: found.operation};
+  return {...measured, changes: group ? groupChanges(group, found.changes) : [], compared: found.compared, judgments, operation: found.operation};
 }
 
 /** 저장한 검토를 특이사항 열쇠별 판단으로: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모.

@@ -443,7 +443,8 @@
 
 {#snippet actions()}
   <div class="investigation-actions" inert={busy}>
-    {#if evidenceFocus}<ChangeActions assetId={asset.assetId} focus={evidenceFocus} {onInvestigate}/>{/if}
+    {#if evidenceFocus}<ChangeActions assetId={asset.assetId} focus={evidenceFocus}
+      trace={evidenceFocus.kind === "vibration" ? traces[evidenceFocus.change.feature] : undefined} {onInvestigate}/>{/if}
   </div>
 {/snippet}
 
