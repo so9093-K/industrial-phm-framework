@@ -63,9 +63,9 @@
     &&Date.parse(analyzed.referenceEnd)-Date.parse(analyzed.referenceStart)===Date.parse(analyzed.targetEnd)-Date.parse(analyzed.targetStart));
   const coverage = $derived(analyzed ? patternCounts(analyzed.pattern) : null);
   const coverageRows = $derived(coverage ? [
-    {label:"균형이 다름", count:coverage.different, tone:"different"},
-    {label:"비교 기간 범위 안", count:coverage.within, tone:"within"},
-    {label:"비교 불가", count:coverage.unscored, tone:"unscored"},
+    {label:"전류·전압 패턴이 다름", count:coverage.different},
+    {label:"비교 기간 범위 안", count:coverage.within},
+    {label:"비교 불가", count:coverage.unscored},
   ] : []);
   const visibleTimeline=$derived.by(()=>{
     const current:Analyzed|null=analyzed;if(!current)return [];
@@ -263,16 +263,15 @@
       <button type="button" class="ui-button" disabled={!analyzed.nextPeriodAvailable} onclick={() => void shift(analyzed!, 1)}>다음 기간 →</button>
     </div></div>
     {#if analyzed.pattern.scored && coverage}
+      {@const unscored = insights(analyzed).find(line => line.includes("비교하지 않은 관측"))}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
-        <!-- 현상(세 상의 균형이 비교 기간과 달랐나) → 근거(몇 개 시점 중 몇 개) 순서로 읽는다. -->
-        <p class="result-statement">{coverage.different ? "분석 기간에 세 상의 균형이 비교 기간과 다른 시점이 있습니다." : "분석 기간의 세 상 균형은 비교 기간과 같은 범위입니다."}</p>
-        <p class="evidence">분석 기간 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : "(" + measured(analyzed.pattern.percent, "%") + ")"}에서 R·S·T상의 전류·전압 분포가 비교 기간 범위를 벗어났습니다 (3상 패턴 이탈).</p>
-        <div class="coverage-bar" aria-hidden="true">
-          {#each coverageRows as row (row.tone)}{#if row.count > 0}<i class={row.tone} style:flex-grow={row.count}></i>{/if}{/each}
-        </div>
-        <ul>{#each coverageRows as row (row.tone)}{#if row.count > 0}<li><i class={row.tone}></i>{row.label} <strong>{row.count.toLocaleString("ko-KR")}개</strong></li>{/if}{/each}</ul>
-        {#if coverage.unscored > 0 && insights(analyzed).find(line=>line.includes("비교하지 않은 관측"))}
-          <p class="context">{insights(analyzed).find(line=>line.includes("비교하지 않은 관측"))}</p>
+        <p class="result-statement">{#if coverage.different}
+          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : "(" + measured(analyzed.pattern.percent, "%") + ")"}에서 세 상의 전류·전압 패턴이 비교 기간의 범위를 벗어났습니다.
+        {:else}
+          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점의 전류·전압 패턴이 모두 비교 기간의 범위 안에 있었습니다.
+        {/if}</p>
+        {#if coverage.unscored > 0}
+          <p class="context">{unscored ?? `비교할 수 없었던 시점 ${coverage.unscored.toLocaleString("ko-KR")}개`}</p>
         {/if}
       </section>
     {:else}
@@ -408,15 +407,6 @@
   p { margin: 0; overflow-wrap: anywhere; }
   .context { color: var(--color-ink-muted); font-size: var(--font-small); }
   .coverage { display:grid;gap:var(--space-2); }
-  .coverage .evidence { margin:0 0 var(--space-2); }
-  .coverage-bar { display:flex;height:8px;overflow:hidden;border-radius:4px;background:var(--color-surface-selected); }
-  .coverage-bar i { flex-basis:0; }
-  .coverage ul { list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;font-size:var(--font-small); }
-  .coverage li { display:flex;align-items:center;gap:5px; }
-  .coverage li i { width:9px;height:9px;border-radius:2px; }
-  .different { background:var(--color-action); }
-  .within { background:var(--color-control-border); }
-  .unscored { background:repeating-linear-gradient(135deg,var(--color-surface-selected) 0 3px,var(--color-border) 3px 5px); }
   .controls { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); align-items: end; }
   .controls > details, .controls > button { grid-column: 1 / -1; justify-self: start; }
   .controls > details { justify-self: stretch; }

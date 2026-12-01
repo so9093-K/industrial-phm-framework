@@ -1,7 +1,7 @@
 <script lang="ts">
   import {num} from "../format";
   import XAxis from "./XAxis.svelte";
-  import {niceTicks} from "../chart-axis";
+  import {measure, niceTicks, significant} from "../chart-axis";
   import {newValues, type Histogram} from "../comparison";
 
   /** Period A and B on one value axis. Above, how each period's values spread over the same equal
@@ -12,6 +12,7 @@
   type Props = {a: number[] | null; b: number[] | null; histogram?: Histogram | null; unit: string | null; label: string;
     names?: {a: string; b: string}; compact?: boolean};
   let {a, b, histogram = null, unit, label, names = {a: "기간 A", b: "기간 B"}, compact = false}: Props = $props();
+  const referenceId = $props.id();
   const rows = $derived([{name: names.a, q: a, kind: "a"}, {name: names.b, q: b, kind: "b"}]
     .filter((row): row is {name: string; q: number[]; kind: string} => row.q !== null && row.q.length === 5));
   const HEIGHT = $derived(compact ? 88 : 120);
@@ -23,6 +24,9 @@
     });
   });
   const boxes = $derived(rows.length > 0 && (!compact || !shares.length));
+  const reference = $derived(a?.length === 5 ? {low: a[0], high: a[4]} : null);
+  const rangeText = $derived(reference ? (reference.low === reference.high ? measure(reference.high, unit)
+    : significant(reference.low) + "~" + measure(reference.high, unit)) : "");
   const scale = $derived.by(() => {
     const values = [...rows.flatMap((row) => [row.q[0], row.q[4]]), ...(shares.length && histogram ? [histogram.low, histogram.high] : [])];
     const low = Math.min(...values), high = Math.max(...values);
@@ -54,7 +58,7 @@
     });
     return found.map((peak) => {
       const other = found.find((each) => each.kind !== peak.kind);
-      const leftward = peak.at > 88 || (peak.at >= 12 && !!other && peak.at < other.at);
+      const leftward = peak.at > 70 || (peak.at >= 30 && !!other && peak.at < other.at);
       return {...peak, leftward};
     });
   });
@@ -72,8 +76,22 @@
     side ? (side.values[index] * 100).toLocaleString("ko-KR", {maximumFractionDigits: 1}) + "%" : "없음";
 </script>
 
+{#snippet referenceBand(height: number)}
+  {#if reference}
+    {@const low = scale.x(reference.low)}
+    {@const high = scale.x(reference.high)}
+    <rect class="comparison-band" x={low} width={high - low} y="0" {height}/>
+    <line class="band-edge" x1={low} x2={low} y1="0" y2={height}/>
+    {#if high !== low}<line class="band-edge" x1={high} x2={high} y1="0" y2={height}/>{/if}
+  {/if}
+{/snippet}
+
 {#if rows.length || shares.length}
   <figure class="ranges" class:has-fresh={!!fresh}>
+    {#if reference}
+      <p class="reference-key" id={referenceId}><i aria-hidden="true"></i><strong>{names.a} 비교 범위 {rangeText}</strong>
+        <span>{names.a} 측정값의 가운데 90%</span></p>
+    {/if}
     {#if shares.length}
       <div class="share-axis" aria-hidden="true" style={"height:" + HEIGHT + "px"}>
         <span class="name">측정 비율</span>
@@ -81,7 +99,9 @@
       </div>
       <div class="plot">
       <svg class="shape" viewBox={"0 0 800 " + HEIGHT} style={"height:" + HEIGHT + "px"} preserveAspectRatio="none" role="img"
-        aria-label={label + " 값 분포 · 같은 폭 " + bins.length + "개 구간에 든 측정 비율. " + names.a + "는 회색 면, " + names.b + "는 진한 선."}>
+        aria-label={label + " 값 분포 · 같은 폭 " + bins.length + "개 구간에 든 측정 비율. " + names.a + "는 회색 면, " + names.b + "는 진한 선."}
+        aria-describedby={reference ? referenceId : undefined}>
+        {@render referenceBand(HEIGHT)}
         {#if fresh}<rect x={scale.x(fresh.low)} width={Math.max(2, scale.x(fresh.high) - scale.x(fresh.low))} y="0" height={HEIGHT} class="fresh" />{/if}
         {#each ticks as tick (tick)}<line x1="0" x2="800" y1={y(tick / 100)} y2={y(tick / 100)} class="grid" />{/each}
         {#each shares as side (side.kind)}<path d={outline(side.values)} class={"area " + side.kind} />{/each}
@@ -101,7 +121,9 @@
     {#if boxes}
       <div class="row-labels" aria-hidden="true">{#each rows as row (row.kind)}<span>{row.name}</span>{/each}</div>
       <svg class="boxes" viewBox={"0 0 800 " + rows.length * 40} style={"height:" + rows.length * 44 + "px"} preserveAspectRatio="none" role="img"
-        aria-label={label + " · 기간별 값의 90%가 있던 범위와 가운데 절반, 중앙값. " + rows.map((row) => row.name + " 중앙값 " + num(row.q[2]) + suffix).join(", ")}>
+        aria-label={label + " · 기간별 값의 90%가 있던 범위와 가운데 절반, 중앙값. " + rows.map((row) => row.name + " 중앙값 " + num(row.q[2]) + suffix).join(", ")}
+        aria-describedby={reference ? referenceId : undefined}>
+        {#if !shares.length}{@render referenceBand(rows.length * 40)}{/if}
         {#each niceTicks(scale.low, scale.high) as tick (tick)}<line x1={scale.x(tick)} x2={scale.x(tick)} y1="0" y2={rows.length * 40} class="grid" />{/each}
         {#each rows as row, i (row.kind)}
           <line x1={scale.x(row.q[0])} x2={scale.x(row.q[4])} y1={i * 40 + 20} y2={i * 40 + 20} class={"whisker " + row.kind} />
@@ -119,6 +141,13 @@
 <style>
   /* 위 여백은 세로축 이름(측정 비율)의 자리다. 위 문장과 겹치지 않는다. */
   .ranges { margin: var(--space-3) 0; padding-top: 24px; min-width: 0; display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--space-2);row-gap:var(--space-1); }
+  .ranges:has(.reference-key) { padding-top: var(--space-2); }
+  .reference-key { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: var(--font-small); }
+  .reference-key:has(~ .share-axis) { margin-bottom: 22px; }
+  .reference-key span { color: var(--color-ink-muted); }
+  .reference-key i { width: 14px; height: 11px; background: var(--color-surface-selected); border-inline: 1px dashed var(--color-control-border); }
+  .comparison-band { fill: var(--color-surface-selected); }
+  .band-edge { stroke: var(--color-control-border); stroke-dasharray: 4 3; }
   .row-labels{display:grid;grid-auto-rows:44px;align-items:center;font-size:var(--font-small);font-weight:650}
   .share-axis{position:relative;min-width:3.5rem;font-size:12px;color:var(--color-ink-muted);font-variant-numeric:tabular-nums}
   .share-axis .name{position:absolute;left:0;top:-20px;font-size:12px;white-space:nowrap}

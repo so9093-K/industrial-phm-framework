@@ -94,20 +94,11 @@ export function tie(side: RelationSide): Tie | null {
   if (s !== null && Math.sign(p) !== Math.sign(s) && Math.max(Math.abs(p), Math.abs(s)) >= 0.3) return {kind: "unclear"};
   return {kind: p > 0 ? "same" : "opposite", strong: Math.abs(p) >= 0.7};
 }
-// 상관은 이 두 신호에서 무슨 뜻인지 먼저 말하고('R상전압이 높을수록 S상전압도 높음'), 용어는 수치와 함께 괄호에 둔다.
-const term = (t: Tie) => t.kind === "same" || t.kind === "opposite"
-  ? (t.strong ? "강한 " : "") + (t.kind === "same" ? "양의 상관" : "음의 상관")
-  : t.kind === "none" ? "뚜렷한 상관 없음" : "상관 불분명";
-function relationMeaning(t: Tie, x: string, y: string, sentence = false): string {
-  const end = (noun: string, verb: string) => sentence ? verb : noun;
-  if (t.kind === "same") return subject(x) + " 높을수록 " + y + end("도 높음", "도 높습니다");
-  if (t.kind === "opposite") return subject(x) + " 높을수록 " + topic(y) + end(" 낮음", " 낮습니다");
-  return withAnd(x) + " " + y + (t.kind === "none" ? end(" 사이에 뚜렷한 관계 없음", " 사이에 뚜렷한 관계가 없습니다")
-    : end("의 관계가 일정하지 않음", "의 관계가 일정하지 않습니다"));
-}
-function coefficients(side: RelationSide, t: Tie): string {
-  // 통계 이름(피어슨·스피어먼) 대신 무엇으로 계산했는지 말한다: 값 그대로와 크기 순위.
-  return "상관계수 " + side.pearson!.toFixed(2) + (t.kind === "unclear" && side.spearman !== null ? " · 순위 상관계수 " + side.spearman.toFixed(2) : "");
+function relationMeaning(t: Tie, x: string, y: string): string {
+  if (t.kind === "same") return subject(x) + " 높을수록 " + y + "도 높습니다";
+  if (t.kind === "opposite") return subject(x) + " 높을수록 " + topic(y) + " 낮습니다";
+  return withAnd(x) + " " + y + (t.kind === "none" ? " 사이에 뚜렷한 관계가 없습니다"
+    : "의 관계가 일정하지 않습니다");
 }
 
 /** How far apart the two periods' Pearson coefficients are, described and not tested: consecutive
@@ -167,25 +158,21 @@ export function relationMessage(x: string, y: string, a: RelationSide, b: Relati
   names: PeriodNames = PLAIN_PERIODS, labels: {x: string; y: string} = {x: "첫 값", y: "둘째 값"}): AnalysisMessage | null {
   const ta = tie(a), tb = tie(b);
   if (!ta && !tb) return null;
+  const describe = (tie: Tie) => relationMeaning(tie, labels.x, labels.y);
   let headline: string;
   if (!ta || !tb) {
-    const [name, side, t] = ta ? [names.a, a, ta] as const : [names.b, b, tb!] as const;
-    headline = name + "에서 " + relationMeaning(t, labels.x, labels.y, true) + " (" + term(t) + " · " + coefficients(side, t) + "). 다른 기간은 측정 짝이 부족해 계산하지 못했습니다.";
+    const [name, t] = ta ? [names.a, ta] as const : [names.b, tb!] as const;
+    headline = name + "에서 " + describe(t) + ". 다른 기간의 관계는 계산할 수 없었습니다.";
   } else {
     // Two coefficients both too small to call a relation are no change of one, however far apart.
     const neither = ta.kind === "none" && tb.kind === "none";
     const kept = neither || ta.kind === tb.kind
       && (!("strong" in ta) || !("strong" in tb) || ta.strong === tb.strong) && Math.abs(a.pearson! - b.pearson!) < 0.2;
-    // Moving together as strongly says nothing of where y sits at the same x; a shift there is
-    // a change of the relation the coefficients cannot show.
-    // 현상(관계가 그대로인지, 달라졌는지)을 먼저, 그 관계가 두 신호에서 무슨 뜻인지를 다음에, 용어와 계수는 괄호에.
-    const pair = withAnd(labels.x) + " " + labels.y + "의 관계";
+    // 계수가 비슷해도 같은 X에서 Y 수준이 같다고 해석할 수는 없다.
     headline = kept
-      ? pair + "는 " + names.a + "와 같습니다. 두 기간 모두 " + relationMeaning(tb, labels.x, labels.y, true)
-        + " (" + term(tb) + " · " + names.a + " " + coefficients(a, ta) + " · " + names.b + " " + coefficients(b, tb) + ")."
-        + (sameX ? " 다만 " + sameX : "")
-      : pair + "가 달라졌습니다. " + names.a + ": " + relationMeaning(ta, labels.x, labels.y) + "(" + coefficients(a, ta) + ") → "
-        + names.b + ": " + relationMeaning(tb, labels.x, labels.y) + "(" + coefficients(b, tb) + ")." + (sameX ? " " + sameX : "");
+      ? "두 기간 모두 " + describe(tb) + "."
+      : names.a + "에는 " + describe(ta) + ". " + names.b + "에는 " + describe(tb) + ".";
+    if (sameX) headline += " " + sameX;
   }
   const link = formulaLink(x, y);
   let meaning: string | null = null;

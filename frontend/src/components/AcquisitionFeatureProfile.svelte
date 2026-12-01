@@ -17,7 +17,6 @@
   import {plainLabel} from "../change-story";
   import {comparisonFinding} from "../change-evidence";
   import ComparisonFinding from "./ComparisonFinding.svelte";
-  import {measure} from "../chart-axis";
   import {
     FeatureEvidenceUnavailable,loadFeatureSource,loadFeatureProfile,preferredFeature,
     type FeatureSource,type FeatureProfile,
@@ -215,9 +214,8 @@
       <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={message} />
     {:else if profile}
       <section class="evidence">
-        {#if facts?.finding && profile.a.median !== null && profile.b.median !== null}
-          <ComparisonFinding finding={facts.finding} {names} a={measure(profile.a.median, profile.unit ?? null)}
-            b={measure(profile.b.median, profile.unit ?? null)}/>
+        {#if facts?.finding}
+          <ComparisonFinding finding={facts.finding} {names}/>
         {/if}
         <div class="comparison-plots"><div>
         <AcquisitionPeriodTrend {source} feature={profile.featureId} spans={profile.spans} {names} {usual}/>
@@ -246,12 +244,11 @@
           </tbody>
         </table></div></details>
         {#if profile.a.sampled||profile.b.sampled}
-          <StatusNotice kind="uncertain" message="측정이 많아 특징 통계는 일부 측정만 골라 계산했습니다. 측정 건수는 전체 기준입니다." />
+          <StatusNotice kind="uncertain" message="중앙값, 비교 범위와 범위 밖 측정 수는 일부 측정으로 계산했습니다." />
         {/if}
         <details>
           <summary>기술 상세</summary>
-          <p class="context">데이터 출처 {profile.sourceId} · 적용 모델 연결 {profile.bindingId} · 특징 {profile.featureId}
-            · ‘{names.a} 범위’는 {names.a} 값의 5~95%가 있는 범위입니다. {names.a} 값도 약 10%는 이 범위 밖에 있습니다.</p>
+          <p class="context">데이터 출처 {profile.sourceId} · 적용 모델 연결 {profile.bindingId} · 특징 {profile.featureId}</p>
         </details>
       </section>
     {:else}

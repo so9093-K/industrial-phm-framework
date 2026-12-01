@@ -7,7 +7,6 @@
   import AnalysisControls from "./AnalysisControls.svelte";
   import SourceIdentity from "./SourceIdentity.svelte";
   import ComparisonFinding from "./ComparisonFinding.svelte";
-  import {measure} from "../chart-axis";
   import RangeCompare from "./RangeCompare.svelte";
   import {systemUrl} from "../routes";
   import {countShare} from "../analysis-messages";
@@ -64,9 +63,11 @@
    * 초기와 견준 배수는 관제·조사 화면의 '지금' 값 하나로만 말한다. 여기서 중앙값의 배수를 더하면 같은 변화에 배수가 둘이 된다. */
   function facts(row: ProfileSeries, unit: string | null) {
     const a = row.periods.a, b = row.periods.b, qa = a.quantiles;
-    const condition = level !== null && operation ? bandName(operation.names, level) : null;
+    const condition = level === null || !operation ? null : level === 0
+      ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
+      : `전류 ${bandName(operation.names, level).replace(/ 운전$/, "")}인 운전 상태에서 비교`;
     const finding = comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
-      outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, percent: row.outsidePercent, condition}, names);
+      outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, condition}, names);
     // 측정 수 기준 비율이다. 두 기간에서 10%p 넘게 다르면 값 차이에 운전 여부 차이가 섞였을 수 있다.
     const low = a.lowCurrent !== null && b.lowCurrent !== null && a.usable && b.usable
       && Math.abs(a.lowCurrent / a.usable - b.lowCurrent / b.usable) >= 0.1
@@ -347,9 +348,8 @@
         {@const told = facts(row, unit)}
         <section class="series" aria-label={"데이터 출처 " + row.source}>
           {#if result.series.length > 1}<SourceIdentity id={row.source} name={sources_?.get(row.source)} pointId={row.point} interpretationId={row.interpretation} among={result.series.map(each=>each.source)}/>{/if}
-          {#if row.periods.a.median !== null && row.periods.b.median !== null}
-            {#if told.finding}<ComparisonFinding finding={told.finding} {names}
-              a={measure(row.periods.a.median, unit)} b={measure(row.periods.b.median, unit)}/>{/if}
+          {#if told.finding}
+            <ComparisonFinding finding={told.finding} {names}/>
             {#if told.low}<p class="fact">{told.low}</p>{/if}
           {:else}<StatusNotice kind="uncertain" title="두 기간의 차이를 계산할 값이 부족합니다" message="기간별 측정 수와 품질을 확인하세요."/>{/if}
           <RangeCompare a={row.periods.a.quantiles} b={row.periods.b.quantiles} histogram={row.histogram} {unit} label={signalName(names_, row.channel)} names={names} />
@@ -374,7 +374,6 @@
               </tbody>
             </table>
           </div>
-            <p class="context">{names.a} 범위는 {names.a} 값의 5~95%가 있는 범위입니다.</p>
             <details class="source-definition"><summary>기록 식별 정보</summary><p class="context">측정 의미 ID {row.interpretation}</p></details>
           </details>
         </section>
