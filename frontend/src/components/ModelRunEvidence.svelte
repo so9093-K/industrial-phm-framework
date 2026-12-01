@@ -17,7 +17,7 @@
   import {selectedScoreMessage} from "../analysis-messages";
   import {num} from "../format";
   import {readWriteSession} from "../session";
-  import {assetTabUrl, tabSelectionUrl} from "../routes";
+  import {assetTabUrl, investigationOriginUrl, tabSelectionUrl} from "../routes";
   import {
     loadModelBindings,loadModelTrace,loadModelRun,loadLatestScores,latestModel,loadModelPosition,modelNames,NoModelEvidence,scoreSummary,isTimeWindow,windowLabel,builtModelNote,skipReasonText,isUnjudged,
     type ModelBinding,type ModelRun,type ModelTrace,type StepPointer,
@@ -25,7 +25,7 @@
   import {beforeInterval,scoreMedian,type Interval,type TrendPoint} from "../model-trend";
   import {changeRef} from "../analysis-chat";
   import {scoreRaisers} from "../score-raisers";
-  import {readScoreReason,type ScoreReason as Reason} from "../score-reason";
+  import {readScoreReason,scoreHistoryHref,type ReasonRow,type ScoreReason as Reason} from "../score-reason";
   import type {AcquisitionTiming} from "../asset-data";
   import {measurementLabel} from "../time-axis";
   import {measurementLinks} from "../measurement-links";
@@ -124,8 +124,10 @@
   const clock = (at: string | null) => at ? clockText(at, "second") : "원본 기록 시각 없음";
   const stringify=(v:unknown)=>JSON.stringify(v,null,2);
   let inputOpen=$state(false),comparisonOpen=$state(false);
-  async function showSelectedInput() {
+  let inputFeature=$state<string|null>(null);
+  async function showSelectedInput(feature: string | null = null) {
     followLatest = false;
+    inputFeature=feature;
     inputOpen=true;
     await tick();
     await tick();
@@ -133,6 +135,14 @@
     if (input) input.open = true;
     input?.focus({preventScroll: true});
     input?.scrollIntoView({block: "start"});
+  }
+  function reasonLink(run: ModelRun, row: ReasonRow): string | null {
+    if (run.evidenceKind === "history-window") return scoreHistoryHref(run, row, location.href);
+    const source = featureSource;
+    if (run.evidenceKind !== "acquisition-snapshot" || source?.bindingId !== run.bindingId
+      || !source.features.some(feature => feature.id === row.feature)) return null;
+    const trend = measurementLinks(assetId, run.position, {...source, feature: row.feature}).find(link => link.key === "trend");
+    return trend ? investigationOriginUrl(new URL(trend.href, location.href).href, location.href) : null;
   }
   const place=(position:number)=>binding&&isTimeWindow(binding.stepKind)
     ?windowLabel(position):measurementLabel(position);
@@ -195,7 +205,7 @@
     else url.searchParams.delete("model_position");
     history.replaceState(history.state,"",url);
   }
-  $effect(()=>{if(result&&location.hash==="#selected-model-input")void tick().then(showSelectedInput);});
+  $effect(()=>{if(result&&location.hash==="#selected-model-input")void tick().then(()=>showSelectedInput());});
   async function loadBindings(){
     listRequest?.abort();traceRequest?.abort();resultRequest?.abort();
     const request=new AbortController();listRequest=request;
@@ -472,7 +482,7 @@
             {/each}
           </select>
         </label>
-        <div class="step-actions"><button type="button" class="ui-button" disabled={!adjacent(-1)} onclick={()=>{const step=adjacent(-1);if(step)inspectStep(step);}}>이전 측정</button><button type="button" class="ui-button" disabled={!adjacent(1)} onclick={()=>{const step=adjacent(1);if(step)inspectStep(step);}}>다음 측정</button><button type="button" class="ui-button" disabled={!result} onclick={showSelectedInput}>{measurements?"원본 파형·입력값":"입력 측정값"}</button></div></div>
+        <div class="step-actions"><button type="button" class="ui-button" disabled={!adjacent(-1)} onclick={()=>{const step=adjacent(-1);if(step)inspectStep(step);}}>이전 측정</button><button type="button" class="ui-button" disabled={!adjacent(1)} onclick={()=>{const step=adjacent(1);if(step)inspectStep(step);}}>다음 측정</button><button type="button" class="ui-button" disabled={!result} onclick={()=>void showSelectedInput()}>{measurements?"원본 파형·입력값":"입력 측정값"}</button></div></div>
         {#if detailState==="loading"}
           <StatusNotice message="선택한 측정의 모델 결과와 입력 파일을 맞춰 보고 있습니다."/>
         {:else if detailState==="failed"}
@@ -486,12 +496,14 @@
               message={skipReasonText(result.reason)}/>
           {:else}
             {@const summary=scoreSummary(result.output)}
-            <div class="selected-result"><h3>{place(result.position)}{summary.exceeds===null?"":summary.exceeds?" · 임계값 초과":" · 임계값 이하"}</h3>
-              <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 임계값 {num(summary.threshold,"기록 없음")}</span>
+            <div class="selected-result"><h3>{place(result.position)}</h3>
+              <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 모델 기준 {num(summary.threshold,"기록 없음")}
+                {#if summary.exceeds !== null} · <strong>{summary.exceeds ? "기준 초과" : "기준 이하"}</strong>{/if}</span>
             </div>
-            {#if reason}<ScoreReason {reason}/>{/if}
+            {#if reason}<ScoreReason {reason} byLevel={binding.estimatorKind === "isolation-forest-by-level-v1"}
+              linkTo={row => reasonLink(result!, row)} onRaw={row => void showSelectedInput(row.feature)}/>{/if}
           {/if}
-          {#if result.state==="skipped"}<button type="button" class="ui-button input-details" onclick={()=>inputOpen=true}>원본·모델 상세</button>{/if}
+          {#if result.state==="skipped"}<button type="button" class="ui-button input-details" onclick={()=>void showSelectedInput()}>원본·모델 상세</button>{/if}
           <TaskDialog bind:open={inputOpen} title="선택한 측정의 원본·모델 상세"><div class="selected-more">
           <div class="selected-meta"><p class="context">측정 시각 {result.eventStart?clock(result.eventStart):"기록 없음"}{result.eventEnd&&result.eventEnd!==result.eventStart?" ~ "+clock(result.eventEnd):""}
             · 모델 처리 {clock(result.processedAt)}{result.replay?" · 저장 기록":""}</p>
@@ -506,13 +518,13 @@
           <p class="context">{selectedScoreMessage(summary).meaning}</p>
           <div class="score" role="group" aria-label={place(result.position)+" 모델 결과"} data-model-position={result.position} data-model-event-start={result.eventStart ?? ""}>
             <div><span>이상 점수</span><strong>{num(summary.score,"기록 없음")}</strong></div>
-            <div><span>임계값</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
-            <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"임계값 초과":"임계값 이하"}</strong></div>
+            <div><span>모델 기준</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
+            <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"기준 초과":"기준 이하"}</strong></div>
           </div>
           </details>
           {/if}
           <details id="selected-model-input" tabindex="-1" open={location.hash==="#selected-model-input"}><summary>선택 측정의 원본 데이터</summary>
-            {#key result.runId}<ModelInput {binding} position={result.position} {place}/>{/key}
+            {#key result.runId}<ModelInput {binding} position={result.position} feature={inputFeature} {place}/>{/key}
           </details>
           <details>
             <summary>기술 상세</summary>

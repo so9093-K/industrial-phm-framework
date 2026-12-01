@@ -2,6 +2,8 @@
   import {dateTime as clock} from "../date-format";
   import {onMount} from "svelte";
   import {num} from "../format";
+  import {measurementName} from "../change-story";
+  import {signalOf} from "../score-raisers";
   import type {ModelBinding} from "../model-evidence";
   import {inputCheck, readInput, type Waveform, type WindowInput} from "../model-trend";
   import StatusNotice from "./StatusNotice.svelte";
@@ -14,6 +16,7 @@
   let loadState: "loading" | "ready" | "failed" = $state("loading");
   const selected = (channel: {channel: string;unit?: string | null;property?: string | null;scope?: string | null}) => {
     if (!feature || feature === "primary") return false;
+    if (binding.stepKind === "history-window") return signalOf(feature) === channel.channel;
     if (feature.startsWith("feature.")) return feature.slice(8).split(".").slice(0, -1).join(".") === channel.channel;
     const unit = feature.startsWith("current.") ? "A" : feature.startsWith("voltage.") ? "V" : feature.startsWith("frequency.") ? "Hz" : null;
     const property = unit === "A" ? "phase current" : unit === "V" ? "phase voltage" : "frequency";
@@ -57,7 +60,9 @@
 
 <section class="input" aria-labelledby={"input-" + binding.bindingId + "-" + position}>
   <h3 id={"input-" + binding.bindingId + "-" + position}>{place(position)} 원본 {binding.stepKind === "acquisition-snapshot" ? "파형" : "관측"}</h3>
-  {#if feature}<p class="context">선택한 측정 특징 · {feature === "primary" ? "이상 점수" : feature}</p>{/if}
+  {#if feature && feature !== "primary" && binding.stepKind !== "observation-window"}
+    <p class="context">선택한 신호 · {measurementName(signalOf(feature))}</p>
+  {/if}
   {#if loadState === "loading"}
     <StatusNotice message="이 측정의 원본을 확인하고 있습니다." />
   {:else if loadState === "failed" || !input}
@@ -80,8 +85,8 @@
     <p class="context">{clock(input.start)} ~ {clock(input.end)} · 품질이 좋은 값만 잇고, 쓸 수 없는 값은 비워 둡니다.</p>
     {#each input.channels as channel (channel.channel)}
       <figure class:selected={selected(channel)}>
-        <figcaption>{channel.channel}{channel.unit ? " (" + channel.unit + ")" : ""} · 범위 {range(channel.points.map((p) => p.value).filter((v): v is number => v !== null))}</figcaption>
-        <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={channel.channel + " 관측값"}>
+        <figcaption>{measurementName(channel.channel)}{channel.unit ? " (" + channel.unit + ")" : ""} · 범위 {range(channel.points.map((p) => p.value).filter((v): v is number => v !== null))}</figcaption>
+        <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={measurementName(channel.channel) + " 관측값"}>
           <path d={line(channel.points)} class="series" />
         </svg>
       </figure>
