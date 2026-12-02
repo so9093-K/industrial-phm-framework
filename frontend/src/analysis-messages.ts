@@ -31,7 +31,7 @@ export function selectedScoreMessage(summary: {score: number | null; threshold: 
   const threshold = summary.threshold === null ? "" : equalDisplay ? String(summary.threshold) : short(summary.threshold);
   const numbers = summary.score === null ? "이 측정의 이상 점수가 기록되지 않았습니다."
     : "이 측정의 이상 점수는 " + score
-      + (summary.threshold === null ? "이며, 비교 기준값은 기록되지 않았습니다." : ", 모델 기준선은 " + threshold + "입니다.");
+      + (summary.threshold === null ? "이며, 모델 기준선은 기록되지 않았습니다." : ", 모델 기준선은 " + threshold + "입니다.");
   const judged = summary.score !== null && summary.threshold !== null && summary.exceeds !== null;
   return {
     headline: judged ? "선택한 측정이 이 모델의 기준을 " + (summary.exceeds ? "넘었습니다." : "넘지 않았습니다.") : "이 측정의 모델 기준선 판정을 확인할 수 없습니다.",

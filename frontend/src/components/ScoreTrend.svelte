@@ -30,6 +30,8 @@
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
   const detected = $derived(changeJudged.filter(point=>point.exceeds));
   const firstDetected = $derived(detected[0] ?? null);
+  // 감지된 측정들의 점수를 가장 많이 올린 신호: 모델이 낸 SHAP 기여도를 신호별로 더한 몫이다.
+  const detectedRaiser = $derived(scoreRaisers(detected.map(point => point.contributions), 1)[0] ?? null);
   const showAt = (position: number) => isTimeWindow(binding.stepKind) ? place(position) : acquisitionAt(position, period);
   function judgedText(judged: number, over: number): string {
     const scope = trend?.truncated ? "확인한 " : "";
@@ -212,15 +214,16 @@
         <div>
           {#if changeJudged.length}
             {#if firstDetected}
-              <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}평소와 다른 패턴이 감지됐습니다.</p>
-              <button type="button" class="ui-button" onclick={() => onSelect(firstDetected.pointer)}>{showAt(firstDetected.pointer.position)} · 감지된 측정 보기</button>
+              <!-- 언제 감지됐는지가 결과다. 횟수·시각·점수를 올린 신호(SHAP 기여도)는 접지 않고 바로 아래에 둔다. -->
+              <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}{showAt(firstDetected.pointer.position)}에 {detected.length > 1 ? "처음 " : ""}평소와 다른 패턴이 감지됐습니다.</p>
+              <p class="detected">{judgedText(changeJudged.length, detected.length)}
+                {#each detected.length <= 3 ? detected : [detected[0], detected.at(-1)!] as point (point.pointer.position)}<button type="button" class="time-link" onclick={() => onSelect(point.pointer)}>{showAt(point.pointer.position)}</button>{/each}</p>
+              {#if detectedRaiser}<p class="context">점수를 가장 많이 올린 신호 · <strong>{detectedRaiser.signal}</strong> (SHAP 기여도 {detectedRaiser.share}%)</p>{/if}
             {:else}
               <p class="result-statement">{trend.truncated || inChange.length > changeJudged.length ? "모델이 확인한 범위에서" : "이 구간에서 모델이"} 감지한 이상은 없습니다.</p>
-            {/if}
-            <details><summary>감지 횟수·점수 비교</summary>
               <p class="context">{judgedText(changeJudged.length, detected.length)}</p>
-              {#if !trend.truncated && usual !== null && changeLevel !== null}<p class="context">이상 점수의 중앙값 {num(usual)} → {num(changeLevel)}</p>{/if}
-            </details>
+            {/if}
+            {#if !trend.truncated && usual !== null && changeLevel !== null}<p class="context">이상 점수 중앙값 · 비교 기간 {num(usual)} → 변화 구간 {num(changeLevel)}</p>{/if}
           {:else}
             <p class="result-statement">특이사항 기간에 읽은 이상 점수가 없습니다.</p>
           {/if}
@@ -250,7 +253,7 @@
     <ul class="legend" aria-label="이상 점수 범례">
       <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>다른 패턴이 감지된 곳</li>
       <li><i class="key threshold-key"></i>모델 기준선 {num(threshold)}</li>
-      {#if usual !== null}<li><i class="key usual-key"></i>비교 기준값 {num(usual)}</li>{/if}
+      {#if usual !== null}<li><i class="key usual-key"></i>비교 기간 값 {num(usual)}</li>{/if}
       {#if wholeChange}<li><i class="key change-key"></i>변화 구간</li>{/if}
       <li title="아래 띠 · 모델 기준선 초과 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
     </ul>
@@ -371,6 +374,9 @@
   h3 { margin: 0; font-size: var(--font-section); }
   p { margin: 0; overflow-wrap: anywhere; }
   .context { color: var(--color-ink-muted); font-size: var(--font-small); }
+  .change-score p { margin: 4px 0 0; }
+  .detected { font-size: var(--font-small); font-weight: 650; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .time-link { padding: 0; border: 0; background: none; color: var(--color-action); font: inherit; text-decoration: underline; cursor: pointer; }
   svg { display: block; width: 100%; height: 300px; }
   .signal { margin: var(--space-3) 0 0; display: grid; gap: var(--space-1); }
   .signal figcaption { font-size: var(--font-small); color: var(--color-ink-muted); }

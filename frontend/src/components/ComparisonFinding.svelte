@@ -2,7 +2,9 @@
   import type {Snippet} from "svelte";
   import type {ComparisonFinding} from "../change-evidence";
 
-  let {finding, names, showEvidence = true, conditionAsContext = false, periods}: {finding: ComparisonFinding; names: {a: string; b: string}; showEvidence?: boolean; conditionAsContext?: boolean; periods?: Snippet} = $props();
+  let {finding, names, showEvidence = true, conditionAsContext = false, periods, consequence = null}: {finding: ComparisonFinding; names: {a: string; b: string}; showEvidence?: boolean; conditionAsContext?: boolean; periods?: Snippet;
+    /** 결과가 뜻하는 것(예: 진동이 아직 커지고 있으면 그 사실과 이어질 수 있는 일). 근거 바로 아래에 둔다. */
+    consequence?: string | null} = $props();
 </script>
 
 <div class="comparison-finding" class:wide={!!periods}>
@@ -19,6 +21,7 @@
     </div>
   {/if}
   {#if showEvidence && finding.evidence}<p class="evidence">{finding.evidence}</p>{/if}
+  {#if consequence}<p class="consequence">{consequence}</p>{/if}
 </div>
 
 <style>
@@ -36,4 +39,6 @@
   dd.after { color: var(--color-action); }
   .arrow { align-self: end; padding-bottom: .35em; color: var(--color-ink-muted); }
   .evidence { margin: var(--space-2) 0 0; }
+  .consequence { margin: 0; font-weight: 650; }
+  .wide .consequence { flex-basis: 100%; }
 </style>

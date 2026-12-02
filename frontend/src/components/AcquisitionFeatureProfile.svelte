@@ -15,7 +15,8 @@
   import {readVibrationSummary,vibrationDefault} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
   import {plainLabel} from "../change-story";
-  import {comparisonFinding} from "../change-evidence";
+  import {comparisonFinding,growingVibration} from "../change-evidence";
+  import type {AcquisitionTrend} from "../acquisition-trend";
   import ComparisonFinding from "./ComparisonFinding.svelte";
   import {
     FeatureEvidenceUnavailable,loadFeatureSource,loadFeatureProfile,preferredFeature,
@@ -156,6 +157,16 @@
     return {finding};
   });
 
+  // 진동이 기록 끝까지 커지고 있으면 결과 아래에 그 사실과 뜻을 한 줄로 둔다.
+  let trend:AcquisitionTrend|null=$state(null);
+  const growing=$derived.by(()=>{
+    const read:FeatureProfile|null=profile,points:AcquisitionTrend|null=trend,own=source;
+    if(!read||!points||!own||points.feature!==read.featureId)return null;
+    const last=points.points.at(-1);
+    return growingVibration({signal:read.label,unit:read.unit??null,a:read.a.median,b:read.b.median,
+      last:last&&last.ordinal===own.last?last.value:null,atEnd:read.spans.b.to>=own.last},names.a);
+  });
+
   exposeAnalysis(() => {
     if (profileState !== "ready" || !profile) return null;
     const shown = profile;
@@ -215,10 +226,10 @@
     {:else if profile}
       <section class="evidence">
         {#if facts?.finding}
-          <ComparisonFinding finding={facts.finding} {names}/>
+          <ComparisonFinding finding={facts.finding} {names} consequence={growing}/>
         {/if}
         <div class="comparison-plots"><div>
-        <AcquisitionPeriodTrend {source} feature={profile.featureId} spans={profile.spans} {names} {usual}/>
+        <AcquisitionPeriodTrend {source} feature={profile.featureId} spans={profile.spans} {names} {usual} onLoaded={read=>trend=read}/>
         </div><div>
         <h3>값 분포</h3>
         {#if profile.medianChange===null}

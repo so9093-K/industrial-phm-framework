@@ -19,7 +19,7 @@
   import {DECISION_LABEL} from "../review-writes";
   import {readVibrationFindings, vibrationLinks, type VibrationFindings as VibrationRecord} from "../vibration-findings";
   import {publicSourceInfo} from "../operations-status";
-  import type {EvidenceFocus} from "../change-evidence";
+  import {investigationFinding, type EvidenceFocus} from "../change-evidence";
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
@@ -29,7 +29,7 @@
   import {assetTabUrl, summarySelectionUrl} from "../routes";
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
-  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
+  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
   import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
@@ -225,6 +225,14 @@
   });
   const magnitude = (reference: number | null, typical: number | null, unit: string | null) =>
     reference != null && typical != null ? changeValue(reference, null) + " → " + changeValue(typical, unit) + " · " + versusStart(typical, reference, unit) : "";
+  function operatingCondition(operation: Operation | undefined, item: FoundInterval) {
+    if (!operation || item.band == null) return null;
+    if (item.band > 0 && operation.levels.length === 1) {
+      const signal = operation.label.replace(/\s/g, "") === "전류평균" ? "평균 전류" : operation.label;
+      return signal + " " + bandRange(operation,item.band);
+    }
+    return bandName(operation,item.band);
+  }
   function historyLane(history: RecordFindings, item: FoundInterval, focused: boolean): TimelineLane {
     const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
     const kind = item.overviewKind ?? "all";
@@ -241,7 +249,7 @@
     const own_ = history.signals.find(row => item.context ? row.context?.key === item.context.key : row.channel === item.channel);
     const latest = ongoing && own_?.latest ? " · 마지막 " + changeValue(own_.latest.value, item.unit) : "";
     return {key: historyKey(item), reviewKey: item.reviewKey, label: plainLabel(item.label, item.channel), unit: item.unit,
-      condition: own && item.band != null ? bandName(own, item.band) : null,
+      condition: operatingCondition(own,item),
       points, detail: [],
       matched:kind!=="all"?(item.overview??[]).flatMap(row=>row.judged!==null?[{x:Date.parse(row.at),value:row.judged,join:row.join}]:[]):[],
       usual: item.usual, interval: {from: Date.parse(item.start), to: Date.parse(item.end)},
@@ -254,7 +262,7 @@
     const points = traces[change.feature] ?? change.trace.map(point => ({x: point.at, value: point.value, join: point.join}));
     const reading = change.to === measured.last ? measured.currentAxes?.[change.feature] : undefined;
     const last = reading && measured.last !== null ? {value: reading.value, at: measured.last, ratioLabel: reading.ratioLabel} : null;
-    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (비교 기준값의 약 " + last.ratioLabel + ")" : "";
+    const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (비교 기간 값의 약 " + last.ratioLabel + ")" : "";
     return {key: vibrationKey(change), reviewKey: change.reviewKey, label: plainLabel(change.label, change.feature), unit: change.unit, condition: null,
       points, detail: [], usual: change.usual, interval: {from: change.from, to: change.to},
       referencePeriod: change.baseline,
@@ -373,11 +381,17 @@
     if (shown?.kind === "history" && history?.intervals[shown.index]) {
       const item = history.intervals[shown.index];
       const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
-      return {kind: "history", item, record: history, condition: own && item.band != null ? bandName(own, item.band) : null};
+      return {kind: "history", item, record: history, condition: operatingCondition(own,item)};
     }
     if (shown?.kind === "vibration" && measured?.intervals[shown.index])
       return {kind: "vibration", change: measured.intervals[shown.index], record: measured};
     return null;
+  });
+  const leadFinding = $derived.by(() => {
+    const shown = evidenceFocus;
+    if (!shown) return null;
+    const trace = shown.kind === "vibration" ? traces[shown.change.feature]?.map(point => ({at:point.x,value:point.value})) : undefined;
+    return investigationFinding(shown,trace);
   });
   const measurementMap = $derived.by((): {kind: "bearing" | "compressor"; signal: string} | null => {
     const chosen = evidenceFocus;
@@ -481,7 +495,7 @@
 <div class="monitor">
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
-    <AssetTimeline context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
+    <AssetTimeline finding={leadFinding} context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
       episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}

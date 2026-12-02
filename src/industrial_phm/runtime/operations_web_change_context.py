@@ -436,7 +436,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             compared += f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
         card[compared] = f"{_text(before, None)} → {_text(after, unit)}"
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
-            card["지금"] = f"{_text(axis['value'], unit)} (비교 기준값의 약 {axis['ratio_label']})"
+            card["지금"] = f"{_text(axis['value'], unit)} (비교 기간 값의 약 {axis['ratio_label']})"
     if load := change.get("load"):
         card[f"같은 기간 {load['label']}"] = (
             f"{_text(load['reference'], None)} → {_text(load['current'], load['unit'])}"
@@ -511,7 +511,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         at, value = row["trace"][-1][0], row["trace"][-1][1]
         text = f"{_reading(value, row['unit'])} ({when(at)})"
         axis = current_axes.get(row.get("key"))
-        return text + (f" · 비교 기준값의 약 {axis['ratio_label']}" if axis else "")
+        return text + (f" · 비교 기간 값의 약 {axis['ratio_label']}" if axis else "")
 
     order = ", ".join(f"{row['label']} 약 {row['ratio_label']}" for row in current_axes.values())
     pointed: dict[str, Any] = {}
@@ -557,7 +557,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **({"같은 기간 다른 신호": related} if related else {}),
         **(_against_nameplate(record) if history else {}),
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
-        **({"지금 비교 기준값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
+        **({"지금 비교 기간 값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
         **now,
         **({f"최근 {RECENT_MEASUREMENTS}회 측정 동안": recent} if recent else {}),
         "그래프(시각, 값)" if history else "그래프(측정 번호, 값)": {

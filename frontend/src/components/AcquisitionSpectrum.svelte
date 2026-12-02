@@ -11,13 +11,13 @@
   import {acquisitionSpan, measurementLabel} from "../time-axis";
   import {measurementLinks} from "../measurement-links";
   import {measure} from "../chart-axis";
-  import {aroundBand,comparisonBand,frequencyLabel,relativePower,type FrequencyRange} from "../frequency-view";
+  import {aroundBand,bandHeadline,bandStillRising,comparisonBand,frequencyLabel,relativePower,type FrequencyRange} from "../frequency-view";
   import {readWaterfall,type Waterfall} from "../waterfall";
   import {readAcquisition,readSpectrum,defaultSpans,validateSpans,peakSummary,frequencyText,
     SpectrumUnavailable,WaveformUnavailable,type Acquisition,type Spans,type Spectrum} from "../spectrum";
   import {handedSpans,isHanded,readVibrationSummary,vibrationDefault,VIBRATION_SUMMARY_NOTE} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
-  import {toward} from "../change-story";
+  import {GROWING_VIBRATION_RISK,toward} from "../change-story";
 
   let {assetId,timing=null,selectedPosition=null,onPosition}:{assetId:string;timing?:AcquisitionTiming|null;selectedPosition?:number|null;onPosition?:(at:number)=>void}=$props();
   type State="loading"|"ready"|"empty"|"failed"|"unavailable"|"missing-waveform";
@@ -48,6 +48,12 @@
   const place=(at:number)=>measurementLabel(at,period);
   const channel=$derived.by(()=>{const current:Spectrum|null=result;return current?.channels.find(row=>row.id===selectedChannel)??null;});
   const band=$derived(channel?comparisonBand(channel,bandFrom):null);
+  // 그 대역이 기록 끝까지 커지고 있으면 그 뜻까지 한 줄로 말한다(측정별 지도의 같은 행들로 판단한다).
+  const rising=$derived.by(()=>{
+    const map:Waterfall|null=waterfall,current:Acquisition|null=acquisition,shown=band,own=mapChannel,chosen:Spans|null=spans;
+    return !!(map&&current&&shown&&own&&chosen&&shown.b>shown.a)
+      &&bandStillRising(map.frequencies,own.decibels,map.acquisitions,shown,chosen.b,current.last);
+  });
   const domain=$derived.by(()=>{const current:Spectrum|null=result;return focused??{from:0,to:current?current.samplingRate/2:1};});
   const mapChannel=$derived.by(()=>{const current:Waterfall|null=waterfall;return current?.channels.find(row=>row.id===selectedChannel)??null;});
   const rowIndex=$derived.by(()=>{const current:Waterfall|null=waterfall;return selected===null?-1:current?.acquisitions.indexOf(selected)??-1;});
@@ -184,8 +190,8 @@
       {#if result&&channel&&band}
       <div class="spectrum-facts" aria-label={channel.label+" 기간 비교 결과"}>
         <!-- 현상은 설비의 말로 한 문장, 비중 수치는 그 아래에. -->
-        <p class="result-statement">{adjacent ? "연속 두 측정 비교 · " : ""}{band.b >= band.a ? channel.label + " 에너지가 " + frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역에 몰렸습니다."
-          : frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역의 " + channel.label + " 에너지 비중이 줄었습니다."}</p>
+        <p class="result-statement">{adjacent ? "연속 두 측정 비교 · " : ""}{bandHeadline(channel.label,band,channel.ratio)}</p>
+        {#if rising}<p class="consequence">마지막 측정까지 이 대역의 진동이 커지고 있습니다. {GROWING_VIBRATION_RISK}</p>{/if}
         <p class="share-line">이 대역의 에너지 비중 · {names.a} {measure(band.a*100,"%")} → {names.b} {measure(band.b*100,"%")}</p>
       </div>{/if}
       <div class="period-controls"><p>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</p><AnalysisControls title="비교 기간">
@@ -231,7 +237,7 @@
           {:else}<StatusNotice message={mapState==="loading"?"선택한 측정의 주파수를 불러오고 있습니다.":"이 측정의 주파수 지도를 표시할 수 없습니다. 기간 비교는 계속 사용할 수 있습니다."}/>{/if}
         </section>
         {#if waterfall&&mapChannel&&waterfall.acquisitions.length}
-          <SpectrumWaterfall data={waterfall} channel={mapChannel} {domain} {band} {selected} onSelect={chooseMeasurement} {place} height={viewMode==="measurement"?240:115}/>
+          <SpectrumWaterfall data={waterfall} channel={mapChannel} {domain} {band} periods={spans?{a:spans.a,b:spans.b,names}:null} {selected} onSelect={chooseMeasurement} {place} height={viewMode==="measurement"?240:115}/>
         {:else}<section class="map-status" aria-label="측정별 주파수 지도">
           {#if mapState==="loading"}<StatusNotice message="측정별 주파수 지도를 불러오고 있습니다."/>
           {:else if mapState==="failed"}<StatusNotice kind="failure" title="측정별 주파수 지도를 불러오지 못했습니다" message="두 기간의 평균 스펙트럼은 계속 볼 수 있습니다." actionLabel="지도 다시 불러오기" onAction={()=>void loadMap()}/>
@@ -254,7 +260,7 @@
       {/if}
       <details class="analysis-details"><summary>계산 조건·상세 수치</summary>
         <SourceIdentity id={acquisition.source}/>
-        {#if fromSummary||isHanded(spans,handed)}<p>{VIBRATION_SUMMARY_NOTE}</p>{/if}
+        {#if (fromSummary||isHanded(spans,handed))&&!adjacent}<p>{VIBRATION_SUMMARY_NOTE}</p>{/if}
         <p>{names.a} {result.used.a.length}회, {names.b} {result.used.b.length}회 파형의 평균입니다.</p>
         <p>시간별 지도와 선택 측정은 표시된 모든 측정 중 해당 방향의 최대 세기를 0 dB로 둡니다. 평균 스펙트럼은 두 기간 평균의 최대 세기를 기준으로 하므로 두 그림의 dB 값을 직접 비교하지 않습니다. −60 dB 아래는 잘라 표시합니다.</p>
         <p>{names.a}: {result.used.a.map(place).join(", ")}<br/>{names.b}: {result.used.b.map(place).join(", ")}</p>
@@ -281,7 +287,7 @@
   .spectrum-facts{flex:1 1 500px;display:grid;gap:var(--space-1);align-items:start;max-width:760px}
   .period-controls{margin-left:auto;max-width:100%;display:grid;justify-items:end;gap:var(--space-1)}.period-controls p{margin:0;font-size:var(--font-label);color:var(--color-ink-muted)}
   .period-controls :global(.analysis-controls>button){padding:var(--space-2) var(--space-3);font-size:var(--font-small)}
-  .spectrum-facts>p{margin:0 0 var(--space-2)}.share-line{color:var(--color-ink-muted);font-size:var(--font-small)}
+  .spectrum-facts>p{margin:0 0 var(--space-2)}.share-line{color:var(--color-ink-muted);font-size:var(--font-small)}.consequence{font-weight:650}
   .spectrum-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);padding-block:var(--space-3);border-block:1px solid var(--color-border);margin-bottom:var(--space-4)}
   .button-group{display:flex;gap:var(--space-1)}
   label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-small);min-width:0}

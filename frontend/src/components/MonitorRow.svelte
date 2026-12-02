@@ -183,7 +183,7 @@
                 </small>
               </span>
               {#if ratedNote}<small class="change-note">{ratedNote}</small>
-              {:else if now}<small class="change-note">마지막 값은 비교 기준값의 약 {now.ratioLabel}입니다.</small>{/if}
+              {:else if now}<small class="change-note">마지막 값은 비교 기간 값의 약 {now.ratioLabel}입니다.</small>{/if}
             {/if}
             {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
             {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
@@ -222,7 +222,7 @@
           {#if picked !== null}<button type="button" class="clear-pick" onclick={() => pick(null)}>선택 해제</button>{/if}
         </div>
         {#if (lead && shownBefore !== null) || otherPeriods.length}<span class="reference-key">
-          {#if lead && shownBefore !== null}<span><i></i>비교 기준값</span>{/if}
+          {#if lead && shownBefore !== null}<span><i></i>비교 기간 값</span>{/if}
           {#if otherPeriods.length}<span><i class="other-key"></i>다른 특이사항</span>{/if}</span>{/if}
       </div>
       <div class="chart-readings">

@@ -25,7 +25,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
+  import {apartHeadline,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -237,7 +237,8 @@
       {@const headline=outlookHeadline(outlook,period,worse)}
       <section class="result" aria-labelledby="acq-result-title">
         {#if headline}<p class="result-statement">{headline}</p>
-        {:else if apart}<p class="result-statement">예측이 최근 측정을 따라가지 못합니다.</p>
+        {:else if apart}<p class="result-statement">{apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
+          history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period})}</p>
         {:else if told}<p class="result-statement">{told.headline}</p>{/if}
         <div class="result-head">
           <h3 id="acq-result-title">{options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature} · 앞으로 {timeHorizon === null ? acquisitionCount(outlook.horizonCount,period) : HORIZON_LABEL[timeHorizon]} 전망</h3>
@@ -251,7 +252,7 @@
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
             reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
-            pace={outlook.evolution&&(ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
+            pace={outlook.evolution&&(apart||ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
             drawForecast={!apart}
             unit={outlook.unit} scale={measurementScale(period)} place={at=>place(at,period)} unreliable={worse}/>
         {/if}
