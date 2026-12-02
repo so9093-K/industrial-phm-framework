@@ -38,6 +38,9 @@
     halves?: {from: number; to: number; change: number}[] | null} = $props();
   const W = 1000;
   let hover: number | null = $state(null);
+  let plotWidth = $state(0);
+  // 한계선 이름이 차지하는 왼쪽 폭(px). 글자 수로 어림한다. 이 안에는 '주말' 글자를 두지 않는다.
+  const limitLabelEnd = $derived(limit ? 6 + limit.label.length * 11 + 12 : 0);
   const values = $derived(series.flatMap(row => row.points.map(point => point.value)));
   // 처음 범위와 같은 부하의 값도 같은 눈금 안에 들어와야 한다.
   const extra = $derived([...(reference === null ? [] : [reference]), ...(limit ? [limit.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
@@ -91,7 +94,7 @@
 {#if values.length}
   <div class:annotated={onset !== null}>
   <ValueAxis {ticks} {height} unit={group.unit}>
-    <div class="plot" role="presentation" onpointermove={move} onpointerleave={leave}>
+    <div class="plot" role="presentation" bind:clientWidth={plotWidth} onpointermove={move} onpointerleave={leave}>
       <PlotCursor {positions} value={picked} {lo} hi={lo + span} label={group.label + " 측정 시점 선택"} {formatValue} onSelect={value => { picked = value; onPick?.(value); }}>
         <svg viewBox={"0 0 " + W + " " + height} preserveAspectRatio="none" role="img" style:height={height + "px"}
           aria-label={series.map(row => row.label).join(" · ") + " 실측 추이" + (shown.length ? " · 특이사항 " + shown.length + "곳" : "")}>
@@ -128,7 +131,8 @@
       {#if limit}<span class="limit-label" style:top={y(limit.value) / height * 100 + "%"}>{limit.label}</span>{/if}
       <!-- 낮은 보조 그래프에는 이름을 적지 않는다. 같은 시간축의 주 그래프가 적는다. -->
       {#if height >= 120}{#each weekendRanges as weekend (weekend.from)}{#if pct(weekend.to) - pct(weekend.from) >= 4
-        && !shown.some(change => change.from >= lo && Math.abs(pct(change.from) - (pct(weekend.from) + pct(weekend.to)) / 2) < 3)}
+        && !shown.some(change => change.from >= lo && Math.abs(pct(change.from) - (pct(weekend.from) + pct(weekend.to)) / 2) < 3)
+        && (pct(weekend.from) + pct(weekend.to)) / 2 / 100 * plotWidth - 16 > limitLabelEnd}
         <span class="weekend-label" style:left={(pct(weekend.from) + pct(weekend.to)) / 2 + "%"}>주말</span>{/if}{/each}{/if}
       <!-- 커지는 변화는 앞 절반 값을 위에, 뒤 절반 값을 아래에 적는다(앞에서 낮고 뒤에서 높은 선을 가리지 않게). 작아지는 변화는 반대. -->
       {#if paced}{#each paced as half, i (half.from)}
