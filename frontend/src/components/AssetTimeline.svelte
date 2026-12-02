@@ -11,7 +11,7 @@
   import {legendName, levelColors, nameplateText, ratedLine, type Nameplate, type Operation} from "../record-findings";
   import OperationLane from "./OperationLane.svelte";
   import {dayText} from "../date-format";
-  import {changeSentence, quantityName, rise, subject} from "../change-story";
+  import {changeSentence, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {shareText} from "../monitor-activity";
   import {SERIES_COLORS, type FleetChange, type FleetGroup} from "../fleet-observation";
   import {focusWindow, startsZoomed, valueAt, visiblePoints, type Span, type TimelineLane} from "../asset-timeline";
@@ -19,14 +19,16 @@
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
    * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 부하의 값은 고른 신호에만 그린다. */
-  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,assistant,decisionAction,measurementMap=null}:{
+  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,below,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
     episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
-    /** 설비 명판: 오른쪽 칸 위에 적고, 전류 그래프에 정격 전류선을 긋는다. */
+    /** 설비 정보(제조사·연식·정격): 오른쪽 칸 위에 적고, 전류 그래프에 정격 전류선을 긋는다. */
     nameplate?:Nameplate|null;
     /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
+    /** 그래프 아래 넓은 자리에 그리는 보조 그림. */
+    below?:Snippet;
     measurementMap?:{kind:"bearing"|"compressor";signal:string}|null;
     periodSeconds?:number|null;selected?:number|null;onSelect?:(at:number)=>void;onFocus?:(key:string)=>void;
     /** 오른쪽 칸의 AI 조사. colorOf·labelOf로 고른 특이사항을 그래프와 같은 색·이름으로 보인다. */
@@ -136,7 +138,8 @@
 {#if focused}
 <section class="timeline" aria-label="특이사항">
   <header class="headline"><div><h2>{#if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
-    <p>{focused.shares?"":focused.label+" · "}{focused.shares?days(focused.interval)+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
+    <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
+    <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
       <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
       {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
@@ -161,7 +164,7 @@
     {#each charts as chart,index(chart.group.focus)}
       <div class="lane-heading" class:main={index===0}>
         <strong>{chart.group.label}</strong>
-        {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?row.short+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
+        {#if readAt!==null}<span class="readout">{#each chart.group.series as row,i(row.key)}{@const point=valueAt(row.points,readAt,reach)}<span><i style:background={SERIES_COLORS[i%SERIES_COLORS.length]}></i>{chart.many?(vibrationDirection(row.label)??row.short)+" ":""}<b>{point?measure(point.value,chart.group.unit):"—"}</b></span>{/each}{#if index===0}<small>{place(readAt)}{readAt===shownLast&&inside(cursor)===null?(zoomed&&shownLast!==null&&hi<record.to?"":" · 마지막"):""}</small>{/if}</span>{/if}
       </div>
       <TrendChart weekends limit={index===0?ratedLine(nameplate,chart.group.unit,chart.group.series.flatMap(row=>row.points.map(point=>point.value))):null} group={chart.group} series={chart.group.series} {lo} {hi} changes={chart.changes} axis={false}
         reference={chart.main===focused&&!focused.shares?focused.values?.before??null:null} band={chart.main===focused&&!focused.shares?focused.usual:null}
@@ -190,6 +193,8 @@
     {/if}
     <div class="strip"><span></span><XAxis {lo} {hi} {scale}/></div>
     {#if zoomed && canZoom}<RecordNavigator points={focused.points} {record} view={range} change={focused.interval} {scale} {place} onMove={moveWindow}/>{/if}
+    <!-- 그래프 아래에 넓게 그리는 보조 그림(진동의 주파수 스펙트럼). 오른쪽 칸은 수치와 이어 볼 분석만 둔다. -->
+    {#if below}{@render below()}{/if}
   </div>
   {#if chatting && assistant}
     <aside class="dock" aria-label="특이사항의 값과 AI 질문">
@@ -197,7 +202,7 @@
     </aside>
   {:else}
     <div class="related-context">
-      {#if nameplate}<div class="nameplate"><span class="name">설비 명판</span><span>{nameplateText(nameplate)}</span>
+      {#if nameplate}<div class="nameplate"><span class="name">설비 정보</span><span>{nameplateText(nameplate)}</span>
         {#if nameplate.ratedCurrentA}<span class="rated" title={nameplate.basis ?? ""}>정격 전류 약 {nameplate.ratedCurrentA} A(어림)</span>{/if}</div>{/if}
       {#if focused.shares?.length}<div class="focus-values" aria-label="두 기간의 운전 단계별 비율">
         <span class="name">운전 단계별 비율 · 비교 기간 → 변화 구간</span>

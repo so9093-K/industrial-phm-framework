@@ -78,7 +78,7 @@ export type RecordFindings = {
   signals: CheckedSignal[]; judged: number; unchecked: number;
   intervals: FoundInterval[]; count: number;
   operation: Operation[];
-  /** 설비 명판(제조사·연식·정격 용량·전압과 그것으로 어림한 정격 전류). 라벨이 없으면 null. */
+  /** 설비 정보(제조사·연식·정격 용량·전압과 그것으로 어림한 정격 전류). 라벨이 없으면 null. */
   nameplate?: Nameplate | null;
 };
 export type Nameplate = {vendor: string | null; year: number | null; capacityKw: number | null; voltageV: number | null;
@@ -172,7 +172,7 @@ function parseNameplate(raw: unknown): Nameplate | null {
   return {vendor: words(row.vendor), year: number(row.year), capacityKw: number(row.capacity_kw), voltageV: number(row.voltage_v),
     ratedCurrentA: number(row.rated_current_a), basis: words(row.rated_current_basis)};
 }
-/** 명판 한 줄: "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V". */
+/** 설비 정보 한 줄: "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V". */
 export function nameplateText(plate: Nameplate): string {
   return [plate.vendor, plate.year ? plate.year + "년" : null,
     plate.capacityKw ? "정격 " + plate.capacityKw.toLocaleString("ko-KR") + " kW" : null,

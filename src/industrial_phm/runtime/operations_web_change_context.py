@@ -583,7 +583,7 @@ def _against_nameplate(record: dict[str, Any]) -> dict[str, Any]:
         f"정격 {plate['capacity_kw']:g} kW" if plate.get("capacity_kw") else None,
         f"{plate['voltage_v']:g} V" if plate.get("voltage_v") else None,
     ]
-    facts: dict[str, Any] = {"설비 명판": " · ".join(part for part in parts if part)}
+    facts: dict[str, Any] = {"설비 정보": " · ".join(part for part in parts if part)}
 
     def whole(unit: str) -> dict[str, Any] | None:
         # 상별 값이 아니라 설비 전체의 값(전류평균, 세 상을 합한 유효전력).

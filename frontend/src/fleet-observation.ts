@@ -58,7 +58,7 @@ export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live:
   judgments?: Record<string, Judgment>;
   /** 부하 신호로 나눈 부하와 시간대별 비율. 있으면 부하 신호 대신 부하 띠를 그린다. */
   operation?: Operation | null;
-  /** 설비 명판. 전류 그래프의 정격 전류선과 '정격의 몇 %'에 쓴다. */
+  /** 설비 정보(제조사·연식·정격). 전류 그래프의 정격 전류선과 '정격의 몇 %'에 쓴다. */
   nameplate?: Nameplate | null};
 
 function invalid(): never { throw new Error("설비 관측의 형식이 올바르지 않습니다."); }
