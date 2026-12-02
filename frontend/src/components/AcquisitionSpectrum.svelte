@@ -25,10 +25,15 @@
   let acquisition:Acquisition|null=$state(null),spans:Spans|null=$state(null),result:Spectrum|null=$state(null);
   let waterfall:Waterfall|null=$state(null),mapState:State=$state("loading");
   let error=$state(""),selectionNotice=$state(""),fromSummary=$state(false);
-  // 특이사항에서 넘어온 기간이면 다른 화면과 같은 '초기'·'특이사항 구간', 직접 고치면 '기간 A'·'기간 B'.
   const handed=handedSpans(location.search);
-  const names=$derived(periodNames(fromSummary||isHanded(spans,handed)?"summary":null));
   const query=new URLSearchParams(location.search);
+  const adjacent=$derived.by(()=>{
+    const current:Spans|null=spans;
+    return !!current && query.get("compare_origin") === "summary" && !!query.get("summary_change")
+      && current.a.from === Number(query.get("spectrum_a_from")) && current.b.from === Number(query.get("spectrum_b_from"))
+      && current.a.from === current.a.to && current.b.from === current.b.to && current.b.from === current.a.to + 1;
+  });
+  const names=$derived(adjacent ? {a:"직전 측정",b:"다음 측정"} : periodNames(fromSummary||isHanded(spans,handed)?"summary":null));
   const savedNumber=(key:string)=>{const value=Number(query.get(key)??NaN);return Number.isFinite(value)?value:null;};
   const savedFrom=savedNumber("spectrum_hz_from"),savedTo=savedNumber("spectrum_hz_to");
   let focused:FrequencyRange|null=$state(savedFrom!==null&&savedTo!==null&&savedFrom>=0&&savedTo>savedFrom?{from:savedFrom,to:savedTo}:null);
@@ -179,7 +184,7 @@
       {#if result&&channel&&band}
       <div class="spectrum-facts" aria-label={channel.label+" 기간 비교 결과"}>
         <!-- 현상은 설비의 말로 한 문장, 비중 수치는 그 아래에. -->
-        <p class="result-statement">{band.b >= band.a ? channel.label + " 에너지가 " + frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역에 몰렸습니다."
+        <p class="result-statement">{adjacent ? "연속 두 측정 비교 · " : ""}{band.b >= band.a ? channel.label + " 에너지가 " + frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역에 몰렸습니다."
           : frequencyLabel(band.from) + "–" + frequencyLabel(band.to) + " Hz 대역의 " + channel.label + " 에너지 비중이 줄었습니다."}</p>
         <p class="share-line">이 대역의 에너지 비중 · {names.a} {measure(band.a*100,"%")} → {names.b} {measure(band.b*100,"%")}</p>
       </div>{/if}

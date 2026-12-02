@@ -49,7 +49,7 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
 /** 사람이 남긴 판단: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모. */
 export type Judgment = {decision: ReviewDecision | null; closed: boolean; at: string; note: string | null};
 /** 한 설비 칸이 읽은 것. `live`는 실제로 수신 중인 출처의 최근 관측이다(저장 기록 모니터링이 아니다). */
-export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; live: boolean; href: string;
+export type FleetRead = {group: FleetGroup | null; changes: FleetChange[]; allChanges?: FleetChange[]; live: boolean; href: string;
   /** Whether the shown signals had enough comparable measurements to look for changes. */
   compared?: boolean;
   /** 묶음 아래 같은 시간축에 그리는 부하 신호(전류). 전압이 오른 때 부하가 어땠는지 함께 보인다. */
@@ -253,7 +253,7 @@ export async function readFleet(asset: Asset, signal: AbortSignal, like: string 
     group ? readFleetChanges(asset.assetId, group, null, signal) : {changes: [], operation: null, compared: false, nameplate: null},
     readJudgments(asset.assetId, signal),
   ]);
-  return {...measured, changes: group ? groupChanges(group, found.changes) : [], compared: found.compared, judgments, operation: found.operation,
+  return {...measured, changes: group ? groupChanges(group, found.changes) : [], allChanges: found.changes, compared: found.compared, judgments, operation: found.operation,
     nameplate: found.nameplate ?? null};
 }
 

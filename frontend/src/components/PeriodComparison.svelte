@@ -23,7 +23,7 @@
     defaultPeriods, readProfile, readSources, validatePeriods, NoHistoryError,
     type CompareOperation, type Periods, type ProfileResult, type ProfileSeries, type SourceHistory,
   } from "../comparison";
-  import {bandName, bandRange, percent} from "../record-findings";
+  import {bandName, bandRange, levelColors, percent, shareChanges} from "../record-findings";
 
   type Props = {assetId: string};
   let {assetId}: Props = $props();
@@ -59,26 +59,32 @@
 
   // 모니터링에서 같은 변화로 열었으면 중심 화면과 같은 이름을 쓴다. 기간을 직접 고치면 A·B로 돌아간다.
   const names = $derived(periodNames(handedOver));
-  /** 한 출처의 두 기간: 기간 A 값의 90% 범위 밖 측정 수, 전류가 낮았던 측정 비율이 크게 다를 때 그 차이.
-   * 초기와 견준 배수는 관제·조사 화면의 '지금' 값 하나로만 말한다. 여기서 중앙값의 배수를 더하면 같은 변화에 배수가 둘이 된다. */
+  function sameLoadSignal(row: ProfileSeries, load: CompareOperation) {
+    return row.source === load.sourceId && (row.point ?? null) === load.pointId
+      && (row.channel === load.label || signalName(names_, row.channel) === load.label);
+  }
+
   function facts(row: ProfileSeries, unit: string | null) {
     const a = row.periods.a, b = row.periods.b, qa = a.quantiles;
-    const condition = level === null || !operation ? null : level === 0
-      ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
+    const signal = signalName(names_, row.channel);
+    const phase = /^([RST])상\s*전류$/u.exec(row.channel);
+    const quantityLabel = phase ? phase[1] + "상 전류" : undefined;
+    const conditionAsContext = quantityLabel !== undefined;
+    const loadSignal = operation?.label.replace(/\s/g, "") === "전류평균" ? "세 상의 평균 전류" : operation?.label;
+    const condition = level === null || !operation ? null : conditionAsContext
+      ? `비교 조건 · ${loadSignal} ${bandRange(operation.names, level)}인 측정끼리`
+      : level === 0 ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
       : `전류 ${bandName(operation.names, level).replace(/ 운전$/, "")}인 운전 상태에서 비교`;
-    // 부하 전류를 모든 운전 단계에 걸쳐 견주면 결과는 단계마다 머문 시간이 어떻게 옮겨 갔는지다.
-    const load = level === null && operation?.shares.a && operation.shares.b && row.source === operation.sourceId
-      && (row.point ?? null) === operation.pointId && (row.channel === operation.label || signalName(names_, row.channel) === operation.label)
+    const load = level === null && operation?.shares.a && operation.shares.b && sameLoadSignal(row, operation)
       ? loadFinding(operation.names, {a: operation.shares.a, b: operation.shares.b}, {a: a.median, b: b.median}, unit) : null;
-    const finding = load ?? comparisonFinding({signal: signalName(names_, row.channel), unit, a: a.median, b: b.median, usable: b.usable,
+    const finding = load ?? comparisonFinding({signal, quantityLabel, unit, a: a.median, b: b.median, usable: b.usable,
       outside: row.outsideCount, low: qa?.[0] ?? null, high: qa?.[4] ?? null, condition,
-      // 문장에서는 비교한 기간을 이름 대신 날짜로 말한다('10월 4일 ~ 10월 5일 측정값 …').
       when: periods ? (dayText(periods.b.from) === dayText(periods.b.to) ? dayText(periods.b.from) : dayText(periods.b.from) + " ~ " + dayText(periods.b.to)) : null}, names);
     // 측정 수 기준 비율이다. 두 기간에서 10%p 넘게 다르면 값 차이에 운전 여부 차이가 섞였을 수 있다.
     const low = a.lowCurrent !== null && b.lowCurrent !== null && a.usable && b.usable
       && Math.abs(a.lowCurrent / a.usable - b.lowCurrent / b.usable) >= 0.1
       ? "전류 1 A 미만 측정 · " + names.a + " " + countShare(a.lowCurrent, a.usable) + " · " + names.b + " " + countShare(b.lowCurrent, b.usable) : null;
-    return {condition, finding, low};
+    return {condition, conditionAsContext, finding, low, load};
   }
 
   function loadPeriodUrl(fallback: Periods): Periods {
@@ -227,12 +233,16 @@
   exposeAnalysis(() => {
     if (compareState !== "ready" || !result?.series.length) return null;
     const compared = result;
+    const load = operation;
+    const loadChanges = load && level === null && compared.series.some(row => sameLoadSignal(row, load))
+      ? shareChanges(load.names, {baseline:load.shares.a,interval:load.shares.b}) : [];
     return {
       "조회 범위": names.a + " " + showTime(compared.periods.a.from) + " ~ " + showTime(compared.periods.a.to)
         + " · " + names.b + " " + showTime(compared.periods.b.from) + " ~ " + showTime(compared.periods.b.to),
       "비교 신호": signalName(names_, compared.channel),
       [names.a]: showTime(compared.periods.a.from) + " ~ " + showTime(compared.periods.a.to) + " KST",
       [names.b]: showTime(compared.periods.b.from) + " ~ " + showTime(compared.periods.b.to) + " KST",
+      ...(loadChanges.length ? {"운전 단계별 비중 변화":loadChanges.slice(0,2).map(row => row.name + " " + percent(row.before) + " → " + percent(row.after)).join(" · ")} : {}),
       ...Object.fromEntries(compared.series.slice(0, 2).map((row, index) => {
         const unit = row.unit ?? names_.get(row.channel)?.unit ?? null;
         const {a, b} = row.periods;
@@ -297,6 +307,13 @@
   {/if}
 {/snippet}
 
+{#snippet comparedPeriods()}
+  {#if periods}
+    <span>{names.a} {dateTimeRange(periods.a.from, periods.a.to, "minute")}</span>
+    <span>{names.b} {dateTimeRange(periods.b.from, periods.b.to, "minute")}</span>
+  {/if}
+{/snippet}
+
 <section class="ui-panel compare" aria-labelledby="comparison-title">
   <h2 class="visually-hidden" id="comparison-title">기간 비교</h2>
   {#if sourceState === "loading"}
@@ -309,7 +326,7 @@
       message="이 설비에는 저장된 시계열 기록이 없습니다."
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if sources && periods}
-    <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{signalName(names_,selected)}</h3><p>{names.a} {dateTimeRange(periods.a.from, periods.a.to, "minute")} · {names.b} {dateTimeRange(periods.b.from, periods.b.to, "minute")}</p></div><AnalysisControls title="비교 대상·기간"
+    <div class="analysis-workspace"><header class="analysis-result-head period-head"><div><h3>{signalName(names_,selected)}</h3>{#if compareState !== "ready"}<div class="compared-periods">{@render comparedPeriods()}</div>{/if}</div><AnalysisControls title="비교 대상·기간"
      >{#snippet children(close)}{#if periods}
 
     {#if focus}<p class="context">선택한 데이터 출처{focus.point?" · 측정 위치 "+focus.point:""}의 기록을 비교합니다.</p>
@@ -354,13 +371,20 @@
         {@const told = facts(row, unit)}
         <section class="series" aria-label={"데이터 출처 " + row.source}>
           {#if result.series.length > 1}<SourceIdentity id={row.source} name={sources_?.get(row.source)} pointId={row.point} interpretationId={row.interpretation} among={result.series.map(each=>each.source)}/>{/if}
-          {#if told.finding}
-            <ComparisonFinding finding={told.finding} {names}/>
-            {#if told.low}<p class="fact">{told.low}</p>{/if}
-          {:else}<StatusNotice kind="uncertain" title="두 기간의 차이를 계산할 값이 부족합니다" message="기간별 측정 수와 품질을 확인하세요."/>{/if}
-          <RangeCompare a={row.periods.a.quantiles} b={row.periods.b.quantiles} histogram={row.histogram} {unit} label={signalName(names_, row.channel)} names={names} />
+          {#if told.load && operation?.shares.a && operation.shares.b}
+            <div class="load-heading"><p class="result-statement">{told.load.headline}</p><div class="compared-periods">{@render comparedPeriods()}</div></div>
+            {@render operationBars(operation, operation.shares.a, operation.shares.b)}
+          {:else}
+            {#if told.finding}
+              <ComparisonFinding finding={told.finding} {names} conditionAsContext={told.conditionAsContext} showEvidence={false} periods={comparedPeriods}/>
+              {#if told.low}<p class="fact">{told.low}</p>{/if}
+            {:else}<StatusNotice kind="uncertain" title="두 기간의 차이를 계산할 값이 부족합니다" message="기간별 측정 수와 품질을 확인하세요."/><div class="compared-periods">{@render comparedPeriods()}</div>{/if}
+            <RangeCompare a={row.periods.a.quantiles} b={row.periods.b.quantiles} histogram={row.histogram} {unit} label={signalName(names_, row.channel)} {names} distributionOnly plotHeight={220}/>
+          {/if}
           <details class="statistics">
-            <summary>기간별 수치와 데이터 품질</summary>
+            <summary>{told.load ? "전류 분포·측정 건수 상세" : "측정 범위·건수 상세"}</summary>
+          {#if told.finding?.evidence && !told.load}<p class="fact">{told.finding.evidence}</p>{/if}
+          {#if told.load || row.histogram}<RangeCompare a={row.periods.a.quantiles} b={row.periods.b.quantiles} histogram={told.load ? row.histogram : null} {unit} label={signalName(names_, row.channel)} {names}/>{/if}
           {#if result.series.length === 1}<SourceIdentity id={row.source} name={sources_?.get(row.source)} pointId={row.point} interpretationId={row.interpretation}/>{/if}
           <div class="table-wrap">
             <table>
@@ -387,7 +411,7 @@
     {/if}
     {#if operation && compareState === "ready"}
       {@const shown = operation}
-      <details class="operation-distribution"><summary>두 기간의 부하별 비율</summary>
+      <details class="operation-distribution"><summary>운전 단계별 전류 범위·비중 표</summary>
         <section class="operation" aria-labelledby="compare-operation">
           <h3 id="compare-operation">부하 <small>{shown.label} 기준</small></h3>
         <div class="table"><table>
@@ -405,7 +429,59 @@
   {/if}
 </section>
 
+{#snippet operationBars(load:CompareOperation, a:number[], b:number[])}
+  {@const colors = levelColors(load.names.levels.length)}
+  {@const changed = shareChanges(load.names,{baseline:a,interval:b}).slice(0,2)}
+  <section class="operation-result" aria-label="두 기간의 운전 단계별 비중">
+    {#if changed.length}
+      <dl class="load-changes">{#each changed as row}
+        <div><dt>{row.name}</dt><dd>{percent(row.before)} <span aria-hidden="true">→</span> {percent(row.after)}</dd></div>
+      {/each}</dl>
+    {/if}
+    <ul class="load-key" aria-label="운전 단계">
+      {#each colors as color, band (band)}
+        {#if a[band] > 0 || b[band] > 0}
+          <li><i style:background={color}></i>{bandName(load.names,band)}</li>
+        {/if}
+      {/each}
+    </ul>
+    {#each ([[names.a,a],[names.b,b]] as const) as [name,shares] (name)}
+      <div class="load-row">
+        <span>{name}</span>
+        <div class="load-bar" role="img" aria-label={name + " · " + shares.map((value,band) => bandName(load.names,band) + " " + percent(value)).join(", ")}>
+          {#each shares as share, band (band)}
+            {#if share > 0}<span class="load-segment" style:flex-grow={share} style:background={colors[band]}
+              title={bandName(load.names,band) + " " + percent(share)} aria-hidden="true">
+              {#if share >= 0.09}<b>{percent(share)}</b>{/if}
+            </span>{/if}
+          {/each}
+        </div>
+      </div>
+    {/each}
+    <p class="load-note">운전 단계별 측정 비중</p>
+  </section>
+{/snippet}
+
 <style>
+  .period-head{padding-bottom:var(--space-2)}
+  .period-head h3{font-size:var(--font-small)}
+  .compared-periods{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:var(--font-small);color:var(--color-ink-muted)}
+  .load-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px}
+  .load-heading>.result-statement{margin:0}
+  .operation-result{display:grid;gap:10px;margin:var(--space-4) 0 var(--space-5)}
+  .load-changes{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0 0 8px}
+  .load-changes dt,.load-key,.load-note{font-size:var(--font-small);color:var(--color-ink-muted)}
+  .load-changes dd{margin:0;font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .load-changes dd span{color:var(--color-ink-muted);font-weight:400;margin-inline:3px}
+  .load-key{display:flex;flex-wrap:wrap;gap:5px 14px;list-style:none;margin:0;padding:0}
+  .load-key li{display:inline-flex;gap:6px;align-items:center}
+  .load-key i{width:12px;height:12px;border-radius:2px}
+  .load-row{display:grid;grid-template-columns:6rem minmax(0,1fr);align-items:center;gap:8px;font-size:var(--font-small);font-weight:650}
+  .load-bar{display:flex;height:40px;overflow:hidden;border-radius:5px}
+  .load-segment{flex-basis:0;min-width:0;display:grid;place-items:center;overflow:hidden}
+  .load-segment b{color:var(--color-ink);background:rgb(255 255 255 / .9);font-size:var(--font-label);padding:0 4px;border-radius:3px;font-variant-numeric:tabular-nums}
+  .load-note{margin:0}
+  @media(max-width:540px){.load-row{grid-template-columns:minmax(0,1fr);gap:3px}}
   .fact{margin:0;line-height:1.6}
   .period-summary{font-size:var(--font-small)}.period-summary p{margin:0}.period-summary span{display:block}
   .compare { min-width: 0; }

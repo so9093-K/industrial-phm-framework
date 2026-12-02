@@ -23,6 +23,16 @@ test("a value inside the early range is said as such, and a fall as a fall", () 
   assert.equal(low?.evidence, "변화 구간 측정값 4개 모두 비교 기간 값의 범위(0.850~0.950)를 벗어났습니다.");
 });
 
+test("a named phase current stays distinct from the operating current used to filter the comparison", () => {
+  const result = comparisonFinding({
+    signal: "T상전류", quantityLabel: "T상 전류", unit: "A", a: 99.3, b: 189,
+    usable: 500, outside: 420, low: 93.6, high: 114,
+    condition: "비교 조건 · 세 상의 평균 전류 1 A 이상인 측정끼리",
+  });
+  assert.match(result!.headline, /^T상 전류가/);
+  assert.match(result!.condition!, /세 상의 평균 전류 1 A 이상/);
+});
+
 test("a load compared over every level says how its time moved between levels, not a band that holds anything", () => {
   const levels = {levels: [{low: 1, high: 118.5, typical: 76.3}, {low: 118.5, high: null, typical: 151}], unit: "A", stoppedBelow: 1};
   // 공기압축기 1337: 정지·약 76 A·약 150 A 비율이 비교 기간 13·23·64%에서 변화 구간 22·64·15%로.

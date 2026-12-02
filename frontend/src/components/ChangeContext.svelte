@@ -88,11 +88,11 @@
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}
-        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={170}
-          label={"비교 기간 평균과 " + series[1].label + "의 주파수 비교"}/>
         {#if selected === null && changedBand}
           <p class="band-share">{frequencyLabel(changedBand.from)}–{frequencyLabel(changedBand.to)} Hz 대역 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
         {/if}
+        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={170}
+          label={"비교 기간 평균과 " + series[1].label + "의 주파수 비교"}/>
         <p class="spectrum-key"><span><i></i>{series[0].label}</span><span><i class="comparison"></i>{series[1].label}</span></p>
       {:else}
         <div class="spectrum-status" role="status" aria-busy={!(selected === null ? averageFailed || !!average : measurementFailed || !!measurement)}>

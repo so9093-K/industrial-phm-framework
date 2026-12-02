@@ -152,7 +152,7 @@
   </header>
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
   <div class="toolbar">{#if canZoom}<div class="choices" role="group" aria-label="그래프 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>전체 기록</button><button type="button" aria-pressed={zoomed && range.from === window.from && range.to === window.to} onclick={() => { zoomed = true; centeredAt = null; }}>변화 구간</button></div>{/if}
-    {#if episodes.length>1}<div class="choices" role="group" aria-label="특이사항 시기">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
+    {#if episodes.length>1}<div class="choices episode-choices" role="group" aria-label="조사할 변화">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
     <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
       {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
@@ -224,7 +224,7 @@
 {/if}
 <style>
   .timeline{display:grid;gap:var(--space-3);min-width:0}
-  .dock{display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
+  .dock{position:sticky;top:16px;display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
   .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
   .schematic{position:relative;align-self:center;font-size:var(--font-label);color:var(--color-action)}.schematic summary{cursor:pointer}
   .schematic-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
@@ -234,6 +234,7 @@
   .headline{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}h2{margin:0;font-size:var(--font-workspace-title);line-height:1.3;text-wrap:pretty}.headline p{margin:4px 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}
   .signal-choice{display:grid;gap:4px;font-size:var(--font-label);min-width:220px}.signal-choice select{padding:7px}.numbers{margin:0;font-size:var(--font-section);font-weight:650}
   .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}.choices{display:inline-flex;border:1px solid var(--color-control-border);border-radius:var(--radius-control);overflow:hidden}button{cursor:pointer;font:inherit}.choices button{padding:5px 10px;font-size:var(--font-label);border:0;background:var(--color-surface);color:var(--color-ink)}.choices button+button{border-left:1px solid var(--color-border)}.choices button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
+  .episode-choices{flex-wrap:wrap;border:0;gap:4px}.episode-choices button,.episode-choices button+button{border:1px solid var(--color-border);border-radius:6px;text-align:left}
   .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 0 auto;padding:0;list-style:none;font-size:var(--font-label);color:var(--color-ink-muted)}.legend li{display:flex;align-items:center;gap:6px}
   .band-key{display:inline-block;width:14px;height:10px;background:var(--color-reference-line);opacity:.2}.dash{display:inline-block;width:18px;border-top:1.5px dashed var(--color-reference-line)}.change-key{display:inline-block;width:14px;height:12px;background:var(--color-change-fill);border-left:1.5px solid var(--color-change-line)}.half-key{display:inline-block;width:0;height:12px;border-left:1.5px dotted var(--color-change-line)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;opacity:.6}
   .reading-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.plots{min-width:0;display:grid;gap:4px}
@@ -253,5 +254,5 @@
   .pair{display:flex;align-items:end;gap:14px;font-variant-numeric:tabular-nums}.pair span{display:grid;gap:2px;font-size:1.35rem;font-weight:650;color:var(--color-ink-muted)}.pair small{font-size:var(--font-label);font-weight:400}.pair strong{color:var(--color-ink)}.pair b{padding-bottom:4px;color:var(--color-ink-muted);font-weight:400}.actions{border-top:1px solid var(--color-border);padding-top:12px}
   .decision{margin:0;font-size:var(--font-small);color:var(--color-action)}
   .shares{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}.shares li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-small)}.shares b{font-weight:650}
-  @media(max-width:1000px){.reading-layout{grid-template-columns:1fr}.related-context{border-left:0;padding-left:0;border-top:1px solid var(--color-border);padding-top:12px}}
+  @media(max-width:1000px){.reading-layout{grid-template-columns:1fr}.dock{position:static}.related-context{border-left:0;padding-left:0;border-top:1px solid var(--color-border);padding-top:12px}}
 </style>

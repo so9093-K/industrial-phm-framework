@@ -10,12 +10,12 @@
    * median as a mark. Counts and quantiles are the stored ones; nothing is estimated here.
    * names: 모니터링에서 열면 '초기'·'변화 구간', 직접 고른 기간이면 '기간 A'·'기간 B'. */
   type Props = {a: number[] | null; b: number[] | null; histogram?: Histogram | null; unit: string | null; label: string;
-    names?: {a: string; b: string}; compact?: boolean};
-  let {a, b, histogram = null, unit, label, names = {a: "기간 A", b: "기간 B"}, compact = false}: Props = $props();
+    names?: {a: string; b: string}; compact?: boolean; distributionOnly?: boolean; plotHeight?: number};
+  let {a, b, histogram = null, unit, label, names = {a: "기간 A", b: "기간 B"}, compact = false, distributionOnly = false, plotHeight}: Props = $props();
   const referenceId = $props.id();
   const rows = $derived([{name: names.a, q: a, kind: "a"}, {name: names.b, q: b, kind: "b"}]
     .filter((row): row is {name: string; q: number[]; kind: string} => row.q !== null && row.q.length === 5));
-  const HEIGHT = $derived(compact ? 88 : 120);
+  const HEIGHT = $derived(plotHeight ?? (compact ? 88 : distributionOnly ? 180 : 120));
   const shares = $derived.by(() => {
     if (!histogram) return [];
     return ([["a", histogram.a], ["b", histogram.b]] as const).flatMap(([kind, counts]) => {
@@ -23,7 +23,7 @@
       return counts && total ? [{kind, values: counts.map((count) => count / total)}] : [];
     });
   });
-  const boxes = $derived(rows.length > 0 && (!compact || !shares.length));
+  const boxes = $derived(rows.length > 0 && (!(compact || distributionOnly) || !shares.length));
   const reference = $derived(a?.length === 5 ? {low: a[0], high: a[4]} : null);
   const rangeText = $derived(reference ? (reference.low === reference.high ? measure(reference.high, unit)
     : significant(reference.low) + "~" + measure(reference.high, unit)) : "");

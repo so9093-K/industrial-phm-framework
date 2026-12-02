@@ -8,6 +8,8 @@
   import ChangeActions from "./ChangeActions.svelte";
   import DecisionPanel from "./DecisionPanel.svelte";
   import ChangeInvestigation from "./ChangeInvestigation.svelte";
+  import ChangeLoadComparison from "./ChangeLoadComparison.svelte";
+  import type {LoadComparison} from "../change-investigation";
   import OperationLevels from "./OperationLevels.svelte";
   import AssetTimeline from "./AssetTimeline.svelte";
   import {episodes, type Span, type TimelineLane, type TimelinePoint} from "../asset-timeline";
@@ -28,7 +30,7 @@
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
   import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
-  import {plainLabel, versusStart, changeEnded} from "../change-story";
+  import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
     asset: Asset;
@@ -329,12 +331,20 @@
     if (shown?.kind === "vibration" && measured?.first != null && measured.last != null) return {from: measured.first, to: measured.last};
     return null;
   });
-  // 특이사항 시기를 고르는 칩: 날짜로 부르고, 같은 날의 시기가 여럿이면 시각까지 붙여 서로 구분한다.
+  // 선택하기 전에 어떤 변화인지 알 수 있게 신호와 방향을 날짜 앞에 둔다.
   const dayOf = (at: number) => clockText(at).replace(/ \d\d:\d\d$/, "");
-  const episodeChoices = $derived(grouped.map(group => ({
-    label: focus?.kind !== "history" ? acquisitionSpan(group.from, group.to, vibration?.periodSeconds)
-      : grouped.filter(other => dayOf(other.from) === dayOf(group.from)).length > 1 ? clockText(group.from).replace(/\(.\)/, "") : dayOf(group.from),
-    selected: group === current, onPick: () => selectChange(group.members[0].pick)})));
+  const episodeChoices = $derived(grouped.map(group => {
+    const pick = group.members[0].pick;
+    const item = pick.kind === "history" ? findings?.intervals[pick.index] : vibration?.intervals[pick.index];
+    const up = item && ("up" in item ? item.up : item.direction === "up");
+    const title = group.members[0].operation ? (up ? "부하 증가" : "부하 감소")
+      : item ? quantityName(item.label) + (up ? " 상승" : " 하락") : "변화";
+    const date = pick.kind === "vibration" ? acquisitionSpan(group.from, group.to, vibration?.periodSeconds)
+      : group.members[0].operation ? dayText(group.from) + " ~ " + dayText(group.to-1)
+      : grouped.some(other => other !== group && dayOf(other.from) === dayOf(group.from))
+        ? clockText(group.from).replace(/\(.\)/, "") : dayOf(group.from);
+    return {label: title + " · " + date, selected: group === current, onPick: () => selectChange(pick)};
+  }));
   $effect(() => {
     if (!data?.history) return;
     readRevision;
@@ -383,6 +393,7 @@
     return null;
   });
   // AI 조사의 답을 판단 메모로 옮긴 것: 그 변화의 판단·메모 대화상자가 이 초안으로 열린다.
+  let questionComparison = $state.raw<{key:string;until:number|undefined;result:LoadComparison;conversation:string}|null>(null);
   let memo: {reviewKey: string; sequence: number; text: string} | null = $state(null);
   // 판단하는 곳: 가운데 변화를 저장할 수 있을 때만 연다.
   const decision = $derived.by((): {reviewKey:string}|null => {
@@ -424,15 +435,27 @@
 {/snippet}
 
 {#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
-{#snippet below()}{#if evidenceFocus?.kind === "vibration"}<ChangeContext part="spectrum" assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
+{#snippet below()}
+  {#if evidenceFocus?.kind === "vibration"}
+    <ChangeContext part="spectrum" {assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>
+  {:else if questionComparison && questionComparison.key === decision?.reviewKey && questionComparison.until === scope?.until}
+    <div id="change-comparison">
+      <ChangeLoadComparison {assetId} result={questionComparison.result} conversation={questionComparison.conversation} wide/>
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet assistant({colorOf, labelOf, close}: {colorOf: (reviewKey: string) => string | null; labelOf: (reviewKey: string) => string | null;
   close: () => void})}
   {#if evidenceFocus && decision}{#key [decision.reviewKey, scope?.until].join(":")}
+    {@const reviewKey = decision.reviewKey}
     <ChangeInvestigation assetId={asset.assetId} focus={evidenceFocus} {scope} {colorOf} {labelOf} onStart={onInvestigate} onClose={close}
       pointed={selectedAt !== null ? {at: selectedAt, axis: evidenceFocus.kind === "history" ? "time" : "acquisition",
         label: evidenceFocus.kind === "history" ? clockText(selectedAt) : acquisitionAt(selectedAt, vibration?.periodSeconds)} : null}
       onUnpoint={() => selectedAt = null}
+      onComparison={(result,conversation) => {
+        questionComparison = {key:reviewKey,until:scope?.until,result,conversation};
+      }}
       onMemo={async text => {
         const reviewKey = decision!.reviewKey;
         close();
@@ -458,7 +481,7 @@
 <div class="monitor">
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
-    <AssetTimeline context={evidenceFocus?context:undefined} below={evidenceFocus?.kind === "vibration" ? below : undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
+    <AssetTimeline context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
       episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}

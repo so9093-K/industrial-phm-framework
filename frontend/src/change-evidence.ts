@@ -66,7 +66,7 @@ export type ComparisonFinding = {
 };
 export function comparisonFinding(facts: {signal: string; unit: string | null; a: number | null; b: number | null;
   usable: number; outside: number | null; low: number | null; high: number | null;
-  condition?: string | null; when?: string | null}, names: {a: string; b: string} = {a: "비교 기간", b: "변화 구간"}): ComparisonFinding | null {
+  condition?: string | null; when?: string | null; quantityLabel?: string}, names: {a: string; b: string} = {a: "비교 기간", b: "변화 구간"}): ComparisonFinding | null {
   const {signal, unit, a, b, usable, outside, low, high, condition = null, when = null} = facts;
   if (a === null || b === null) return null;
   const range = low === null || high === null ? null : {low, high};
@@ -77,7 +77,7 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
   // 차이는 화면에 보이는 두 중앙값의 자릿수에 맞춘다.
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
   // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다. 통계 이름(중앙값)은 수치 칸이 말한다.
-  const spoken = quantityName(signal);
+  const spoken = facts.quantityLabel ?? quantityName(signal);
   const headline = range && b >= range.low && b <= range.high
     ? `${topic(spoken)} ${band} 안에 있습니다.`
     : gap === 0 ? `${topic(spoken)} ${before}와 같습니다.`

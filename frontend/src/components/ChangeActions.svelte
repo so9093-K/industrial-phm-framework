@@ -9,7 +9,7 @@
   const links = $derived.by(() => {
     if (focus.kind === "history") {
       const own = findingLinks(assetId, focus.item, focus.record.baseline, focus.record.bucketSeconds, focus.record.record);
-      return {compare: own.compare ?? own.previous, signal: own.signal?relatedSignalHref(own.signal,focus.item,focus.record.signals):null, spectrum: null, finalShift: false,
+      return {compare: own.compare ?? own.previous, signal: own.signal?relatedSignalHref(own.signal,focus.item,focus.record.signals):null, spectrum: null, adjacentSpectrum: null,
         // 운전 방식 변화는 전류의 추세가 아니라 부하별 비율이 달라진 것이다. 추세 전망으로 잇지 않는다.
         outlook: focus.item.kind === "operation" ? null : own.outlook};
     }
@@ -19,23 +19,31 @@
     const [previous, last] = points;
     const jump = last && previous && last.at === record.last && last.at === change.to && previous.at === last.at - 1
       ? lastJump([previous, last], change.direction) : null;
-    if (!jump) return {...own, finalShift: false};
+    if (!jump) return {...own, adjacentSpectrum: null};
     const spectrum = new URL(own.spectrum, "http://local");
     for (const bound of ["from", "to"]) {
       spectrum.searchParams.set("spectrum_a_" + bound, String(jump.at - 1));
       spectrum.searchParams.set("spectrum_b_" + bound, String(jump.at));
     }
-    return {...own, spectrum: spectrum.pathname + spectrum.search, finalShift: true};
+    return {...own, adjacentSpectrum: spectrum.pathname + spectrum.search};
   });
   const voltage = $derived(focus.kind === "history" && focus.item.unit === "V" && /^[RST]상\s*전압$/u.test(focus.item.channel));
   const otherPhases = $derived(voltage && links.signal !== null && new URL(links.signal, "http://local")
     .searchParams.get("monitor_with")?.split(",").some(channel => /^[RST]상\s*전압$/u.test(channel)));
+  const compareLabel = $derived.by(() => {
+    if (focus.kind !== "history") return "";
+    if (focus.item.kind === "operation") return "운전 단계별 비중 비교";
+    if (voltage && focus.item.band != null) return "비슷한 전류에서 전압 비교";
+    const phase = /^([RST])상\s*전류$/u.exec(focus.item.channel);
+    return phase ? phase[1] + "상 전류 비교" : "두 기간의 측정값 비교";
+  });
   const rows = $derived(focus.kind==="history"?[
-    {label:voltage && focus.item.band != null ? "비슷한 전류에서 전압 비교" : "두 기간의 측정값 비교",note:"기간 비교",href:links.compare},
+    {label:compareLabel,note:"기간 비교",href:links.compare},
     {label:otherPhases ? "다른 상의 전압도 살펴보기" : "변화 구간의 실제 측정 보기",note:"실측 신호",href:links.signal},
     {label:"전망",note:"기준 도달",href:links.outlook},
   ]:[
-    {label:links.finalShift ? "급변 전후 주파수 비교" : "어느 주파수에서 진동이 달라졌는지 보기",note:"주파수",href:links.spectrum},
+    {label:"변화 구간의 주파수 비교",note:"주파수",href:links.spectrum},
+    {label:"급변 전후 두 측정 비교",note:"주파수",href:links.adjacentSpectrum},
     {label:"변화 구간의 진동 크기 비교",note:"기간 비교",href:links.compare},
     {label:"전망",note:"기준 도달",href:links.outlook},
   ]);

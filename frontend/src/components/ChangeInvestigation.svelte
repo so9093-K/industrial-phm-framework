@@ -2,7 +2,7 @@
   import {acquisitionSpan} from "../time-axis";
   import {onDestroy,tick,untrack} from "svelte";
   import type {AnalysisReadout} from "../analysis-readout.svelte";
-  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type Pointed} from "../change-investigation";
+  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
   import {changeAnalyses, changeFollowup, type EvidenceFocus} from "../change-evidence";
@@ -16,12 +16,13 @@
    * 지난 질문과 답이 위로 쌓이고(이 부분만 스크롤), 입력창은 아래에 고정한다. colorOf·labelOf는
    * 머리줄에 이 특이사항을 그래프와 같은 색·이름으로 보이는 데 쓴다.
    * 질문을 시작하면 재생을 멈춘다(onStart). */
-  let {assetId,focus,scope,onMemo,onStart,onClose,colorOf=()=>null,labelOf=()=>null,pointed=null,onUnpoint,carried=null,view=null,viewTitle=null,readout=null}:{assetId:string;focus:EvidenceFocus;scope:PlaybackScope|null;onMemo?:(text:string)=>void;
+  let {assetId,focus,scope,onMemo,onStart,onClose,colorOf=()=>null,labelOf=()=>null,pointed=null,onUnpoint,carried=null,view=null,viewTitle=null,readout=null,onComparison}:{assetId:string;focus:EvidenceFocus;scope:PlaybackScope|null;onMemo?:(text:string)=>void;
     onStart?:()=>void;onClose?:()=>void;colorOf?:(reviewKey:string)=>string|null;labelOf?:(reviewKey:string)=>string|null;
     /** 그래프에서 짚은 측정·시각: 질문과 함께 보낸다. */
     pointed?:Pointed|null;onUnpoint?:()=>void;
     /** 분석 화면으로 이어 온 대화(주소의 chat)와, 지금 물은 분석 화면(compare·spectrum…). */
-    carried?:string|null;view?:string|null;viewTitle?:string|null;readout?:AnalysisReadout|null}=$props();
+    carried?:string|null;view?:string|null;viewTitle?:string|null;readout?:AnalysisReadout|null;
+    onComparison?:(result:LoadComparison,conversation:string)=>void}=$props();
   const change=$derived(focus.kind==="vibration"?focus.change:focus.item);
   const label=$derived(change.label);
   const span=$derived(focus.kind==="vibration"?acquisitionSpan(focus.change.from,focus.change.to,focus.record.periodSeconds):spanText(Date.parse(focus.item.start),Date.parse(focus.item.end)));
@@ -43,6 +44,8 @@
   let previousIds=new Set<string>();
   let request:AbortController|null=null,write:AbortController|null=null,timer:ReturnType<typeof setTimeout>|null=null;
   const latest=$derived(records[0]??null);
+  const visibleComparison=$derived(records.find(row=>row.comparison?.status==="ready")?.comparison??null);
+  $effect(()=>{if(visibleComparison)onComparison?.(visibleComparison,conversation);});
   const waiting=$derived(busy||awaitingQuestion!==null||latest?.status==="pending");
   // 대화는 오래된 것부터. 접수 확인 전의 질문도 보낸 말풍선으로 바로 보인다.
   const thread=$derived([...records].reverse());
@@ -149,7 +152,11 @@
           {#if row.answerView || viewTitle}<p class="answer-scope">{row.answerView ?? "이전 답변"}{row.answerScope ? " · "+row.answerScope : ""}</p>{/if}
           <p class="answer">{#each answerParts(row.answer.summary) as part,at(at)}{#if part.emphasis}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</p>
         {/if}
-        {#if row.comparison}<ChangeLoadComparison {assetId} {conversation} result={row.comparison}/>{/if}
+        {#if row.comparison}
+          {#if onComparison && row.comparison === visibleComparison}
+            <a class="followup" href="#change-comparison">비교 그래프 보기 ↓</a>
+          {:else}<ChangeLoadComparison {assetId} {conversation} result={row.comparison}/>{/if}
+        {/if}
         {#if row.status==="complete"&&row.analysis&&analyses[row.analysis]&&freshLink(thread,index)}
           <a class="followup" href={withConversation(investigationOriginUrl(analyses[row.analysis].href,location.href),conversation)} onclick={onStart}>{analyses[row.analysis].label} →</a>{/if}
         {#if row.status==="complete"&&row.answer}
