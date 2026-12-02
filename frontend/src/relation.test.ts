@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {movedAtSameX,parseRelation,sameXRanges} from "./relation.ts";
-import {sameXText} from "./analysis-messages.ts";
+import {relationMessage, sameXText} from "./analysis-messages.ts";
 const good=()=>({
   schema_version:1,asset_id:"motor",kind:"history",x:"current",y:"voltage",
   pairing:"same-source-point-and-timestamp",
@@ -75,4 +75,14 @@ test("y is compared at the same x, and a shift there is said even when the corre
   assert.deepEqual(parseRelation(good(),"motor","current","voltage").groups[0].byX,[]);
   const broken={...body,groups:[{...a,by_x:[range(0,4.2,10.6,400,222,223,221)]}]};
   assert.throws(()=>parseRelation(broken,"motor","current","voltage"),/같은 범위 비교/);
+});
+
+test("a relation is said as the tendency it shows, not as the shape of the plot", () => {
+  const side = (pearson: number) => ({pearson, spearman: pearson, pairs: 200});
+  const labels = {x: "T상전류", y: "R상무효전력"};
+  // '높을 때 높고 낮을 때 낮다'에서 한 걸음 나아간 결론: 오르면 같이 오르는 경향.
+  const same = relationMessage("x", "y", side(0.95), side(0.96), null, [], null, undefined, labels)!;
+  assert.match(same.headline, /^두 기간 모두 T상전류가 오르면 R상무효전력도 같이 오르는 경향이 있습니다\./);
+  const opposite = relationMessage("x", "y", side(-0.8), side(-0.82), null, [], null, undefined, labels)!;
+  assert.match(opposite.headline, /T상전류가 오르면 R상무효전력은 내려가는 경향이 있습니다/);
 });

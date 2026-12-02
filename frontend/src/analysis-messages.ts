@@ -95,8 +95,9 @@ export function tie(side: RelationSide): Tie | null {
   return {kind: p > 0 ? "same" : "opposite", strong: Math.abs(p) >= 0.7};
 }
 function relationMeaning(t: Tie, x: string, y: string): string {
-  if (t.kind === "same") return subject(x) + " 높을 때 " + y + "도 대체로 높고, 낮을 때는 함께 낮습니다";
-  if (t.kind === "opposite") return subject(x) + " 높을 때 " + topic(y) + " 대체로 낮고, " + subject(x) + " 낮을 때는 대체로 높습니다";
+  // 그래프 모양('높을 때 높고 낮을 때 낮다')에서 한 걸음 나아간 결론으로 말한다: 오르면 같이 오르는 경향.
+  if (t.kind === "same") return subject(x) + " 오르면 " + y + "도 같이 오르는 경향이 있습니다";
+  if (t.kind === "opposite") return subject(x) + " 오르면 " + topic(y) + " 내려가는 경향이 있습니다";
   return withAnd(x) + " " + y + (t.kind === "none" ? " 사이에 뚜렷한 관계가 없습니다"
     : "의 관계가 일정하지 않습니다");
 }
