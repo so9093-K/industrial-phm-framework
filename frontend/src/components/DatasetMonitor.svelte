@@ -4,7 +4,8 @@
   import {assetOptionLabel, type Snapshot} from "../monitor";
   import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, groupChanges, untilAt,
     type FleetChange, type FleetGroup, type FleetRead, type MonitorDataset} from "../fleet-observation";
-  import {clockText} from "../date-format";
+  import {quantityName} from "../change-story";
+  import {clockText, dayText, yearText} from "../date-format";
   import {elapsedText, measurementScale} from "../time-axis";
   import {readPublicDatasets, type PublicDatasets} from "../public-datasets";
   import AssetName from "./AssetName.svelte";
@@ -32,9 +33,9 @@
   // The selected interval also fixes the scope of the next question.
   let selected = $state.raw<ChangeActivity | null>(null);
   let chatPoint = $state.raw<MonitorChatPoint | null>(null);
-  // 오른쪽 칸은 카드에서 AI에게 질문할 때 연다. 특이사항 목록은 카드가 이미 보여 주므로 되풀이하지 않는다.
+  // 알림과 대화는 그래프 아래에서 열어 그래프 폭을 유지한다.
   let panelOpen = $state(false);
-  let panel: HTMLElement | undefined = $state(), rowList: HTMLOListElement | undefined = $state(), panelToggle: HTMLButtonElement | undefined = $state();
+  let panel: HTMLElement | undefined = $state(), panelToggle: HTMLButtonElement | undefined = $state();
   let focusRequest = $state(0), focusSequence = 0;
   function clearSelection() {
     chatPoint?.clear();
@@ -46,12 +47,12 @@
     playing = false;
     if (!point) chatPoint?.clear();
     selected = item;
+    if (dataset) rememberAsset(dataset.key, item.assetId);
     chatPoint = point;
     panelOpen = true;
     focusRequest = question ? ++focusSequence : 0;
     await tick();
-    // A question button hands focus to the composer once its permission is known.
-    if (!question && selected === item) rowList?.querySelector(".row.selected")?.scrollIntoView({block: "nearest"});
+    if (!question && selected === item) panel?.focus();
   }
   async function setPanel(open: boolean) {
     panelOpen = open;
@@ -65,6 +66,23 @@
   let chosen = $state(new URLSearchParams(location.search).get("dataset") ?? lastDataset() ?? "all");
   const dataset: MonitorDataset | undefined = $derived(filters.find(row => row.key === chosen) ?? all);
   const datasetKey = $derived(dataset?.key);
+  const ASSET_SELECTION = "phm.monitor.asset";
+  function restoredAssets(): Record<string, string> {
+    try { return JSON.parse(sessionStorage.getItem(ASSET_SELECTION) ?? "{}") ?? {}; }
+    catch { return {}; }
+  }
+  let assetSelection = $state(restoredAssets());
+  function rememberAsset(key: string, id: string) {
+    assetSelection = {...assetSelection, [key]: id};
+    try { sessionStorage.setItem(ASSET_SELECTION, JSON.stringify(assetSelection)); }
+    catch { /* Selection still works within this page. */ }
+  }
+  function pickAsset(id: string) {
+    if (!dataset || assetSelection[dataset.key] === id) return;
+    clearSelection();
+    rememberAsset(dataset.key, id);
+  }
+
   $effect(() => { const key = dataset?.key; if (key) try { sessionStorage.setItem(LAST, key); } catch { /* 기억하지 못해도 첫 데이터셋을 연다. */ } });
   function choose(key: string) {
     playing = false;
@@ -102,7 +120,10 @@
     try { return JSON.parse(sessionStorage.getItem(STORE) ?? "{}") as Record<string, number>; } catch { return {}; }
   }
   let replays: Record<string, number> = $state(restored()), playing = $state(false), seconds = $state(20);
-  const fraction = $derived(dataset && replays[dataset.key] !== undefined ? replays[dataset.key] : null);
+  const fraction = $derived.by(() => {
+    const value = dataset ? replays[dataset.key] : undefined;
+    return value !== undefined && value < 1 ? value : null;
+  });
   $effect(() => {
     const value = JSON.stringify(replays);
     try { sessionStorage.setItem(STORE, value); } catch { /* 저장하지 못해도 모니터링은 된다. */ }
@@ -123,6 +144,18 @@
   });
   // 보는 신호: 고른 것, 아니면 모든 줄의 첫 읽기가 끝난 뒤 첫 줄의 묶음. 그 전에는 설비 자신의 묶음으로 읽는다.
   const firstRead = $derived(members.length > 0 && members.every(a => !cards[a.assetId]?.busy && (cards[a.assetId]?.read || cards[a.assetId]?.error)));
+
+  const roster = $derived([...members].sort((a,b) => a.assetId.localeCompare(b.assetId,"ko",{numeric:true})));
+  const shown = $derived.by(() => {
+    const id = dataset && assetSelection[dataset.key];
+    const asset = roster.find(item => item.assetId === id);
+    return asset ? {asset, card: cards[asset.assetId]} : firstRead ? rows[0]
+      : roster[0] ? {asset: roster[0], card: cards[roster[0].assetId]} : undefined;
+  });
+  $effect(() => {
+    const key = dataset?.key, id = shown?.asset.assetId;
+    if (firstRead && key && id && assetSelection[key] !== id) untrack(() => rememberAsset(key,id));
+  });
   const signal = $derived(dataset ? signals[dataset.key] ?? null : null);
   // 기본 신호는 모든 줄을 처음 읽은 순간 한 번만 정한다. 다시 읽어 줄 순서가 바뀌어도 따라 바뀌지 않는다.
   $effect(() => {
@@ -214,7 +247,26 @@
     }
     return found;
   });
+  const otherChanges = $derived.by(() => {
+    const card = shown?.card;
+    if (!shown || !card?.read?.group || card.read.live || replay(card)) return [];
+    const lead = changes.get(shown.asset.assetId)?.change;
+    const choices = new Map<string, FleetChange>();
+    for (const item of card.read.allChanges ?? []) {
+      const label = shortChange(item);
+      if (item !== lead && (!lead || label !== shortChange(lead)) && !choices.has(label)) choices.set(label,item);
+    }
+    return [...choices.values()].slice(0,3).map(item => ({
+      label: shortChange(item) + " · " + dayText(item.from),
+      href: investigationHref(shown.asset.assetId,card.read!.group,null,item),
+    }));
+  });
   const activities = $derived(monitorActivities(snapshot, members, [], fraction !== null));
+  function shortChange(change: FleetChange) {
+    if (change.kind === "operation") return change.up ? "부하 증가" : "부하 감소";
+    const noun = quantityName(change.label);
+    return noun + (noun === "진동" ? (change.up ? " 증가" : " 감소") : (change.up ? " 상승" : " 하락"));
+  }
 
   // 변화 판정: 설비마다 한 번에 하나, 끝나면 그때의 재생 위치로 다시. 가장 최근 판정만 표시한다.
   const judging = new Map<string, AbortController>(), requested = new Map<string, number>(), started = new Map<string, number>();
@@ -273,29 +325,35 @@
     if (!playing) return;
     const id = setInterval(() => {
       const next = Math.min(1, (fraction ?? 0.1) + 0.1 / seconds);
-      setFraction(next);
-      if (next >= 1) playing = false;
-      analyze();
+      if (next >= 1) stop();
+      else { setFraction(next); analyze(); }
     }, 100);
     return () => clearInterval(id);
   });
   function play() {
-    if (fraction === null || fraction >= 1) { clearSelection(); resetJudgement(); setFraction(0.1); }
+    if (fraction === null) { clearSelection(); resetJudgement(); setFraction(0.1); }
     playing = true;
     analyze();
   }
+  let playButton: HTMLButtonElement | undefined = $state();
   function seek(value: number) {
+    if (value >= 1) { stop(); return; }
     playing = false;
     if (fraction !== null && value < fraction) { clearSelection(); resetJudgement(); }
     setFraction(value);
     analyze();
   }
-  function stop() { playing = false; clearSelection(); resetJudgement(); setFraction(null); }
+  function stop() {
+    if (document.activeElement?.closest(".transport")) playButton?.focus();
+    playing = false;
+    clearSelection();
+    resetJudgement();
+    setFraction(null);
+  }
   $effect(() => { datasetKey; untrack(() => { resetJudgement(); analyze(); }); });
   onDestroy(() => { disposed = true; cancelAnalysisTimer(); for (const request of [...loading.values(), ...judging.values()]) request.abort(); });
 
-  // 한 줄에 설비 하나: 넓은 그래프 덕에 높이를 줄여 1440×900에 두 설비가 함께 보인다.
-  const chartHeight=$derived(rows.length===1?280:192);
+  const chartHeight=280;
   const legend = $derived(rows.find(row => row.card?.read?.group)?.card?.read?.group ?? null);
   const counts = $derived({
     stored: rows.filter(row => row.card?.read && !row.card.read.live).length,
@@ -323,10 +381,10 @@
       </nav>
       {#if counts.stored}
         <div class="transport" class:with-progress={fraction !== null} aria-label="저장 기록 모니터링">
-          <button type="button" class="ui-button play" class:on={playing} onclick={() => playing ? playing = false : play()}>
+          <button type="button" class="ui-button play" class:on={playing} bind:this={playButton} onclick={() => playing ? playing = false : play()}>
             <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>{playing ? "일시정지" : fraction !== null && fraction < 1 ? "이어서 재생" : "기록 재생"}</button>
-          <select bind:value={seconds} aria-label="재생 시간"><option value={20}>20초 동안</option><option value={60}>1분 동안</option><option value={120}>2분 동안</option></select>
           {#if fraction !== null}
+            <select bind:value={seconds} aria-label="재생 시간"><option value={20}>20초 동안</option><option value={60}>1분 동안</option><option value={120}>2분 동안</option></select>
             <input type="range" aria-label="재생 시점" min="0.01" max="1" step="0.001" value={fraction} oninput={event => seek(Number(event.currentTarget.value))}/>
             {#if clock !== null}<output>{position(legend, clock)}</output>{/if}
             <button type="button" class="ui-button quiet" onclick={stop}>전체 기록</button>
@@ -345,9 +403,23 @@
       {#if !panelOpen}<button type="button" class="ui-button quiet" bind:this={panelToggle} onclick={() => void setPanel(true)}>알림·AI 질문 열기</button>{/if}
     </div>
 
-    <div class="board" class:with-activity={panelOpen}>
-    <ol class="rows" bind:this={rowList}>
-      {#each rows as {asset, card} (asset.assetId)}
+    <div class="board">
+    {#if roster.length > 1}
+    <nav class="asset-roster" aria-label="모니터링 설비">
+      {#each roster as asset (asset.assetId)}
+        {@const change = changes.get(asset.assetId)?.change}
+        {@const card = cards[asset.assetId]}
+        <button type="button" aria-pressed={shown?.asset.assetId === asset.assetId} onclick={() => pickAsset(asset.assetId)}>
+          <span class="asset-title"><AssetName label={assetOptionLabel(assets,asset.assetId)}/></span>
+          <span class="asset-change">{#if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
+          {#if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
+          {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
+        </button>
+      {/each}
+    </nav>
+    {/if}
+    <ol class="rows">
+      {#if shown}{@const {asset, card} = shown}{#key asset.assetId}
         {@const name = assetOptionLabel(assets, asset.assetId)}
         {@const home = datasets.find(row => row.assetIds.includes(asset.assetId))}
         {@const switching = !!card?.busy && card.like !== (desired.get(asset.assetId) ?? null)}
@@ -363,7 +435,7 @@
             analysisFailed={card.error || card.failedAt !== null && card.failedAt === until}
             lo={shared?.from ?? group.record.from} hi={shared ? (clock ?? shared.to) : (until ?? group.record.from)}
             role={equipmentRole(home?.key, home?.detail[asset.assetId])?.short ?? null}
-            height={chartHeight} {playing}
+            height={chartHeight} {playing} {otherChanges}
             onQuestion={(item, point) => void selectActivity(item, point, true)} onPoint={point => chatPoint = point}
             onPause={() => playing = false}/>
         {:else}
@@ -383,7 +455,7 @@
             </div>
           </li>
         {/if}
-      {/each}
+      {/key}{/if}
     </ol>
     <aside class="activity-rail" aria-label="알림·AI 질문" tabindex="-1" bind:this={panel} hidden={!panelOpen}>
       <MonitorActivityPanel {activities} chosen={selected} point={chatPoint} reading={!firstRead || fraction !== null && rows.some(row => row.card?.read?.group && replay(row.card) && row.card.analyzed === null)}
@@ -418,7 +490,7 @@
   .quiet{display:inline-flex;align-items:center;min-height:0;height:34px;box-sizing:border-box;padding:0 12px;font-size:var(--font-label)}
   .toolbar{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;min-height:36px}
   .transport{display:flex;align-items:center;gap:8px;min-width:0}
-  .transport.with-progress{flex:1 1 480px;max-width:850px}
+  .transport.with-progress{flex:1 1 410px;max-width:545px}
   .transport select{height:34px;min-height:0;box-sizing:border-box;padding:0 8px;font-size:var(--font-label)}
   .transport input{flex:1;min-width:90px;accent-color:var(--color-action)}
   .transport output{font-size:var(--font-label);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -428,15 +500,25 @@
   .signals button[aria-checked="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
   .guide{margin-left:auto;border:0;background:none;color:var(--color-action);font:inherit;font-size:var(--font-label);cursor:pointer;padding:6px}
   .board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
-  .board.with-activity{grid-template-columns:minmax(0,1fr) clamp(280px,23vw,330px)}
+  .board:has(.asset-roster){grid-template-columns:220px minmax(0,1fr)}
+  .asset-roster{display:grid;gap:5px;align-self:start;min-width:0}
+  .asset-roster button{display:grid;gap:3px;min-width:0;padding:10px 12px;text-align:left;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface);color:var(--color-ink);font:inherit;cursor:pointer}
+  .asset-roster button[aria-pressed="true"]{border-color:var(--color-action);background:var(--color-surface-selected)}
+  .asset-title{font-size:var(--font-small);font-weight:700}
+  .asset-change,.asset-roster small{font-size:var(--font-label);color:var(--color-ink-muted)}
+  .asset-change i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--color-change-mark)}
+  .activity-rail{grid-column:-2/-1}
   .rows{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:0;list-style:none;min-width:0;align-content:start}
-  .activity-rail{position:sticky;top:16px;align-self:start;min-width:0;max-height:calc(100dvh - 32px);overflow:auto;scrollbar-gutter:stable}
+  .activity-rail{min-width:0}
   .activity-rail[hidden]{display:none}
   .row{list-style:none;padding:20px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:10px;min-width:0}
   .who{display:flex;justify-content:space-between;gap:8px}.name{font-weight:650}.detail{font-size:var(--font-label);color:var(--color-ink-muted)}
   .chart.pending{display:flex;align-items:center;justify-content:center;gap:12px;min-height:240px;font-size:var(--font-label);color:var(--color-ink-muted)}
   .data-guide{display:grid;gap:16px}.data-guide p{margin:4px 0 0;font-size:var(--font-small)}.data-guide h2{margin:0;font-size:var(--font-body)}
-  @media(max-width:1100px){.board.with-activity{grid-template-columns:minmax(0,1fr)}.activity-rail{position:static;max-height:none;overflow:visible}}
+  @media(max-width:800px){
+    .board:has(.asset-roster){grid-template-columns:minmax(0,1fr)}
+    .asset-roster{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+  }
   @media(max-width:650px){
     .bar{align-items:flex-start;flex-wrap:wrap}.status{justify-content:start}
     .status>span{order:1;flex-basis:100%;text-align:left}

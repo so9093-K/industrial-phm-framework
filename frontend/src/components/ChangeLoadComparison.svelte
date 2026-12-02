@@ -5,7 +5,7 @@
   import {measure} from "../chart-axis";
   import RangeCompare from "./RangeCompare.svelte";
 
-  let {assetId, result, conversation, origin}: {assetId: string; result: LoadComparison; conversation: string; origin?: string} = $props();
+  let {assetId, result, conversation, origin, wide = false}: {assetId: string; result: LoadComparison; conversation: string; origin?: string; wide?: boolean} = $props();
   const periods = ["a","b"] as const;
   const names = {a:"비교 기간",b:"변화 구간"};
   function detail(row:Extract<LoadComparison,{status:"ready"}>):string {
@@ -35,7 +35,7 @@
       {/each}
     </dl>
     <RangeCompare a={result.series.periods.a.quantiles} b={result.series.periods.b.quantiles} histogram={result.series.histogram}
-      unit={result.series.unit} label={result.series.channel} {names} compact/>
+      unit={result.series.unit} label={result.series.channel} {names} compact={!wide} distributionOnly={wide}/>
     <a href={detail(result)}>기간 비교 열기 →</a>
   </section>
 {:else}

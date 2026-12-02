@@ -13,7 +13,7 @@
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
 
-  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, onQuestion, onPoint, onPause}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, otherChanges = [], onQuestion, onPoint, onPause}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
     /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
     found?: FleetChange[];
@@ -22,6 +22,7 @@
     /** 재생 중이면 위치(시각 또는 측정 번호, 기록 시작 전이면 null)와 그 위치까지 판정한 변화. */
     replaying: boolean; until: number | null; analyzed: number | null; readingChanges?: boolean; compared: boolean; analysisFailed: boolean;
     lo: number; hi: number; height: number; playing: boolean;
+    otherChanges?: {label: string; href: string}[];
     onQuestion: (activity: ChangeActivity, point: MonitorChatPoint | null) => void;
     onPoint: (point: MonitorChatPoint | null) => void;
     onPause: () => void} = $props();
@@ -116,7 +117,7 @@
   const readShares = $derived(operation && readAt !== null ? sharesAt(operation, readAt) : null);
   const load = $derived(!companion ? [] : !replaying ? companion.series : until === null ? companion.series.map(row => ({...row, points: []})) : visibleSeries(companion, until));
   const compact = $derived(lead && !continuing && !replaying && !read.live);
-  const plotHeight = $derived(compact ? Math.min(height, 168) : height);
+  const plotHeight = $derived(compact ? Math.min(height, 220) : height);
   const mainHeight = $derived(companion ? Math.round(plotHeight * .68) : plotHeight);
   const loadHeight = $derived(companion ? Math.max(42, plotHeight - mainHeight - 20) : 0);
   const loadPoint = $derived(readAt !== null && load[0] ? pointInBucket(load[0].points, readAt, companion?.bucketMs ?? null) : null);
@@ -254,20 +255,25 @@
       {/if}
     </div>
   </div>
+  {#if otherChanges.length}
+    <nav class="other-changes" aria-label="이 설비의 다른 변화">
+      <span>다른 변화</span>
+      {#each otherChanges as item (item.href)}
+        <a href={item.href} onclick={onPause}>{item.label} <span aria-hidden="true">→</span></a>
+      {/each}
+    </nav>
+  {/if}
 </li>
 
 <style>
   .row {
-    display:grid; gap:20px; min-width:0; list-style:none; padding:18px 20px;
+    display:grid; gap:12px; min-width:0; list-style:none; padding:14px 20px;
     background:var(--color-surface); border:1px solid var(--color-border); border-radius:10px;
   }
   .row.compact {padding-block:12px}
-  .row.compact .summary{gap:8px}.row.compact .finding{gap:6px;padding-block:7px}
   .row.selected { border-color:var(--color-action); }
-  .card-main { display:grid; grid-template-columns:clamp(215px, 34%, 300px) minmax(0,1fr); gap:12px 28px; min-width:0; align-items:start; }
-  .summary { display:grid; gap:12px; min-width:0; align-content:start; }
-  .equipment-head { display:grid; gap:3px; }
-  .title { display:flex; align-items:baseline; gap:8px; min-width:0; }
+  .card-main,.summary { display:grid; gap:10px; min-width:0; align-content:start; }
+  .equipment-head,.title { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 10px; min-width:0; }
   .name { font-size:1rem; font-weight:700; color:var(--color-ink); text-decoration:none; }
   .name:hover { text-decoration:underline; }
   .kind,.reading { font-size:var(--font-label); color:var(--color-ink-muted); }
@@ -288,12 +294,12 @@
   .chart-readings { margin:0 0 8px 52px; }
   .chart-readings .values { gap:2px 12px; }
   .finding {
-    display:grid; gap:10px;
-    padding:10px 12px; border-left:3px solid var(--color-change-mark);
+    display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px;
+    padding:8px 12px; border-left:3px solid var(--color-change-mark);
     background:var(--color-uncertain-surface); border-radius:0 6px 6px 0;
   }
   .finding.ended { border-left-color:var(--color-border); background:var(--color-surface-selected); }
-  .change-copy { display:grid; gap:2px; min-width:0; font-size:var(--font-small); }
+  .change-copy { display:flex; flex:1 1 430px; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; font-size:var(--font-small); }
   .change-note { color:var(--color-ink-muted); font-size:var(--font-label); }
   .change-values { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
   .change-values b { font-variant-numeric:tabular-nums; font-size:1rem; }
@@ -304,7 +310,7 @@
   .change-head strong { font-size:var(--font-section); line-height:1.35; }
   .judged { margin-top:4px; color:var(--color-ink-muted); font-size:var(--font-label); }
   .judged b { color:var(--color-ink); font-weight:650; }
-  .finding-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .finding-actions { margin-inline-start:auto; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
   .finding-actions .ui-button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 9px; font-size:var(--font-label); font-weight:650; white-space:nowrap; text-decoration:none; }
   .ai { color:var(--color-action); }
   .ai svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; }
@@ -329,6 +335,10 @@
   .lane-label i { display:inline-block; width:10px; height:10px; border-radius:2px; }
   .lane-label i.mark-key { height:4px; background:var(--color-change-mark); }
   .row-footer { display:flex; align-items:center; flex-wrap:wrap; min-height:20px; gap:6px 16px; font-size:var(--font-label); color:var(--color-ink-muted); }
-  @media(max-width:1000px) { .card-main { grid-template-columns:minmax(0,1fr); } }
+  .other-changes { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; padding-top:8px; border-top:1px solid var(--color-border); font-size:var(--font-small); }
+  .other-changes>span { color:var(--color-ink-muted); }
+  .other-changes a { color:var(--color-action); padding:4px 8px; border-radius:5px; background:var(--color-surface-selected); text-decoration:none; }
+  .other-changes a:hover { text-decoration:underline; }
+  @media(max-width:650px) { .finding-actions { margin-inline-start:0; } }
   @media(max-width:500px) { .row { padding:14px; } }
 </style>

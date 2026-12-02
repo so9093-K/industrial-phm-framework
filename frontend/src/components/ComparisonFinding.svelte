@@ -1,24 +1,34 @@
 <script lang="ts">
+  import type {Snippet} from "svelte";
   import type {ComparisonFinding} from "../change-evidence";
 
-  let {finding, names}: {finding: ComparisonFinding; names: {a: string; b: string}} = $props();
+  let {finding, names, showEvidence = true, conditionAsContext = false, periods}: {finding: ComparisonFinding; names: {a: string; b: string}; showEvidence?: boolean; conditionAsContext?: boolean; periods?: Snippet} = $props();
 </script>
 
-<div class="comparison-finding">
-  <p class="result-statement">{finding.headline}</p>
-  {#if finding.condition}<p class="condition">{finding.condition}</p>{/if}
+<div class="comparison-finding" class:wide={!!periods}>
+  <p class="result-statement">{finding.condition && !conditionAsContext ? finding.condition.replace(/에서 비교$/, "에서 비교하면") + " " : ""}{finding.headline}</p>
   <dl aria-label="기간별 중앙값">
     <div><dt>{names.a} 중앙값</dt><dd>{finding.a}</dd></div>
     <span class="arrow" aria-hidden="true">→</span>
     <div><dt>{names.b} 중앙값</dt><dd class="after">{finding.b}</dd></div>
   </dl>
-  {#if finding.evidence}<p class="evidence">{finding.evidence}</p>{/if}
+  {#if periods || conditionAsContext && finding.condition}
+    <div class="context-line">
+      {#if conditionAsContext && finding.condition}<span>{finding.condition}</span>{/if}
+      {#if periods}{@render periods()}{/if}
+    </div>
+  {/if}
+  {#if showEvidence && finding.evidence}<p class="evidence">{finding.evidence}</p>{/if}
 </div>
 
 <style>
   .comparison-finding { display: grid; gap: var(--space-2); }
   .result-statement { margin: 0; }
-  .condition { margin: 0; color: var(--color-ink-muted); font-size: var(--font-small); }
+  .context-line { display:flex; flex-wrap:wrap; gap:3px 14px; font-size:var(--font-small); color:var(--color-ink-muted); }
+  .wide { display:flex; align-items:center; flex-wrap:wrap; gap:6px 24px; }
+  .wide .result-statement { flex:0 1 auto; min-width:0; }
+  .wide dl { margin:0; gap:8px 16px; }
+  .wide .context-line,.wide .evidence { flex-basis:100%; }
   dl { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 28px; margin: var(--space-2) 0 0; }
   dt { color: var(--color-ink-muted); font-size: var(--font-label); }
   /* 숫자는 현상 문장보다 작게: 문장이 먼저 읽히고 숫자는 그 근거다. */
