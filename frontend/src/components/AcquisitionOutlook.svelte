@@ -14,6 +14,8 @@
   import {outlookMessage, forecastMessage} from "../analysis-messages";
   import {featureTrendHref} from "../measurement-links";
   import {savedSettings,rememberSettings} from "../forecast-settings";
+  import {readVibrationSummary} from "../summary-defaults";
+  import type {ReviewLimit} from "../vibration-findings";
   import {onMount} from "svelte";
   import {measure} from "../chart-axis";
   import ValueAxis from "./ValueAxis.svelte";
@@ -52,6 +54,10 @@
   let managementText=$state(params.get("acq_management")??"");
   let endText=$state(params.get("acq_end")??"");
   let direction:Direction=$state(params.get("acq_direction")==="lower"?"lower":"upper");
+  // 진동 특이사항이 주는 교체 검토 기준(예시): 처음 열 때 관리 기준으로 적용해, 언제 그 크기에 닿는지가 전망의 첫 문장이 되게 한다.
+  let review:{feature:string;limit:ReviewLimit}|null=$state(null);
+  const reviewValue=(limit:ReviewLimit)=>Number(limit.value.toPrecision(3));
+  const isReview=(value:number|null)=>value!==null&&review!==null&&review.feature===featureId&&value===reviewValue(review.limit);
   const appliedCriteria = $derived.by(() => {
     const current: AcquisitionProjection | null = outlook;
     return current !== null && (current.conditions.management !== null || current.conditions.end !== null);
@@ -107,6 +113,13 @@
       // Opens on RMS like the other vibration screens, so one feature is followed from trend to outlook.
       if(!featureId)featureId=preferredFeature(valid)!.id;
       if (!params.has("acq_forecast_count")) countText=String(Math.min(30,Math.max(1,Math.floor(selectedFeature()!.validPoints/2))));
+      const found=await readVibrationSummary(assetId,request.signal).catch(()=>null);
+      if(request.signal.aborted)return;
+      const own=found?.intervals.find(item=>item.feature===featureId&&item.reviewLimit);
+      review=own?.reviewLimit?{feature:own.feature,limit:own.reviewLimit}:null;
+      if(review&&!params.has("acq_management")&&!params.has("acq_end")&&!managementText.trim()){
+        direction="upper";managementText=String(reviewValue(review.limit));
+      }
       listState="ready";remember();await calculate();
     }catch(cause:unknown){
       if(request.signal.aborted)return;
@@ -144,7 +157,11 @@
   const periodOf=(record:AcquisitionProjection)=>record.timeBasis==="ordinal"?null:record.effectivePeriod;
   const baseline=$derived.by(()=>{const shown:AcquisitionProjection|null=outlook,evolution=shown?.evolution;return evolution?{median:evolution.baselineMedian,low:evolution.baselineRange?.low??null,high:evolution.baselineRange?.high??null}:null;});
   const suggestions=$derived.by(()=>{const shown:AcquisitionProjection|null=outlook;
-    return shown?limitSuggestions(shown.unit,baseline,options?.features.find(item=>item.id===shown.featureId)?.label??"",shown.history.at(-1)?.value??null,true):[];});
+    if(!shown)return [];
+    const own=review&&review.feature===shown.featureId?review.limit:null;
+    const others=limitSuggestions(shown.unit,baseline,options?.features.find(item=>item.id===shown.featureId)?.label??"",shown.history.at(-1)?.value??null,!own);
+    return own?[{label:"교체 검토 기준 "+measure(reviewValue(own),shown.unit),value:reviewValue(own),direction:"upper" as Direction,
+      source:"비교 기간 최대 "+measure(own.highest,shown.unit)+"의 "+own.multiple+"배 · 예시 기준"},...others]:others;});
   function suggest(value:number,toward:Direction){direction=toward;managementText=String(value);remember();void calculate();}
   const formatOffset=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
   const paceLabel=(record:AcquisitionProjection)=>"최근 "+acquisitionCount(record.evolution?.ratePoints??0,periodOf(record))+" 속도 유지";
@@ -152,9 +169,10 @@
   function outlookHeadline(o:AcquisitionProjection,period:number|null,worse:boolean):string|null{
     const at=(x:number)=>place(x,period);
     const pace=o.evolution?"최근 "+acquisitionCount(o.evolution.ratePoints,period)+" 속도가 이어지면 ":"";
-    for(const [key,name] of [["management","관리 기준"],["end","종료 기준"]] as const){
+    for(const [key,label] of [["management","관리 기준"],["end","종료 기준"]] as const){
       const value=o.conditions[key];
       if(value===null)continue;
+      const name=key==="management"&&isReview(value)?"교체 검토 기준":label;
       const reading=reachReading(o.scenarios,key,worse);
       return reachSentence(name+" "+measure(value,o.unit),reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline,reading?.id==="linear"?pace:"");
     }
@@ -237,6 +255,9 @@
       {@const headline=outlookHeadline(outlook,period,worse)}
       <section class="result" aria-labelledby="acq-result-title">
         {#if headline}<p class="result-statement">{headline}</p>
+          <!-- 기준 도달은 최근 속도로 읽었다. 예측이 따라가지 못한 까닭(최근 급변과 속도)을 바로 아래에 둔다. -->
+          {#if apart}<p class="apart-reason">{apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
+            history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period})}</p>{/if}
         {:else if apart}<p class="result-statement">{apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
           history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period})}</p>
         {:else if told}<p class="result-statement">{told.headline}</p>{/if}
@@ -251,6 +272,7 @@
             future={outlook.forecast.map(row=>({x:row.ordinal,estimate:row.estimate,lower:row.lower,upper:row.upper}))}
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
+            managementName={isReview(outlook.conditions.management)?"교체 검토 기준":"관리 기준"}
             reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
             pace={outlook.evolution&&(apart||ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
             drawForecast={!apart}
@@ -344,8 +366,9 @@
         {#if limited}
           {@const shown=outlook.history.map(row=>({x:row.ordinal,value:row.value}))}
           <div class="tiles">
-            {#each [["management","관리 기준",outlook.conditions.management],["end","종료 기준",outlook.conditions.end]] as const as [key,name,value] (key)}
+            {#each [["management","관리 기준",outlook.conditions.management],["end","종료 기준",outlook.conditions.end]] as const as [key,label,value] (key)}
               {#if value!==null}
+                {@const name=key==="management"&&isReview(value)?"교체 검토 기준":label}
                 {@const reading=reachReading(outlook.scenarios,key,worse)}{@const reach=reading?.[key]}{@const paced=reading?.id==="linear"}
                 {@const basis=reading&&!paced&&reading.id!=="current"?" · "+scenarioLabel(reading.id)+" 기준":""}
                 {@const told=reachSummary(reach,"acquisition",period,at=>place(at,period),outlook.record.last,reach?.state==="already"?crossedSince(shown,value,outlook.conditions.direction):null,paced?"기준 도달":undefined)}
@@ -387,6 +410,7 @@
   {/if}
 </section>
 <style>
+  .apart-reason{margin:0 0 var(--space-2);font-size:var(--font-small);font-weight:650}
   .criteria{display:grid;gap:var(--space-2);padding:var(--space-3);background:var(--color-surface-selected);border-radius:var(--radius-control)}
   .pace-basis{font-weight:650;color:var(--color-action)}
   .criteria .inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:var(--space-2);margin:0}

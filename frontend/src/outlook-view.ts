@@ -90,8 +90,13 @@ const round3 = (n: number) => Number(n.toPrecision(3));
  * 있으면 그 쪽 기준만 낸다. 배수가 뜻을 갖는 값(진동 크기, ratio)이 초기 범위 위로 벗어나 있으면 마지막 값의
  * 두 배를 내, 지금 흐름으로 얼마나 남았는지 볼 수 있게 한다. */
 export function limitSuggestions(unit: string | null, baseline: {median: number | null; low: number | null; high: number | null} | null,
-  label: string, latest: number | null = null, ratio = false): LimitSuggestion[] {
+  label: string, latest: number | null = null, ratio = false,
+  rated: {currentA: number; basis: string | null} | null = null): LimitSuggestion[] {
   const out: LimitSuggestion[] = [];
+  // 전류는 설비 정격과 견준다(공기압축기 5650: 마지막 259 A, 정격 약 300 A).
+  if (unit === "A" && rated && rated.currentA > 0 && /전류/.test(label))
+    out.push({label: "정격 전류 약 " + rated.currentA + " A", value: rated.currentA, direction: "upper",
+      source: rated.basis ?? "설비 정보의 정격 용량과 전압으로 어림한 정격 전류"});
   if (unit === "V" && baseline?.median != null && baseline.median >= 200 && baseline.median <= 240 && /전압/.test(label) && !/선간/.test(label))
     out.push({label: "공급 전압 상한 233 V", value: 233, direction: "upper", source: "표준전압 220 V의 허용 범위 207~233 V(전기사업법 시행규칙 별표 3)"},
       {label: "공급 전압 하한 207 V", value: 207, direction: "lower", source: "표준전압 220 V의 허용 범위 207~233 V(전기사업법 시행규칙 별표 3)"});
@@ -120,7 +125,8 @@ export function crossedSince(history: OutlookPoint[], limit: number, direction: 
 
 const duration = (seconds: number) => {
   const hours = seconds / 3600;
-  return hours < 1 ? "약 " + Math.max(1, Math.round(seconds / 60)) + "분" : hours < 48 ? "약 " + hours.toFixed(1) + "시간" : "약 " + (hours / 24).toFixed(1) + "일";
+  // 하루가 넘으면 날로 센다('약 42.2시간'보다 '약 1.8일'이 바로 읽힌다).
+  return hours < 1 ? "약 " + Math.max(1, Math.round(seconds / 60)) + "분" : hours < 24 ? "약 " + hours.toFixed(1) + "시간" : "약 " + (hours / 24).toFixed(1) + "일";
 };
 /** 전망의 현상 한 문장: 기준에 언제 닿는지. reachSummary의 짧은 답(약 19분 뒤 · 빠르면 … · 이미 넘음 ·
  * 닿지 않음)을 사람이 읽는 문장으로 옮긴다. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
@@ -165,4 +171,17 @@ export function apartHeadline(input: {
   if (jump) return jumped + (up ? "늘어" : "줄어") + " 예측이 따라가지 못합니다.";
   if (fast) return window + noun + " " + speed + " 예측이 따라가지 못합니다.";
   return "예측이 최근 측정을 따라가지 못합니다.";
+}
+
+/** 처음 열 때 적용할 기준: 정격 전류가 있으면 그것, 전압이면 움직이는 쪽의 공급 전압 허용 한계. 그 밖에는 사람이 고른다. */
+export function defaultLimit(items: LimitSuggestion[], outside: "upper" | "lower" | null): LimitSuggestion | null {
+  // 전압은 마지막 값이 이미 비교 범위를 벗어나 그 한계 쪽으로 가 있을 때만. 범위 안이면 예측 범위 끝만 닿아도 경고가 된다.
+  return items.find(item => item.label.startsWith("정격 전류"))
+    ?? items.find(item => item.label.startsWith("공급 전압") && item.direction === outside)
+    ?? null;
+}
+
+/** 적용한 기준을 부르는 말: 제안한 기준이면 그 이름(정격 전류 약 300 A), 아니면 '관리 기준 300 A'. */
+export function criterionLabel(items: LimitSuggestion[], value: number, direction: "upper" | "lower", fallback: string): string {
+  return items.find(item => item.value === value && item.direction === direction && !item.label.startsWith("비교 범위"))?.label ?? fallback;
 }

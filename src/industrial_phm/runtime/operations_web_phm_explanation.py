@@ -46,13 +46,37 @@ _TURNS = 6
 
 
 def configured_provider() -> ExplanationProvider:
-    """The explanation model this workspace's supervisor is configured to ask."""
+    """The explanation model this workspace's supervisor is configured to ask.
+
+    ``INDUSTRIAL_PHM_GENAI_*`` names the model server. ``INDUSTRIAL_PHM_GENAI_FALLBACK_*``
+    optionally names a second server asked when the first cannot be reached, such as the
+    local model server behind a remote one that is switched off at night.
+    """
+
+    def setting(name: str, default: str = "") -> str:
+        # compose는 설정하지 않은 값을 빈 문자열로 넘긴다. 빈 값은 설정하지 않은 것으로 본다.
+        return os.environ.get("INDUSTRIAL_PHM_GENAI_" + name, "").strip() or default
+
+    allow_remote = setting("ALLOW_REMOTE") == "1"
+    fallback_url = setting("FALLBACK_BASE_URL")
+    fallback = (
+        ExplanationProvider(
+            base_url=fallback_url,
+            model=setting("FALLBACK_MODEL", "local-main"),
+            api_key=setting("FALLBACK_API_KEY") or None,
+            allow_remote=allow_remote,
+            timeout_seconds=float(setting("FALLBACK_TIMEOUT_SECONDS", "120")),
+        )
+        if fallback_url
+        else None
+    )
     return ExplanationProvider(
-        base_url=os.environ.get("INDUSTRIAL_PHM_GENAI_BASE_URL", "http://127.0.0.1:9400/v1"),
-        model=os.environ.get("INDUSTRIAL_PHM_GENAI_MODEL", "local-main"),
-        api_key=os.environ.get("INDUSTRIAL_PHM_GENAI_API_KEY"),
-        allow_remote=os.environ.get("INDUSTRIAL_PHM_GENAI_ALLOW_REMOTE", "") == "1",
-        timeout_seconds=float(os.environ.get("INDUSTRIAL_PHM_GENAI_TIMEOUT_SECONDS", "120")),
+        base_url=setting("BASE_URL", "http://127.0.0.1:9400/v1"),
+        model=setting("MODEL", "local-main"),
+        api_key=setting("API_KEY") or None,
+        allow_remote=allow_remote,
+        timeout_seconds=float(setting("TIMEOUT_SECONDS", "120")),
+        fallback=fallback,
     )
 
 

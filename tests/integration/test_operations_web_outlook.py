@@ -90,6 +90,8 @@ def test_stored_history_reports_its_change_and_margin_to_both_conditions(tmp_pat
         for scenario in body["scenarios"][:3]:
             assert scenario["limits"]["management"]["state"] in {"expected", "possible", "beyond"}
         assert body["conditions"] == {"direction": "upper", "management": 16.0, "end": 18.0}
+        # 공개 데이터 설비가 아니면 정격이 없다: 화면은 사람이 기준을 고른다.
+        assert body["nameplate"] is None
         assert body["meaning"] == "remaining-margin-to-user-conditions-not-a-diagnosis"
         assert str(tmp_path) not in json.dumps(body)
 

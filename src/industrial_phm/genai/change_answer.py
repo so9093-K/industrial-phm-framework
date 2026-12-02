@@ -38,6 +38,11 @@ def generate_change_answer(
             " 그 값이 어림값이면 어림이라고 말한다."
             " 무엇을 해야 하는지 물으면 정격까지 남은 여유도 말한다."
         )
+    if "교체 검토 기준" in data["screen"]:
+        guidance += (
+            " 얼마나 심각한지나 교체해야 하는지 물으면 교체 검토 기준과 견준 마지막 값으로 답하고,"
+            " 그 기준은 예시 기준이라고 말한다."
+        )
     if year := context.get("record_year"):
         guidance += f" 질문의 대상인 변화는 {year}년 기록이다."
     if "그래프(시각, 값)" in data["screen"] or "그래프(측정 번호, 값)" in data["screen"]:

@@ -430,3 +430,109 @@ def test_an_echoed_schema_or_text_after_the_answer_does_not_discard_the_answer()
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def _model_server(answer: str, status: int = 200) -> HTTPServer:
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_a_switched_off_model_server_hands_the_question_to_the_fallback() -> None:
+    # 원격 서버는 밤에 꺼 둔다. 닿지 않으면 같은 질문을 이 컴퓨터의 모델 서버가 받는다.
+    local = _model_server("전압이 높아졌습니다.")
+    off = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    port = off.server_port
+    off.server_close()
+    try:
+        provider = ExplanationProvider(
+            base_url=f"http://127.0.0.1:{port}/v1",
+            timeout_seconds=5,
+            fallback=ExplanationProvider(base_url=f"http://127.0.0.1:{local.server_port}/v1"),
+        )
+        messages = [{"role": "user", "content": "무엇이 달라졌나요?"}]
+        assert complete_chat(provider, messages, max_tokens=50) == (
+            "summary",
+            "전압이 높아졌습니다.",
+        )
+        local_json = _model_server('{"answer": "전압"}')
+        schema = {
+            "type": "object",
+            "properties": {"answer": {"type": "string"}},
+            "required": ["answer"],
+            "additionalProperties": False,
+        }
+        json_provider = ExplanationProvider(
+            base_url=f"http://127.0.0.1:{port}/v1",
+            timeout_seconds=5,
+            fallback=ExplanationProvider(base_url=f"http://127.0.0.1:{local_json.server_port}/v1"),
+        )
+        assert complete_json(json_provider, messages, schema) == {"answer": "전압"}
+        local_json.shutdown()
+    finally:
+        local.shutdown()
+
+
+def test_a_server_error_uses_the_fallback_but_a_working_server_does_not() -> None:
+    failing, working, spare = _model_server("", 503), _model_server("A"), _model_server("B")
+    try:
+        messages = [{"role": "user", "content": "?"}]
+        url = "http://127.0.0.1:{}/v1".format
+        spare_provider = ExplanationProvider(base_url=url(spare.server_port))
+        assert complete_chat(
+            ExplanationProvider(base_url=url(failing.server_port), fallback=spare_provider),
+            messages,
+            max_tokens=10,
+        ) == ("summary", "B")
+        assert complete_chat(
+            ExplanationProvider(base_url=url(working.server_port), fallback=spare_provider),
+            messages,
+            max_tokens=10,
+        ) == ("summary", "A")
+        with pytest.raises(AnalysisExplanationError):
+            complete_chat(
+                ExplanationProvider(base_url=url(failing.server_port)), messages, max_tokens=10
+            )
+    finally:
+        for server in (failing, working, spare):
+            server.shutdown()
+
+
+def test_the_fallback_server_comes_from_its_own_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("BASE_URL", "API_KEY", "ALLOW_REMOTE", "TIMEOUT_SECONDS", "FALLBACK_BASE_URL"):
+        monkeypatch.delenv("INDUSTRIAL_PHM_GENAI_" + name, raising=False)
+    assert configured_provider().fallback is None
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_BASE_URL", "https://model.example.net:8443/v1")
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_API_KEY", "key")
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_ALLOW_REMOTE", "1")
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_FALLBACK_BASE_URL", "http://127.0.0.1:9400/v1")
+    provider = configured_provider()
+    assert (provider.base_url, provider.api_key, provider.timeout_seconds) == (
+        "https://model.example.net:8443/v1",
+        "key",
+        30,
+    )
+    assert provider.fallback is not None
+    assert (provider.fallback.base_url, provider.fallback.api_key) == (
+        "http://127.0.0.1:9400/v1",
+        None,
+    )
+    # compose는 설정하지 않은 값을 빈 문자열로 넘긴다.
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_FALLBACK_BASE_URL", "")
+    monkeypatch.setenv("INDUSTRIAL_PHM_GENAI_TIMEOUT_SECONDS", "")
+    assert configured_provider().fallback is None
+    assert configured_provider().timeout_seconds == 120

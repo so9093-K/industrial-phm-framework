@@ -18,6 +18,7 @@
   import {handedSpans,isHanded,readVibrationSummary,vibrationDefault,VIBRATION_SUMMARY_NOTE} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
   import {GROWING_VIBRATION_RISK,toward} from "../change-story";
+  import {publicSourceInfo} from "../operations-status";
 
   let {assetId,timing=null,selectedPosition=null,onPosition}:{assetId:string;timing?:AcquisitionTiming|null;selectedPosition?:number|null;onPosition?:(at:number)=>void}=$props();
   type State="loading"|"ready"|"empty"|"failed"|"unavailable"|"missing-waveform";
@@ -48,6 +49,13 @@
   const place=(at:number)=>measurementLabel(at,period);
   const channel=$derived.by(()=>{const current:Spectrum|null=result;return current?.channels.find(row=>row.id===selectedChannel)??null;});
   const band=$derived(channel?comparisonBand(channel,bandFrom):null);
+  // 베어링 기록에서 높은 주파수 대역이 진동과 함께 커졌으면, 왜 그 대역이 커지는지(일반적인 베어링 특성)를
+  // 그래프 아래 자막으로 단다. 이 데이터에서 나온 사실이 아니라 읽는 데 필요한 배경이라 그렇다고 밝힌다.
+  const bearingCause=$derived.by(()=>{
+    const current:Acquisition|null=acquisition,shown=band,own=channel;
+    return !!(current&&shown&&own&&publicSourceInfo(current.source)?.kind==="xjtu-sy"&&shown.b>shown.a&&shown.from>=500
+      &&own.ratio!==null&&Math.sqrt(own.ratio)>=1.5);
+  });
   // 그 대역이 기록 끝까지 커지고 있으면 그 뜻까지 한 줄로 말한다(측정별 지도의 같은 행들로 판단한다).
   const rising=$derived.by(()=>{
     const map:Waterfall|null=waterfall,current:Acquisition|null=acquisition,shown=band,own=mapChannel,chosen:Spans|null=spans;
@@ -234,6 +242,9 @@
               {:else}<span><i></i>{names.a} 평균</span><span><i class="b"></i>{names.b} 평균</span>
                 <label class="scale"><input type="checkbox" checked={decibel} onchange={event=>{decibel=event.currentTarget.checked;remember();}}/> dB</label>
                 <span>{decibel?"0 dB = 두 기간 최대 파워":"원본 진폭의 제곱/Hz"}</span>{/if}</p>
+            {#if bearingCause&&viewMode==="compare"&&band}<p class="cause-caption"><b>이 대역이 커지는 까닭</b>
+              베어링 표면에 손상이 생기면 회전할 때마다 충격이 생기고, 그 충격이 {frequencyLabel(band.from)}–{frequencyLabel(band.to)} Hz 같은 높은 주파수 대역을 울립니다.
+              손상이 넓어질수록 충격이 커져 이 대역도 커집니다. <span>일반적인 베어링 특성</span></p>{/if}
           {:else}<StatusNotice message={mapState==="loading"?"선택한 측정의 주파수를 불러오고 있습니다.":"이 측정의 주파수 지도를 표시할 수 없습니다. 기간 비교는 계속 사용할 수 있습니다."}/>{/if}
         </section>
         {#if waterfall&&mapChannel&&waterfall.acquisitions.length}
@@ -288,6 +299,8 @@
   .period-controls{margin-left:auto;max-width:100%;display:grid;justify-items:end;gap:var(--space-1)}.period-controls p{margin:0;font-size:var(--font-label);color:var(--color-ink-muted)}
   .period-controls :global(.analysis-controls>button){padding:var(--space-2) var(--space-3);font-size:var(--font-small)}
   .spectrum-facts>p{margin:0 0 var(--space-2)}.share-line{color:var(--color-ink-muted);font-size:var(--font-small)}.consequence{font-weight:650}
+  .cause-caption{margin:var(--space-2) 0 0;padding:var(--space-2) var(--space-3);background:var(--color-surface-selected);border-radius:6px;font-size:var(--font-small);line-height:1.55}
+  .cause-caption b{margin-right:6px}.cause-caption span{margin-left:6px;color:var(--color-ink-muted);font-size:var(--font-label)}
   .spectrum-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);padding-block:var(--space-3);border-block:1px solid var(--color-border);margin-bottom:var(--space-4)}
   .button-group{display:flex;gap:var(--space-1)}
   label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-small);min-width:0}

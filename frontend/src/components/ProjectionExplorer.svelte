@@ -29,7 +29,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -51,7 +51,8 @@
     for (const [key, name] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
       const value = p.conditions[key];
       if (value === null) continue;
-      return reachSentence(name + " " + measure(value, unit), reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline);
+      const said = key === "management" ? criterionLabel(suggestionsFor(p), value, p.conditions.direction, name + " " + measure(value, unit)) : name + " " + measure(value, unit);
+      return reachSentence(said, reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline);
     }
     return null;
   }
@@ -109,8 +110,14 @@
   }
   // 처음 수준과 처음 범위: 관제·조사 화면의 회색 점선·띠와 같은 뜻으로 전망 그래프에도 그린다.
   const baseline=$derived.by(()=>{const shown:Projection|null=projection,evolution=shown?.evolution;return evolution?{median:evolution.baselineMedian,low:evolution.baselineRange?.low??null,high:evolution.baselineRange?.high??null}:null;});
-  const suggestions=$derived.by(()=>{const shown:Projection|null=projection;
-    return shown?limitSuggestions(shown.unit??names.get(shown.channel)?.unit??null,baseline,signalName(names,shown.channel),shown.history?.at(-1)?.value??null):[];});
+  function suggestionsFor(shown:Projection){
+    const evolution=shown.evolution,base=evolution?{median:evolution.baselineMedian,low:evolution.baselineRange?.low??null,high:evolution.baselineRange?.high??null}:null;
+    const rated=shown.nameplate?.ratedCurrentA?{currentA:shown.nameplate.ratedCurrentA,basis:shown.nameplate.basis??null}:null;
+    return limitSuggestions(shown.unit??names.get(shown.channel)?.unit??null,base,signalName(names,shown.channel),shown.history?.at(-1)?.value??null,false,rated);
+  }
+  const suggestions=$derived.by(()=>{const shown:Projection|null=projection;return shown?suggestionsFor(shown):[];});
+  // 저장한 기준이 없으면 처음 계산한 뒤 한 번, 정격 전류나 공급 전압 한계를 기준으로 적용한다(전망의 첫 문장이 '언제 닿는가'가 되게).
+  let defaultPending=!(params.has("projection_management")||params.has("projection_end"));
   /** 예측 범위 폭은 표본 탓에 칸마다 들쭉날쭉하다. 그래프에는 고른 폭(steadyRange)으로 그린다. */
   function steadyFuture(shown:Projection){
     const steady=steadyRange(shown.future);
@@ -243,6 +250,13 @@
       const data=await loadPaired(assetId,channel,horizon,conditions,abort.signal,customSettings?settings:undefined, selectedRecord||undefined);
       if(abort.signal.aborted)return;
       projection=data;resultState="ready";
+      if(defaultPending&&!management.trim()&&!endLimit.trim()){
+        defaultPending=false;
+        const last=data.history?.at(-1)?.value,range=data.evolution?.baselineRange;
+        const outside=last===undefined||!range?null:last>range.high?"upper":last<range.low?"lower":null;
+        const pick=defaultLimit(suggestionsFor(data),outside);
+        if(pick){direction=pick.direction;management=String(pick.value);save();await calculate();}
+      }
     }catch(cause:unknown){
       if(abort.signal.aborted)return;
       resultState=cause instanceof MeasurementVersionMismatch?"unverified"
@@ -368,6 +382,7 @@
             future={steadyFuture(projection)}
             last={Date.parse(projection.record.last)} {baseline} change={investigatedChange(location.search,"history",projection.recordKey)}
             limits={{management:projection.conditions.management,end:projection.conditions.end}} direction={projection.conditions.direction}
+            managementName={projection.conditions.management===null?"관리 기준":criterionLabel(suggestions,projection.conditions.management,projection.conditions.direction,"관리 기준").replace(/ (약 )?[\d.,]+ ?[A-Za-z%]*$/u,"")}
             reach={{management:reachAt(current?.management,Date.parse(projection.record.last),"time"),end:reachAt(current?.end,Date.parse(projection.record.last),"time")}}
             unit={projection.unit??names.get(projection.channel)?.unit??null} scale={{kind:"clock"}} place={clockText} unreliable={worse}/>
         {/if}
@@ -471,7 +486,7 @@
           <div class="tiles">
             {#each [["management","관리 기준",projection.conditions.management,current?.management],["end","종료 기준",projection.conditions.end,current?.end]] as const as [key,name,value,reach] (key)}
               {#if value!==null}{@const told=reachSummary(reach,"time",null,clockText,lastAt,reach?.state==="already"?crossedSince(shown,value,projection.conditions.direction):null)}
-                <div><span>{name} {measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))}{basis}</span><strong>{told.headline}</strong>
+                <div><span>{key==="management"?criterionLabel(suggestions,value,projection.conditions.direction,name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))):name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))}{basis}</span><strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
                   {#if worse&&reach?.state!=="already"}<span class="caveat">예측 오차가 커서 참고로만 봅니다.</span>{/if}
                   {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>

@@ -46,6 +46,7 @@ from industrial_phm.runtime.operations_web_forecast import (
     recent_feature_values,
 )
 from industrial_phm.runtime.operations_workspace import OperationsWorkspace
+from industrial_phm.runtime.public_datasets import asset_nameplate
 
 OUTLOOK_ROUTE = "/api/v1/outlook"
 # A forecast that follows trend changes readily, for comparison with the chosen settings.
@@ -347,6 +348,8 @@ def condition_outlook(
         # is never the only model the briefing hears about.
         "anomaly_model": anomaly,
         "anomaly_models": models,
+        # 정격(공개 데이터의 설비 정보): 전류 전망은 정격 전류를 기본 기준으로 삼는다.
+        "nameplate": asset_nameplate(asset_id) if kind == "history" else None,
         "check": check,
         "meaning": "remaining-margin-to-user-conditions-not-a-diagnosis",
     }

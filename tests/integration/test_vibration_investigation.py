@@ -79,8 +79,29 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     # 함께 달라진 특징은 기록 끝의 값도 준다: 이어지는 변화의 '지금'과 같은 때에 견준다.
     assert chosen["related"] and all(isinstance(row["latest"], float) for row in chosen["related"])
     assert acquisition_findings(workspace, "bearing-a")["intervals"] == changes
+    # 진동 크기(RMS)가 커진 변화는 교체 검토 기준(비교 기간 최대의 10배, 예시)을 함께 준다.
+    rising = [
+        row for row in changes if row["feature"].endswith(".rms") and row["direction"] == "up"
+    ]
+    assert rising
+    for row in changes:
+        limit = row["review_limit"]
+        if row in rising:
+            assert limit["multiple"] == 10 and limit["value"] == pytest.approx(
+                10 * limit["highest"]
+            )
+            assert limit["highest"] > 0
+        else:
+            assert limit is None
     context = selected_change(workspace, "bearing-a", chosen["review_key"])
     screen = screen_view(workspace, context)
+    if chosen in rising:
+        assert screen["교체 검토 기준"].endswith("의 10배)")
+        assert screen["기준과 견준 마지막 값"].endswith("%")
+    rms_screen = screen_view(
+        workspace, selected_change(workspace, "bearing-a", rising[0]["review_key"])
+    )
+    assert "예시 기준" in rms_screen["교체 검토 기준"]
     # 모델은 관제 화면에 보이는 그대로를 받는다: 설비 이름, 카드, 지금 값, 그래프.
     assert screen["설비"] == "bearing-a"
     assert asset_label(workspace, "Bearing1_1") == "베어링 1-1"

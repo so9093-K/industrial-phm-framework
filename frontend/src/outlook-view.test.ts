@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {apartHeadline, crossedSince, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachSummary, reachReading} from "./outlook-view.ts";
+import {apartHeadline, criterionLabel, crossedSince, defaultLimit, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachSummary, reachReading} from "./outlook-view.ts";
 
 const history = Array.from({length: 100}, (_, i) => ({x: i + 1, value: 1 + i / 100}));
 const future = Array.from({length: 10}, (_, i) => ({x: 101 + i, estimate: 2, lower: 1.8, upper: 2.2}));
@@ -99,4 +99,21 @@ test("a forecast that cannot follow says what the latest measurements did first"
   assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}]}), "최근 10분 동안 진동이 분당 0.381 g씩 올라 예측이 따라가지 못합니다.");
   assert.equal(apartHeadline({...base, earlierRate: 0.3}), "마지막 두 측정 사이에 진동이 4.34 → 7.27 g로 크게 늘어 예측이 따라가지 못합니다.");
   assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}], earlierRate: 0.3}), "예측이 최근 측정을 따라가지 못합니다.");
+});
+
+test("a current outlook starts from the rated current and a voltage outlook from the supply limit it moves toward", () => {
+  // 공기압축기 5650: 비교 기간 약 88 A, 마지막 259 A, 정격 약 300 A.
+  const rated = {currentA: 300, basis: "정격 152 kW·380 V에서 역률 0.85·효율 0.9로 어림"};
+  const current = limitSuggestions("A", {median: 88, low: 60, high: 110}, "T상전류", 259, false, rated);
+  assert.equal(current[0].label, "정격 전류 약 300 A");
+  assert.deepEqual(defaultLimit(current, "upper")?.value, 300);
+  assert.equal(criterionLabel(current, 300, "upper", "관리 기준 300 A"), "정격 전류 약 300 A");
+  assert.equal(criterionLabel(current, 280, "upper", "관리 기준 280 A"), "관리 기준 280 A");
+  // 공기압축기 1306: R상전압이 비교 범위(219~224 V) 위 226 V → 공급 전압 상한 233 V.
+  const voltage = limitSuggestions("V", {median: 222, low: 219, high: 224}, "R상전압", 226);
+  assert.equal(defaultLimit(voltage, "upper")?.label, "공급 전압 상한 233 V");
+  // 마지막 값이 비교 범위 안이면(1306의 기록 끝 214 V) 사람이 고른다.
+  assert.equal(defaultLimit(limitSuggestions("V", {median: 220, low: 209, high: 227}, "R상전압", 214), null), null);
+  // 정격도 공급 전압도 아니면 사람이 고른다.
+  assert.equal(defaultLimit(limitSuggestions("g", {median: 0.7, low: 0.6, high: 0.8}, "수평 진동", 3), "upper"), null);
 });

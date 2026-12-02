@@ -4,6 +4,7 @@ import {focusGroups,focusParams,type SourceFocus} from "./signal-selection.ts";
 import {settingsQuery,verifySettings,backtests,type Backtest,type ForecastSettings} from "./forecast-settings.ts";
 import {parseForecastFit,type ForecastFit} from "./forecast-fit.ts";
 import {parseSignalEvolution,type SignalEvolution} from "./signal-evolution.ts";
+import {parseNameplate,type Nameplate} from "./record-findings.ts";
 /** Read-only version-coupled history forecast and conditional outlook. */
 export type Horizon = "1h" | "24h" | "7d" | "30d";
 export type Direction = "upper" | "lower";
@@ -30,6 +31,8 @@ export type Projection = {
   /** The outlook's own check over its reach search, which is what the reach sentence rests on;
    * `checks` belong to the drawn forecast's shorter horizon. */
   reachChecks?: Backtest[]; scenarios: Scenario[]; conditions: Conditions; outlookSettings?: OutlookSettings | null;
+  /** 공개 데이터 설비의 정격(전류 전망은 정격 전류를 기본 기준으로 삼는다). */
+  nameplate?: Nameplate | null;
 };
 export class ProjectionUnavailable extends Error {}
 export class MeasurementVersionMismatch extends Error {}
@@ -170,7 +173,8 @@ export function parsePairedProjection(
     dataVersion:str(outlook.data_version), sourceId:fs,
     pointId:fp === null ? null : str(fp), unit:typeof forecast.unit === "string" ? forecast.unit : null,
     record: {first:date(record.first),last:date(record.last),points:count(record.points)},
-    future, history, fitted, fit:parseForecastFit(forecast), scenarios, conditions, outlookSettings:parseOutlookSettings(outlook.settings),evolution:parseSignalEvolution(outlookValue)};
+    future, history, fitted, fit:parseForecastFit(forecast), scenarios, conditions, outlookSettings:parseOutlookSettings(outlook.settings),evolution:parseSignalEvolution(outlookValue),
+    nameplate:parseNameplate(outlook.nameplate)};
 }
 
 export const HORIZON_LABEL: Record<Horizon, string> = {"1h":"1시간","24h":"24시간","7d":"7일","30d":"30일"};

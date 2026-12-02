@@ -437,6 +437,17 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         card[compared] = f"{_text(before, None)} → {_text(after, unit)}"
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
             card["지금"] = f"{_text(axis['value'], unit)} (비교 기간 값의 약 {axis['ratio_label']})"
+    # 교체를 검토할 크기(예시 기준)와 마지막 값.
+    # '얼마나 심각해?'·'교체해야 해?'를 이 기준과 견주어 답한다.
+    review: dict[str, str] = {}
+    if not history and (limit := change.get("review_limit")):
+        review["교체 검토 기준"] = (
+            f"{_text(limit['value'], unit)} (예시 기준: 비교 기간 최대 "
+            f"{_text(limit['highest'], unit)}의 {limit['multiple']:g}배)"
+        )
+        if ongoing and (axis := current_axes.get(change["feature"])):
+            share = round(100 * axis["value"] / limit["value"])
+            review["기준과 견준 마지막 값"] = f"{_text(axis['value'], unit)} · 기준의 {share}%"
     if load := change.get("load"):
         card[f"같은 기간 {load['label']}"] = (
             f"{_text(load['reference'], None)} → {_text(load['current'], load['unit'])}"
@@ -556,6 +567,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **({"평소 멈추는 시간": usual["text"]} if usual else {}),
         **({"같은 기간 다른 신호": related} if related else {}),
         **(_against_nameplate(record) if history else {}),
+        **review,
         "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
         **({"지금 비교 기간 값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
         **now,

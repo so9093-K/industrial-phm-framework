@@ -30,7 +30,7 @@ export function investigationFinding(focus: EvidenceFocus, trace?: {at: number; 
     return {
       headline: power ? "세 상의 전류가 함께 높아졌고 전력 사용도 늘었습니다." : "세 상의 전류가 함께 높아졌습니다.",
       detail: power ? power.channel + " " + measure(power.reference,power.unit) + " → " + measure(power.current,power.unit) : null,
-      consequence: null,
+      consequence: towardRating(focus),
     };
   }
   const {change,record} = focus;
@@ -49,6 +49,17 @@ export function investigationFinding(focus: EvidenceFocus, trace?: {at: number; 
     // 기록 끝에서 크게 늘었다는 관측에서 한 걸음 더: 이대로 이어지면 무엇이 될 수 있는지.
     consequence: GROWING_VIBRATION_RISK,
   };
+}
+
+/** 전류가 기록 끝에서 변화 구간 값보다 더 높고 정격의 절반을 넘었으면, 이대로 오를 때 이어질 일을 말한다
+ * (공기압축기 5650: 변화 구간 185 A, 마지막 249 A, 정격 약 300 A). */
+function towardRating(focus: Extract<EvidenceFocus, {kind: "history"}>): string | null {
+  const {item, record} = focus;
+  const rated = record.nameplate?.ratedCurrentA;
+  const own = record.signals.find(row => item.context ? row.context?.key === item.context.key : row.channel === item.channel);
+  const last = own?.latest?.value;
+  if (!rated || last === undefined || item.typical === null || last < rated / 2 || last <= 1.1 * item.typical || last >= rated) return null;
+  return "이대로 오르면 정격 전류(약 " + rated + " A)를 넘어 과부하가 될 수 있습니다.";
 }
 
 export type ChangeFollowup = {label: string; href: string};

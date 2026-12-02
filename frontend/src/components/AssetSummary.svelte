@@ -393,6 +393,9 @@
     const trace = shown.kind === "vibration" ? traces[shown.change.feature]?.map(point => ({at:point.x,value:point.value})) : undefined;
     return investigationFinding(shown,trace);
   });
+  // 공기압축기의 부하가 줄어든 운전 방식 변화(1337: 높은 부하 운전 64% → 15%).
+  const lighterLoad = $derived(evidenceFocus?.kind === "history" && evidenceFocus.item.kind === "operation"
+    && evidenceFocus.item.direction === "down" && /공기압축기/u.test(asset.assetId));
   const measurementMap = $derived.by((): {kind: "bearing" | "compressor"; signal: string} | null => {
     const chosen = evidenceFocus;
     if (chosen?.kind === "vibration" && publicSourceInfo(chosen.record.sourceId ?? "")?.kind === "xjtu-sy") {
@@ -450,6 +453,12 @@
 
 {#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
 {#snippet below()}
+  {#if lighterLoad}
+    <!-- 부하가 줄어든 공기압축기: 왜 그것이 판단할 일인지(압축기 일반 특성)를 그래프 아래 자막으로 단다. -->
+    <p class="cause-caption"><b>낮은 부하 운전이 늘었을 때</b>
+      압축기는 부하가 낮을수록 만드는 공기에 비해 전력을 많이 씁니다. 공기 사용량이 줄어든 것이라면, 운전 대수나 운전 방식을 사용량에 맞게 줄일 수 있는지 확인할 때입니다.
+      <span>압축기 일반 특성</span></p>
+  {/if}
   {#if evidenceFocus?.kind === "vibration"}
     <ChangeContext part="spectrum" {assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>
   {:else if questionComparison && questionComparison.key === decision?.reviewKey && questionComparison.until === scope?.until}
@@ -496,7 +505,7 @@
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
     <AssetTimeline finding={leadFinding} context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
-      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
+      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} reviewLimit={evidenceFocus?.kind === "vibration" ? evidenceFocus.change.reviewLimit ?? null : null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}
       onFocus={key => { const item = items.find(row => row.key === key); if (item) selectChange(item.pick); }} />
@@ -588,6 +597,8 @@
 </details>
 
 <style>
+  .cause-caption{margin:var(--space-2) 0 0;padding:var(--space-2) var(--space-3);background:var(--color-surface-selected);border-radius:6px;font-size:var(--font-small);line-height:1.55}
+  .cause-caption b{margin-right:6px}.cause-caption span{margin-left:6px;color:var(--color-ink-muted);font-size:var(--font-label)}
   .monitor{min-width:0;display:grid;gap:var(--space-3)}
   /* 오른쪽 칸 아래: 더 볼 분석(같은 모양의 줄) 다음에 판단(폭을 채운 주요 동작 하나). */
   .investigation-actions{display:grid;gap:var(--space-3)}

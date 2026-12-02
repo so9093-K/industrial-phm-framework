@@ -8,6 +8,10 @@ services:
       args:
         CODE_REVISION: ${INDUSTRIAL_PHM_CODE_REVISION:-}
     init: true
+    # AI model servers (INDUSTRIAL_PHM_GENAI_*). Without the file the loopback :9400 below is used.
+    env_file:
+      - path: .env.genai
+        required: false
     # The web proxy forwards loopback :9400 (AI explanations) to a model server on the host.
     # Docker Desktop resolves this name already; Linux Docker needs the mapping.
     extra_hosts:

@@ -54,12 +54,19 @@ test("the investigation leads with a three-phase rise and measured active power"
         {channel: "T상유효전력", unit: "W", state: "higher", reference: 7962, current: 14243},
       ],
     },
-  } as Extract<EvidenceFocus, {kind: "history"}>;
+    record: {nameplate: null, signals: []},
+  } as unknown as Extract<EvidenceFocus, {kind: "history"}>;
   assert.deepEqual(investigationFinding(focus), {
     headline: "세 상의 전류가 함께 높아졌고 전력 사용도 늘었습니다.",
     detail: "T상유효전력 7.96 kW → 14.2 kW",
     consequence: null,
   });
+  // 정격을 알고 기록 끝 값이 변화 구간 값보다 더 높으면 이대로 오를 때 이어질 일을 말한다(5650: 185 → 249 A, 정격 약 300 A).
+  const rated = {...focus, item: {...focus.item, typical: 185}, record: {nameplate: {ratedCurrentA: 300},
+    signals: [{channel: "T상전류", latest: {at: "2021-02-03T14:56:00Z", value: 249}}]}} as unknown as Extract<EvidenceFocus, {kind: "history"}>;
+  assert.equal(investigationFinding(rated)?.consequence, "이대로 오르면 정격 전류(약 300 A)를 넘어 과부하가 될 수 있습니다.");
+  const steady = {...rated, record: {...rated.record, signals: [{channel: "T상전류", latest: {at: "2021-02-03T14:56:00Z", value: 190}}]}} as typeof rated;
+  assert.equal(investigationFinding(steady)?.consequence, null);
   focus.item.related[0].state = "within";
   assert.equal(investigationFinding(focus), null);
 });
