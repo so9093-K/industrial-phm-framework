@@ -30,3 +30,11 @@ test("a short chart keeps its value labels apart", () => {
   assert.ok(ticks.length >= 2);
   for (let i = 1; i < ticks.length; i++) assert.ok(Math.abs(ticks[i].y - ticks[i - 1].y) >= 20);
 });
+
+test("power reads in kilo units past a thousand, other units keep their own", () => {
+  assert.equal(measure(7962, "W"), "7.96 kW");
+  assert.equal(measure(14243, "W"), "14.2 kW");
+  assert.equal(measure(155000, "var"), "155 kvar");
+  assert.equal(measure(850, "W"), "850 W");
+  assert.equal(measure(1250, "A"), "1,250 A");
+});

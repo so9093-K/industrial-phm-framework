@@ -55,7 +55,10 @@ const withUnit = (text: string, unit: string | null | undefined) =>
   !unit ? text : unit === "%" ? text + "%" : text + " " + unit;
 
 /** A measured value as people read it: three significant digits and the unit when there is one. */
+// 전력 단위는 천을 넘으면 k를 붙여 읽는다: '7,962 W → 14,243 W'보다 '7.96 kW → 14.2 kW'가 바로 읽힌다.
+const KILO = new Set(["W", "var", "VA", "Wh"]);
 export function measure(value: number, unit: string | null | undefined, digits = 3): string {
+  if (unit && KILO.has(unit) && Math.abs(value) >= 1000) return withUnit(significant(value / 1000, digits), "k" + unit);
   return withUnit(significant(value, digits), unit);
 }
 
