@@ -11,12 +11,13 @@ import {measure} from "./chart-axis.ts";
 /** at: 닿는 때(시계열은 ms, 진동은 측정 순번). when: '약 1.8일 뒤'. lead: '최근 10분 속도가 이어지면 ' 같은 조건. place: 닿는 때를 부르는 말. */
 export type CriterionReach = {at: number; value: number; last: number; lastValue: number; when: string; lead: string; place: string};
 
-/** 판단을 가르는 한 줄: 언제 기준에 닿고 얼마나 남았는가.
- * '이대로 오르면 약 1.8일 뒤, 2월 5일(금) 18시쯤 정격 전류 약 300 A에 닿습니다. 남은 여유는 41 A입니다.' */
-export function criterionSentence(reach: CriterionReach, name: string, unit: string | null, rising = "이대로 오르면 "): string {
-  if (reach.when === "이미 넘음") return "이미 " + name + "를 넘었습니다.";
-  return (reach.lead || rising) + reach.when + ", " + reach.place + " " + name + "에 닿습니다. 남은 여유는 "
-    + measure(reach.value - reach.lastValue, unit, 2) + "입니다.";
+/** 판단을 가르는 한 줄: 언제 기준을 넘고, 넘으면 무엇이 될 수 있으며, 지금 얼마나 남았는가.
+ * '이대로 오르면 약 1.8일 뒤인 2월 5일(금) 18시쯤 정격 전류 약 300 A를 넘어 과부하가 될 수 있습니다. 지금 정격까지 41 A 남았습니다.' */
+export function criterionSentence(reach: CriterionReach, said: {name: string; short: string; consequence: string; rising: string},
+  unit: string | null): string {
+  if (reach.when === "이미 넘음") return "이미 " + said.name + "를 넘었습니다. " + said.consequence + ".";
+  return (reach.lead || said.rising) + reach.when + "인 " + reach.place + " " + said.name + "를 넘어 " + said.consequence + ". 지금 "
+    + said.short + "까지 " + measure(reach.value - reach.lastValue, unit, 2) + " 남았습니다.";
 }
 
 const offsetOf = (reach: {state: string; expected: number | null; earliest: number | null} | null | undefined) =>

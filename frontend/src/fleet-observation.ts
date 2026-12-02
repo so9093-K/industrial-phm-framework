@@ -14,7 +14,7 @@ import {routeUrl} from "./routes.ts";
 import {object} from "./writes.ts";
 import {changeAnalyses, changeFollowup, type ChangeFollowup} from "./change-evidence.ts";
 import {parseRecordFindings, shareChanges, type Nameplate, type Operation} from "./record-findings.ts";
-import {parseVibrationFindings, type RmsReading} from "./vibration-findings.ts";
+import {parseVibrationFindings, type ReviewLimit, type RmsReading} from "./vibration-findings.ts";
 
 export type FleetPoint = {x: number; value: number; join: boolean};
 /** `channel`은 같은 데이터셋의 다른 설비에서 같은 신호를 찾는 이름이다(전력: 채널 이름, 진동: 특징 이름). */
@@ -45,7 +45,9 @@ export type FleetChange = {key: string; channel: string; label: string; from: nu
   compareLoad?: boolean;
   followup?: ChangeFollowup | null;
   /** AI가 대화에서 고를 수 있는 분석 화면(분석 이름 → 링크). */
-  analyses?: Record<string, ChangeFollowup>};
+  analyses?: Record<string, ChangeFollowup>;
+  /** 진동 크기(RMS)의 교체 검토 기준(예시). 목록이 기준까지 남은 때로 판단 순서를 정한다. */
+  reviewLimit?: ReviewLimit | null};
 /** 사람이 남긴 판단: 가장 최근 판단, 마지막 기록 시각, 가장 최근 메모. */
 export type Judgment = {decision: ReviewDecision | null; closed: boolean; at: string; note: string | null};
 /** 한 설비 칸이 읽은 것. `live`는 실제로 수신 중인 출처의 최근 관측이다(저장 기록 모니터링이 아니다). */
@@ -173,7 +175,8 @@ export async function readFleetChanges(assetId: string, group: FleetGroup, until
     followup: changeFollowup(assetId, {kind: "vibration", change, record}, until !== null),
     analyses: changeAnalyses(assetId, {kind: "vibration", change, record}),
     from: change.from, to: change.to, before: change.reference, after: change.typical,
-    current: change.to === record.last ? record.currentAxes?.[change.feature] ?? null : null}))};
+    current: change.to === record.last ? record.currentAxes?.[change.feature] ?? null : null,
+    reviewLimit: change.reviewLimit ?? null}))};
 }
 
 /** 카드가 그리는 묶음의 변화(찾은 순서 그대로). 운전 방식 변화는 묶음 아래 부하 띠에 그리므로 든다.

@@ -3,6 +3,7 @@ import {countShare} from "./analysis-messages.ts";
 import {GROWING_VIBRATION_RISK, lastJump, quantityName, rise, subject, topic, versusStart, vibrationDirection, withAnd} from "./change-story.ts";
 import {findingLinks, relatedSignalHref, shareChanges, type FoundInterval, type LevelNames, type RecordFindings} from "./record-findings.ts";
 import {vibrationLinks, type VibrationChange, type VibrationFindings} from "./vibration-findings.ts";
+import {cadenceDuration} from "./time-axis.ts";
 import {measure, significant} from "./chart-axis.ts";
 
 /** 근거를 찾을 변화: 시계열 기록의 한 구간, 또는 진동 기록의 한 변화. */
@@ -44,8 +45,8 @@ export function investigationFinding(focus: EvidenceFocus, trace?: {at: number; 
   if (!jump || !previous) return null;
   const alreadyHigh = previous.value > change.usual.high && previous.at > change.from;
   return {
-    headline: alreadyHigh ? "진동이 커졌고, 마지막 두 측정 사이에 다시 크게 늘었습니다." : "진동이 마지막 두 측정 사이에 크게 늘었습니다.",
-    detail: "마지막 두 측정 " + measure(jump.before,change.unit) + " → " + measure(jump.value,change.unit),
+    headline: alreadyHigh ? "진동이 커졌고, 마지막 측정에서 다시 크게 늘었습니다." : "진동이 마지막 측정에서 크게 늘었습니다.",
+    detail: [cadenceDuration(record.periodSeconds), measure(jump.before,change.unit) + " → " + measure(jump.value,change.unit)].filter(Boolean).join(" "),
     // 기록 끝에서 크게 늘었다는 관측에서 한 걸음 더: 이대로 이어지면 무엇이 될 수 있는지.
     consequence: GROWING_VIBRATION_RISK,
   };

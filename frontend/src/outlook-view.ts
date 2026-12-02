@@ -3,7 +3,7 @@
 import type {Reach, Scenario} from "./projections.ts";
 import {lastJump, quantityName, subject} from "./change-story.ts";
 import {measure} from "./chart-axis.ts";
-import {acquisitionCount} from "./time-axis.ts";
+import {acquisitionCount, cadenceDuration} from "./time-axis.ts";
 
 export type OutlookPoint = {x: number; value: number; join?: boolean};
 export type OutlookFuture = {x: number; estimate: number; lower: number | null; upper: number | null};
@@ -130,11 +130,27 @@ const duration = (seconds: number) => {
 };
 /** 전망의 현상 한 문장: 기준에 언제 닿는지. reachSummary의 짧은 답(약 19분 뒤 · 빠르면 … · 이미 넘음 ·
  * 닿지 않음)을 사람이 읽는 문장으로 옮긴다. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
-export function reachSentence(target: string, when: string, lead = ""): string {
+export function reachSentence(target: string, when: string, lead = "", consequence = ""): string {
   if (when === "이미 넘음") return "이미 " + target + "에 닿았습니다.";
   if (when === "계산 안 됨") return target + "에 닿는 시점은 계산하지 못했습니다.";
   if (when.startsWith("계산한 범위")) return lead + "예측 범위 안에서는 " + target + "에 닿지 않습니다.";
-  return lead + when + " " + target + "에 닿습니다.";
+  // 넘으면 무엇이 될 수 있는지 아는 기준(정격 전류·교체 검토 기준)은 요약 화면과 같은 말로 잇는다.
+  return consequence ? lead + when + " " + target + "를 넘어 " + consequence + "." : lead + when + " " + target + "에 닿습니다.";
+}
+
+/** 기준이 이름으로 알려 주는 뜻: 정격 전류를 넘으면 과부하, 교체 검토 기준을 넘으면 설비 손상. */
+export function criterionConsequence(target: string): string {
+  return target.startsWith("정격 전류") ? "과부하가 될 수 있습니다" : target.startsWith("교체 검토 기준") ? "설비 손상으로 이어질 수 있습니다" : "";
+}
+
+/** 계산 방식마다 기준에 닿는 때가 다르면 그 폭(시계열): '약 1.6~2.7일'. 한 가지로 모이면 null. */
+export function reachRange(scenarios: Scenario[], key: "management" | "end"): string | null {
+  const offsets = scenarios.map(item => item[key]).flatMap(reach => reach?.state === "expected" && reach.expected !== null && Number.isFinite(reach.expected) ? [reach.expected] : []);
+  if (offsets.length < 2) return null;
+  const low = duration(Math.min(...offsets)), high = duration(Math.max(...offsets));
+  if (low === high) return null;
+  const unit = (text: string) => text.replace(/^약 [\d.]+/u, "");
+  return unit(low) === unit(high) ? low.replace(/[^\d.]+$/u, "") + "~" + high.replace(/^약 /u, "") : low + "~" + high.replace(/^약 /u, "");
 }
 
 /** 기준까지의 여유를 큰 글씨 한 줄과 설명 한 줄로. 시간 간격을 모르는 진동 기록은 측정 횟수로 말한다. */
@@ -166,7 +182,7 @@ export function apartHeadline(input: {
   const timed = period !== null && period > 0;
   const speed = rate === null ? "" : (timed ? "분당 " : "측정마다 ") + measure(Math.abs(timed ? rate * 60 / period : rate), unit) + "씩 " + (up ? "올라" : "내려");
   const window = "최근 " + acquisitionCount(ratePoints, period) + " 동안 ";
-  const jumped = jump ? "마지막 두 측정 사이에 " + noun + " " + measure(jump.before, null) + " → " + measure(jump.value, unit) + "로 크게 " : "";
+  const jumped = jump ? noun + " " + (cadenceDuration(period) ?? "마지막 측정에서") + " " + measure(jump.before, unit) + "에서 " + measure(jump.value, unit) + "까지 크게 " : "";
   if (jump && fast) return jumped + (up ? "늘었고" : "줄었고") + ", " + window + speed + " 예측이 따라가지 못합니다.";
   if (jump) return jumped + (up ? "늘어" : "줄어") + " 예측이 따라가지 못합니다.";
   if (fast) return window + noun + " " + speed + " 예측이 따라가지 못합니다.";

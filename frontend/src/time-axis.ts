@@ -51,6 +51,13 @@ export function elapsedText(seconds: number): string {
   return h === 24 ? d + 1 + "일" : d + "일" + (h ? " " + h + "시간" : "");
 }
 
+/** A measurement cadence describes the elapsed time approximately when exact timestamps are absent. */
+export function cadenceDuration(seconds: number | null): string | null {
+  return seconds !== null && Number.isFinite(seconds) && seconds >= 1
+    ? "약 " + elapsedText(seconds) + " 만에"
+    : null;
+}
+
 /** Where a measurement sits in time when only its number and the interval are known. */
 export function sinceStart(position: number, period: number): string {
   return "기록 시작 후 " + elapsedText((position - 1) * period);

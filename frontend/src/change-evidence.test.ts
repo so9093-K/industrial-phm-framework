@@ -73,7 +73,7 @@ test("the investigation leads with a three-phase rise and measured active power"
 
 test("the final vibration jump needs two adjacent measurements at the actual end", () => {
   const focus = {
-    kind: "vibration", record: {last: 123},
+    kind: "vibration", record: {last: 123, periodSeconds: 60},
     change: {
       feature: "feature.Horizontal_vibration_signals.rms", label: "수평 진동 RMS",
       unit: "g", direction: "up", from: 76, to: 123, usual: {low: 0.6, high: 0.8},
@@ -81,10 +81,11 @@ test("the final vibration jump needs two adjacent measurements at the actual end
     },
   } as Extract<EvidenceFocus, {kind: "vibration"}>;
   assert.deepEqual(investigationFinding(focus), {
-    headline: "진동이 커졌고, 마지막 두 측정 사이에 다시 크게 늘었습니다.",
-    detail: "마지막 두 측정 4.34 g → 7.27 g",
+    headline: "진동이 커졌고, 마지막 측정에서 다시 크게 늘었습니다.",
+    detail: "약 1분 만에 4.34 g → 7.27 g",
     consequence: "이대로 커지면 설비 손상으로 이어질 수 있습니다.",
   });
+  assert.equal(investigationFinding({...focus, record: {...focus.record, periodSeconds: null}})?.detail, "4.34 g → 7.27 g");
   // 두 측정이 이웃하지 않으면 마지막 급변이라 말하지 않고 화면의 기본 문장을 쓴다.
   assert.equal(investigationFinding(focus, [{at: 121, value: 4.34}, {at: 123, value: 7.27}]), null);
 });

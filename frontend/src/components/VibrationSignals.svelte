@@ -7,7 +7,8 @@
   import XAxis from "./XAxis.svelte";
   import {acquisitionAt, elapsedText, measurementLabel, measurementScale} from "../time-axis";
   import {loadAcquisitionOptions, type AcquisitionOptions} from "../acquisition-outlook";
-  import {readAcquisitionTrend, trendChart, type AcquisitionTrend} from "../acquisition-trend";
+  import {readAcquisitionTrend, trendChart, vibrationTrendReadout, type AcquisitionTrend} from "../acquisition-trend";
+  import {investigatedChange} from "../outlook-view";
   import StatusNotice from "./StatusNotice.svelte";
   import {plainLabel} from "../change-story";
   import {measurementLinks} from "../measurement-links";
@@ -83,13 +84,8 @@
   });
 
   exposeAnalysis(() => {
-    if (trendState !== "ready" || !trend?.points.length) return null;
-    const point = chosenPoint ?? latest;
-    return {
-      "진동 특징 추이": trend.label,
-      "조회 범위": `${trend.points[0].ordinal}–${trend.points.at(-1)?.ordinal}번째 측정`,
-      ...(point ? {[chosenPoint ? "선택한 진동 측정" : "마지막 진동 측정"]: measurementLabel(point.ordinal, trend.periodSeconds) + " · " + measure(point.value, trend.unit)} : {}),
-    };
+    if (trendState !== "ready" || !trend) return null;
+    return vibrationTrendReadout(trend, chosen, investigatedChange(location.search, "vibration", trend.feature));
   });
 </script>
 

@@ -1,6 +1,7 @@
 import {currentPlayback, scopedUrl} from "./record-playback.ts";
 /** One stored vibration feature per acquisition (GET /api/v1/acquisition/trend); nothing is fitted. */
-import {yTicks, type Tick} from "./chart-axis.ts";
+import {measure, yTicks, type Tick} from "./chart-axis.ts";
+import {acquisitionAt, acquisitionSpan} from "./time-axis.ts";
 
 export type AcquisitionTrend = {
   assetId: string; sourceId: string; bindingId?: string | null; feature: string; label: string; unit: string | null;
@@ -42,6 +43,49 @@ export async function readAcquisitionTrend(assetId: string, feature: string, sig
     throw new Error("진동 특징 기록을 불러오지 못했습니다.");
   }
   return parseAcquisitionTrend(await response.json() as unknown, assetId, feature);
+}
+
+export function vibrationTrendReadout(trend: AcquisitionTrend, selected: number | null,
+  change: {from: number; to: number} | null): Record<string, string> | null {
+  const {points, unit, periodSeconds, sampled} = trend;
+  const first = points[0], last = points.at(-1);
+  if (!first || !last) return null;
+
+  const when = (ordinal: number) => acquisitionAt(ordinal, periodSeconds);
+  const span = (from: number, to: number) => acquisitionSpan(from, to, periodSeconds);
+  const reading = (point: typeof first) => measure(point.value, unit);
+  const point = points.find(item => item.ordinal === selected);
+  const detail: Record<string, string> = {
+    "진동 신호": trend.label,
+    "조회 범위": span(first.ordinal, last.ordinal),
+    "처음과 마지막 값": reading(first) + " → " + reading(last),
+  };
+
+  if (sampled) detail["그래프에 표시한 값"] = "전체 측정 중 일부를 골라 표시";
+  if (change && first.ordinal < change.from && change.to <= last.ordinal) {
+    const before = points.filter(item => item.ordinal < change.from);
+    const values = before.map(item => item.value);
+    detail["변화 전 값의 범위"] = measure(Math.min(...values), unit) + " ~ " + measure(Math.max(...values), unit);
+    const during = points.filter(item => item.ordinal >= change.from && item.ordinal <= change.to);
+    if (during.length) {
+      const middle = during[Math.floor(during.length / 2)];
+      detail["조사 중인 변화 구간"] = span(change.from, change.to)
+        + " · 구간 중간 " + when(middle.ordinal) + "에 " + reading(middle);
+    }
+  }
+
+  let step: {from: typeof first; to: typeof first; size: number} | null = null;
+  if (!sampled) {
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1], to = points[i];
+      const size = Math.abs(to.value - from.value);
+      if (to.ordinal === from.ordinal + 1 && size > (step?.size ?? 0)) step = {from, to, size};
+    }
+  }
+  if (step) detail["연속한 측정에서 가장 큰 변화"] =
+    span(step.from.ordinal, step.to.ordinal) + " · " + reading(step.from) + " → " + reading(step.to);
+  if (point && point !== last) detail["그래프에서 선택한 점"] = when(point.ordinal) + " · " + reading(point);
+  return detail;
 }
 
 export type TrendChart = {width: number; height: number; low: number; high: number; first: number; last: number;

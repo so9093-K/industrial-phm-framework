@@ -4,6 +4,9 @@
   import {assetOptionLabel, type Snapshot} from "../monitor";
   import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, groupChanges, untilAt,
     type FleetChange, type FleetGroup, type FleetRead, type MonitorDataset} from "../fleet-observation";
+  import {ongoing} from "../fleet-observation";
+  import {historyReach, vibrationReach} from "../criterion-reach";
+  import {monitorUrgency, type ReachFact, type Urgency} from "../monitor-urgency";
   import {quantityName} from "../change-story";
   import {clockText, dayText, yearText} from "../date-format";
   import {elapsedText, measurementScale} from "../time-axis";
@@ -145,11 +148,55 @@
   // 보는 신호: 고른 것, 아니면 모든 줄의 첫 읽기가 끝난 뒤 첫 줄의 묶음. 그 전에는 설비 자신의 묶음으로 읽는다.
   const firstRead = $derived(members.length > 0 && members.every(a => !cards[a.assetId]?.busy && (cards[a.assetId]?.read || cards[a.assetId]?.error)));
 
-  const roster = $derived([...members].sort((a,b) => a.assetId.localeCompare(b.assetId,"ko",{numeric:true})));
+  // 기준(정격 전류·교체 검토 기준)이 있는 설비만 지금 속도로 언제 닿는지 묻는다(전망과 같은 계산). 재생 중에는 묻지 않는다.
+  let facts = $state<Record<string, {key: string; fact: ReachFact | null}>>({});
+  function reachAsk(assetId: string) {
+    const card = cards[assetId], read = card?.read, group = read?.group;
+    const lead = changes.get(assetId)?.change;
+    if (!card || !read || !group || !lead || !lead.up || replay(card) || !ongoing(group, [lead])) return null;
+    if (group.axis === "acquisition" && lead.reviewLimit)
+      return {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "review" as const, series: lead.channel,
+        limit: Number(lead.reviewLimit.value.toPrecision(3)), period: group.periodSeconds};
+    const rated = read.nameplate?.ratedCurrentA;
+    return group.axis === "time" && group.unit === "A" && rated && lead.kind !== "operation"
+      ? {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "rated" as const, series: lead.channel, limit: rated, period: null} : null;
+  }
+  $effect(() => {
+    for (const asset of members) {
+      const ask = reachAsk(asset.assetId);
+      if (!ask || untrack(() => facts[asset.assetId]?.key) === ask.key) continue;
+      facts[asset.assetId] = {key: ask.key, fact: null};
+      const request = new AbortController();
+      const read = ask.kind === "review" ? vibrationReach(asset.assetId, ask.series, ask.limit, request.signal)
+        : historyReach(asset.assetId, ask.series, null, ask.limit, request.signal);
+      void read.then(reach => {
+        if (reach && facts[asset.assetId]?.key === ask.key) facts[asset.assetId] = {key: ask.key, fact: {kind: ask.kind, reach, periodSeconds: ask.period}};
+      }).catch(() => {});
+    }
+  });
+  const urgencies = $derived.by(() => {
+    const out = new Map<string, Urgency>();
+    for (const asset of members) {
+      const card = cards[asset.assetId], read = card?.read, group = read?.group ?? null;
+      if (!read || card?.error) continue;
+      const ask = reachAsk(asset.assetId), held = facts[asset.assetId];
+      const focus = group?.series.find(row => row.key === group.focus) ?? group?.series[0];
+      out.set(asset.assetId, monitorUrgency({group, lead: changes.get(asset.assetId)?.change ?? null, all: replay(card!) ? [] : read.allChanges ?? read.changes,
+        fact: ask && held?.key === ask.key ? held.fact : null, rated: read.nameplate?.ratedCurrentA ?? null,
+        last: focus?.points.at(-1)?.value ?? null, name: shortChange}));
+    }
+    return out;
+  });
+  // 판단이 급한 설비부터: 교체 권장 → 기준 접근(먼저 닿는 것부터) → 변화 이어짐 → 변화 끝남 → 변화 없음.
+  const roster = $derived([...members].sort((a,b) => {
+    const x = urgencies.get(a.assetId), y = urgencies.get(b.assetId);
+    return (x?.rank ?? 9) - (y?.rank ?? 9) || (x?.seconds ?? Infinity) - (y?.seconds ?? Infinity)
+      || a.assetId.localeCompare(b.assetId,"ko",{numeric:true});
+  }));
   const shown = $derived.by(() => {
     const id = dataset && assetSelection[dataset.key];
     const asset = roster.find(item => item.assetId === id);
-    return asset ? {asset, card: cards[asset.assetId]} : firstRead ? rows[0]
+    return asset ? {asset, card: cards[asset.assetId]}
       : roster[0] ? {asset: roster[0], card: cards[roster[0].assetId]} : undefined;
   });
   $effect(() => {
@@ -408,10 +455,11 @@
     <nav class="asset-roster" aria-label="모니터링 설비">
       {#each roster as asset (asset.assetId)}
         {@const change = changes.get(asset.assetId)?.change}
+        {@const urgency = urgencies.get(asset.assetId)}
         {@const card = cards[asset.assetId]}
         <button type="button" aria-pressed={shown?.asset.assetId === asset.assetId} onclick={() => pickAsset(asset.assetId)}>
           <span class="asset-title"><AssetName label={assetOptionLabel(assets,asset.assetId)}/></span>
-          <span class="asset-change">{#if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
+          <span class="asset-change">{#if urgency}<i class={urgency.tone}></i>{urgency.text}{:else if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
           {#if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
           {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
         </button>
@@ -430,6 +478,7 @@
           <MonitorRow {name} flow={asset.flow} read={card.read} {group} found={replay(card) ? card.found : card.read.changes}
             href={card.read.live ? card.read.href : investigationHref(asset.assetId, group, replay(card) ? until : null)}
             activity={pinned ?? changes.get(asset.assetId) ?? null} selected={pinned !== null}
+            urgency={["replace","limit"].includes(urgencies.get(asset.assetId)?.tone ?? "") ? urgencies.get(asset.assetId) : null}
             replaying={replay(card)} {until} analyzed={card.analyzed} readingChanges={card.busy}
             compared={replay(card) ? card.analyzed !== null && card.compared === true : card.read.compared === true}
             analysisFailed={card.error || card.failedAt !== null && card.failedAt === until}
@@ -507,6 +556,8 @@
   .asset-title{font-size:var(--font-small);font-weight:700}
   .asset-change,.asset-roster small{font-size:var(--font-label);color:var(--color-ink-muted)}
   .asset-change i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--color-change-mark)}
+  .asset-change i.replace,.asset-change i.limit{background:var(--color-failure-ink)}.asset-change i.calm{background:var(--color-success-ink,#2e7d4f)}.asset-change i.quiet{background:var(--color-border)}
+  .asset-change:has(i.replace){color:var(--color-failure-ink);font-weight:650}
   .activity-rail{grid-column:-2/-1}
   .rows{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:0;list-style:none;min-width:0;align-content:start}
   .activity-rail{min-width:0}
