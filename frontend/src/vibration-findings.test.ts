@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {parseVibrationFindings, vibrationLinks} from "./vibration-findings.ts";
+import {parseVibrationFindings, reviewLine, vibrationLinks} from "./vibration-findings.ts";
 
 const body = (intervals: unknown[]) => ({schema_version: 1, asset_id: "bearing", first: 1, last: 123, period_seconds: 60,
   judged: 14, features: 14, meaning: "departures-from-the-first-30-percent-not-fault-diagnosis", intervals});
@@ -34,4 +34,12 @@ test("vibration changes read by acquisition number and open the feature at the c
   assert.throws(() => parseVibrationFindings(body([{...change, from: 130}]), "bearing"));
   assert.throws(() => parseVibrationFindings(body([change]), "other"));
   assert.equal(parseVibrationFindings({...body([]), first: null, last: null}, "bearing").first, null);
+});
+
+test("the replacement review line is drawn only once the vibration is at least half way to it", () => {
+  // 베어링 1-1: 비교 기간 최대 0.815 g의 10배 = 8.15 g, 마지막 7.27 g.
+  const limit = {value: 8.153, multiple: 10, highest: 0.8153};
+  assert.deepEqual(reviewLine(limit, "g", [0.7, 3.3, 7.27]), {value: 8.153, label: "교체 검토 기준 8.15 g"});
+  assert.equal(reviewLine(limit, "g", [0.7, 3.3]), null);
+  assert.equal(reviewLine(null, "g", [7.27]), null);
 });

@@ -5,6 +5,7 @@ import {scopeParams, type PlaybackScope} from "./record-playback.ts";
 import {assetTabUrl} from "./routes.ts";
 import {object} from "./writes.ts";
 import {lastJump} from "./change-story.ts";
+import {measure} from "./chart-axis.ts";
 
 export type VibrationChange = {
   reviewKey?:string;
@@ -20,7 +21,10 @@ export type VibrationChange = {
     latest: number | null; state: "higher" | "lower"}[];
   /** 변화 구간 앞 절반과 뒤 절반에 측정값이 각각 움직인 양(측정이 6회 미만이면 없음). */
   halves?: Half[] | null;
+  /** 교체를 검토할 크기의 예시: 비교 기간 최대값(highest)의 multiple배. 커지는 진동 크기(RMS)에만 있다. */
+  reviewLimit?: ReviewLimit | null;
 };
+export type ReviewLimit = {value: number; multiple: number; highest: number};
 export type Half = {from: number; to: number; change: number};
 export type RmsReading = {value: number; reference: number; ratioLabel: string};
 export type VibrationFindings = {
@@ -81,7 +85,21 @@ export function parseVibrationChange(entry: unknown): VibrationChange {
       const half = object(entry);
       if (!half) invalid();
       return {from: whole(half.from), to: whole(half.to), change: finite(half.change)};
-    }) : null};
+    }) : null,
+    reviewLimit: reviewLimit(row.review_limit)};
+}
+
+function reviewLimit(raw: unknown): ReviewLimit | null {
+  const row = object(raw);
+  if (!row) return null;
+  const limit = {value: finite(row.value), multiple: finite(row.multiple), highest: finite(row.highest)};
+  return limit.value > 0 && limit.highest > 0 ? limit : null;
+}
+
+/** 그래프의 교체 검토 기준선: 값이 기준의 절반에 못 미치면 긋지 않는다(정격 전류선과 같은 규칙). */
+export function reviewLine(limit: ReviewLimit | null | undefined, unit: string | null, values: number[]): {value: number; label: string} | null {
+  if (!limit || !values.length || Math.max(...values) < limit.value / 2) return null;
+  return {value: limit.value, label: "교체 검토 기준 " + measure(limit.value, unit)};
 }
 
 export async function readVibrationFindings(assetId: string, signal: AbortSignal, scope: PlaybackScope | null = null): Promise<VibrationFindings> {

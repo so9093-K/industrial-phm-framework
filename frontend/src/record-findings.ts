@@ -163,7 +163,7 @@ export function parseRecordFindings(raw: unknown, assetId: string): RecordFindin
     signals, judged, unchecked: finite(root.unchecked), intervals, count, operation, nameplate: parseNameplate(root.nameplate)};
 }
 
-function parseNameplate(raw: unknown): Nameplate | null {
+export function parseNameplate(raw: unknown): Nameplate | null {
   if (raw === null || raw === undefined) return null;
   const row = object(raw);
   if (!row) invalid();

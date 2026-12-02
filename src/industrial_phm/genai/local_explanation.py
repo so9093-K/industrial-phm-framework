@@ -17,6 +17,10 @@ class AnalysisExplanationError(RuntimeError):
     """Raised when analysis explanation input or generation fails."""
 
 
+class ExplanationProviderUnavailable(AnalysisExplanationError):
+    """Raised when the model server could not be reached or gave no usable reply."""
+
+
 def response_output_text(document: object) -> str:
     """The output text of a Responses API document; anything else is an error."""
     if not isinstance(document, dict):
@@ -53,6 +57,8 @@ class ExplanationProvider:
     # answer its first request (its weights came back from swap), so 45 s turned that first
     # answer into the computed summary every time.
     timeout_seconds: float = 120.0
+    # 이 서버에 닿지 않을 때(꺼져 있거나 응답이 없을 때) 같은 요청을 한 번 더 보낼 서버.
+    fallback: ExplanationProvider | None = None
 
     def __post_init__(self) -> None:
         parsed = urlsplit(self.base_url)
@@ -170,7 +176,25 @@ def complete_chat(
     max_tokens: int,
     tools: dict[str, str] | None = None,
 ) -> tuple[Literal["summary", "tool"], str]:
-    """Read a chat answer or one argument-free analysis request from the offered tools."""
+    """Read a chat answer or one argument-free analysis request from the offered tools.
+
+    When the provider cannot be reached and has a fallback, the fallback answers instead.
+    """
+    try:
+        return _chat(provider, messages, max_tokens=max_tokens, tools=tools)
+    except ExplanationProviderUnavailable:
+        if provider.fallback is None:
+            raise
+        return _chat(provider.fallback, messages, max_tokens=max_tokens, tools=tools)
+
+
+def _chat(
+    provider: ExplanationProvider,
+    messages: list[dict[str, str]],
+    *,
+    max_tokens: int,
+    tools: dict[str, str] | None = None,
+) -> tuple[Literal["summary", "tool"], str]:
     payload: dict[str, object] = {
         "model": provider.model,
         "messages": messages,
@@ -200,7 +224,7 @@ def complete_chat(
         except HTTPError as error:
             if tools and error.code in _UNSUPPORTED:
                 # A provider that declines tools can still answer from the current screen.
-                return complete_chat(provider, messages, max_tokens=max_tokens)
+                return _chat(provider, messages, max_tokens=max_tokens)
             raise
         message = data["choices"][0]["message"] if isinstance(data, dict) else None
         if not isinstance(message, dict):
@@ -232,7 +256,9 @@ def complete_chat(
         TypeError,
         ValueError,
     ) as error:
-        raise AnalysisExplanationError("configured explanation provider unavailable") from error
+        raise ExplanationProviderUnavailable(
+            "configured explanation provider unavailable"
+        ) from error
     if not isinstance(text, str) or not text.strip():
         raise AnalysisExplanationError("empty explanation response")
     return "summary", text.strip()
@@ -245,7 +271,25 @@ def complete_json(
     *,
     max_tokens: int = 1200,
 ) -> object:
-    """One schema-constrained completion; Chat Completions first, Responses as fallback."""
+    """One schema-constrained completion; Chat Completions first, Responses as fallback.
+
+    When the provider cannot be reached and has a fallback, the fallback answers instead.
+    """
+    try:
+        return _json(provider, messages, schema, max_tokens=max_tokens)
+    except ExplanationProviderUnavailable:
+        if provider.fallback is None:
+            raise
+        return _json(provider.fallback, messages, schema, max_tokens=max_tokens)
+
+
+def _json(
+    provider: ExplanationProvider,
+    messages: list[dict[str, str]],
+    schema: dict[str, object],
+    *,
+    max_tokens: int,
+) -> object:
     post = _poster(provider)
 
     named = {"name": "phm_answer", "schema": schema, "strict": True}
@@ -315,7 +359,9 @@ def complete_json(
         TypeError,
         ValueError,
     ) as error:
-        raise AnalysisExplanationError("configured explanation provider unavailable") from error
+        raise ExplanationProviderUnavailable(
+            "configured explanation provider unavailable"
+        ) from error
 
 
 # Status verdicts the product never makes from a stored result; a score under its threshold

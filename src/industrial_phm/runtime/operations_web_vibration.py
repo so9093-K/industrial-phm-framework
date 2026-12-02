@@ -237,8 +237,11 @@ def acquisition_findings(
         change["review_key"] = hashlib.sha256(
             json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest()
-    for change, pace in zip(body["intervals"], halves, strict=True):
+    for change, item, pace in zip(body["intervals"], found["intervals"], halves, strict=True):
         change["halves"] = pace
+        # 교체를 검토할 크기의 예시: 비교 기간 최대값의 10배(수명시험이 고장으로 본 배수를 진동
+        # 크기(RMS)에 적용). 사람이 판단에 쓰는 기준선이라 변화의 식별(review_key)에는 넣지 않는다.
+        change["review_limit"] = _review_limit(series[item["channel"]], item)
         # Current readings describe the replay position, not the identity of a saved change.
         for related in change["related"]:
             related["latest"] = series[related["feature"]][-1][2]
@@ -264,3 +267,21 @@ def _halves(
         {"from": inside[0][0], "to": middle[0], "change": middle[1] - inside[0][1]},
         {"from": middle[0], "to": inside[-1][0], "change": inside[-1][1] - middle[1]},
     ]
+
+
+# 수명시험(XJTU-SY)은 진폭이 정상 구간 최대의 10배를 넘으면 고장으로 보고 시험을 멈췄다.
+_REVIEW_MULTIPLE = 10
+
+
+def _review_limit(
+    values: list[tuple[datetime, datetime, float]], item: dict[str, Any]
+) -> dict[str, float] | None:
+    """An example replacement-review level for a rising RMS: 10 x its comparison maximum."""
+    if not item["channel"].endswith(".rms") or item["direction"] != "up":
+        return None
+    start, end = item["baseline"]["from"], item["baseline"]["to"]
+    before = [value for position, _, value in values if start <= position < end]
+    if not before or max(before) <= 0:
+        return None
+    highest = max(before)
+    return {"value": _REVIEW_MULTIPLE * highest, "multiple": _REVIEW_MULTIPLE, "highest": highest}
