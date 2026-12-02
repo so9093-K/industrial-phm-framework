@@ -176,7 +176,7 @@
   .ahead-zone{fill:var(--color-ink-muted);opacity:.06}
   .ahead{stroke:var(--color-failure-ink);stroke-width:2;stroke-dasharray:2 4;stroke-linecap:round;vector-effect:non-scaling-stroke}
   .ahead-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--color-failure-ink);pointer-events:none}
-  .ahead-label{position:absolute;transform:translate(-6px,6px);padding:1px 5px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
+  .ahead-label{position:absolute;transform:translate(-6px,calc(-100% - 6px));padding:1px 5px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
   .limit-label{position:absolute;left:6px;transform:translateY(-120%);padding:0 4px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
   .weekend-label{position:absolute;top:2px;transform:translateX(-50%);padding:0 3px;background:#eef2f7;white-space:nowrap;color:var(--color-ink-muted);font-size:var(--font-label);pointer-events:none}
   .change{fill:var(--color-change-fill)}

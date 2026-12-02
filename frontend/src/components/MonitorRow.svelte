@@ -13,8 +13,10 @@
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
   import type {Urgency} from "../monitor-urgency";
+  import type {CriterionReach} from "../criterion-reach";
+  import {reviewLine} from "../vibration-findings";
 
-  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, otherChanges = [], urgency = null, onQuestion, onPoint, onPause}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, otherChanges = [], urgency = null, reach = null, onQuestion, onPoint, onPause}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
     /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
     found?: FleetChange[];
@@ -26,6 +28,8 @@
     otherChanges?: {label: string; href: string}[];
     /** 목록과 같은 판단 줄(교체 권장·기준까지 남은 때). 기준에 다가갈 때만 받는다. */
     urgency?: Urgency | null;
+    /** 지금 속도로 기준(정격 전류·교체 검토 기준)에 닿는 때: 요약 화면처럼 기록 끝에서 기준선까지 점선으로 잇는다. */
+    reach?: CriterionReach | null;
     onQuestion: (activity: ChangeActivity, point: MonitorChatPoint | null) => void;
     onPoint: (point: MonitorChatPoint | null) => void;
     onPause: () => void} = $props();
@@ -75,7 +79,11 @@
   // 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라 기준선으로 긋지 않는다.
   const shownBefore = $derived(lead?.kind === "operation" ? null : now?.reference ?? lead?.before ?? null);
   // 정격 전류: 그래프에 선으로 긋고, 값이 변한 전류는 마지막 값이 정격의 몇 %인지 적는다.
-  const rated = $derived(ratedLine(read.nameplate, group.unit, series.flatMap(row => row.points.map(point => point.value))));
+  const rated = $derived(ratedLine(read.nameplate, group.unit, series.flatMap(row => row.points.map(point => point.value)))
+    ?? reviewLine(lead?.reviewLimit, group.unit, series.flatMap(row => row.points.map(point => point.value))));
+  // 닿는 때가 보이는 기간의 절반 안이면 그때까지 가로축을 늘려 그린다(요약 화면과 같은 규칙). 재생 중에는 그리지 않는다.
+  const reachShown = $derived(reach && !replaying && reach.at > hi && reach.at - hi <= (hi - lo) / 2 ? reach : null);
+  const shownHi = $derived(reachShown ? reachShown.at + (reachShown.at - lo) * 0.03 : hi);
   const ratedNote = $derived.by(() => {
     const plate = read.nameplate, last = lead && lead.kind !== "operation" ? series.find(row => row.key === lead.key)?.points.at(-1) : undefined;
     // 정격과의 거리는 전류가 오를 때의 일이다. 줄어든 변화에 붙이면 평소로 돌아온 마지막 값을 정격과 견주게 된다.
@@ -199,8 +207,8 @@
           </div>
           <div class="finding-actions">
             <a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause}
-              aria-label={name + " " + findingSubject + (continuing ? " 우선 확인" : " 변화 조사")}>
-              {findingSubject} {continuing ? "우선 확인" : "변화 조사"} →
+              aria-label={name + " " + findingSubject + " 변화 조사"}>
+              {findingSubject} 변화 조사 →
             </a>
             {#if activity?.question}
               <button type="button" class="ui-button ai" onclick={() => onQuestion(activity!, chatPoint(picked))}>
@@ -217,7 +225,7 @@
     <div class="plot-area">
       <div class="plot-title">
         <h2>{plotName}{group.unit ? " · " + group.unit : ""}</h2>
-        {#if rms || phases}<span class="plot-caption">{rms ? "센서가 잰 가로·세로 방향의 흔들림" : "R·S·T 각 상에서 잰 전압"}</span>{/if}
+
         {#if guide}<details class="measurement-guide"><summary aria-label={plotName + " 측정 설명"}>측정 설명</summary>
           <p>{guide}</p></details>{/if}
         <div class="reading">
@@ -245,18 +253,19 @@
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
-      <TrendChart weekends limit={rated} group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+      <TrendChart weekends limit={rated} ahead={reachShown ? {from: {x: reachShown.last, value: reachShown.lastValue}, to: {x: reachShown.at, value: reachShown.value}, label: reachShown.place + " 도달"} : null}
+        group={plotGroup} series={plotSeries} {lo} hi={shownHi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
         height={mainHeight} axis={!companion && !showLane} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation && showLane}
         <p class="load-label lane-label"><span>부하(전류)</span>
           {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{legendName(operation, band)}</span>{/if}{/each}
           {#if operationMarks.length}<span><i class="mark-key"></i>부하가 비교 기간과 다른 날</span>{/if}</p>
-        <OperationLane {operation} {lo} {hi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
+        <OperationLane {operation} {lo} hi={shownHi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}
         <p class="load-label">{measurementName(companion.label)}</p>
-        <TrendChart weekends group={companion} series={load} {lo} {hi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
+        <TrendChart weekends group={companion} series={load} {lo} hi={shownHi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
           formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {/if}
@@ -327,7 +336,6 @@
   .plot-area :global(.plotted) { grid-template-columns:44px minmax(0,1fr); }
   .plot-title { position:relative; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; margin:0 0 5px; }
   .plot-title h2 { margin:0; font-size:var(--font-small); }
-  .plot-caption { color:var(--color-ink-muted); font-size:var(--font-label); }
   .measurement-guide { font-size:var(--font-label); color:var(--color-action); }
   .measurement-guide summary { cursor:pointer; }
   .measurement-guide p { position:absolute; z-index:2; inset-block-start:100%; inset-inline-start:0; box-sizing:border-box; width:min(20rem, 100%); margin:6px 0 0; padding:10px 12px;

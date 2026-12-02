@@ -1,5 +1,6 @@
 /** A bounded view of committed measurements, independent of the ingestion protocol. */
 import {originParams} from "./observation-context.ts";
+import {relationCompanion} from "./record-findings.ts";
 import {parseTrend,phaseSiblings, type HistoryTrend, type HistoryStream, type TrendWindow} from "./history.ts";
 import {object} from "./writes.ts";
 import {assetTabUrl} from "./routes.ts";
@@ -81,7 +82,12 @@ export function observationLink(assetId:string,channel:string,stream:HistoryStre
   const params={...originParams(assetId,stream.sourceId,stream.pointId,channel,window,selection),...windowParams(window,selection),...focusParams({source:stream.sourceId,point:stream.pointId,interpretation:meaning}),
     ...(periods?periodParams(periods,reference?"observation":"signal"):{}),observation_view:"recent",observation_follow:"paused",
     summary_change:JSON.stringify(["history",streamKey(stream)+":"+channel,new Date(selection.from).toISOString(),new Date(selection.to).toISOString()]),summary_kind:"history",summary_label:label};
-  if(method==="relation"){url.searchParams.set("relation_x",channel);const other=phaseSiblings(stream.channels,channel)[0]??stream.channels.find(id=>id!==channel);if(other)url.searchParams.set("relation_y",other);}
+  if(method==="relation"){url.searchParams.set("relation_x",channel);
+    // 같은 종류(다른 상 전류)보다 같은 상의 유효전력·전압과 견줘야 관계가 무엇을 말한다.
+    const unitOf=(id:string)=>/전류(?!고조파)/u.test(id)?"A":null;
+    const other=relationCompanion({channel,unit:unitOf(channel)},stream.channels.filter(id=>id!==channel).map(id=>({channel:id,unit:unitOf(id)})))?.channel
+      ??phaseSiblings(stream.channels,channel)[0]??stream.channels.find(id=>id!==channel);
+    if(other)url.searchParams.set("relation_y",other);}
   for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
   return url.pathname+url.search;
 }

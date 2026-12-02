@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, nameplateText, parseRecordFindings, ratedLine, sharesText, shiftText, unjudgedText, type CheckedSignal} from "./record-findings.ts";
+import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, nameplateText, parseRecordFindings, ratedLine, sharesText, shiftText, unjudgedText, type CheckedSignal, relationCompanion} from "./record-findings.ts";
 
 const body = () => ({
   schema_version: 1, asset_id: "comp", meaning: "departures-from-the-first-30-percent-not-fault-diagnosis",
@@ -212,4 +212,14 @@ test("a nameplate reads as one line and draws the rated current only when the cu
   assert.equal(ratedLine({...plate, ratedCurrentA: 130}, "A", [30, 64]), null);
   assert.equal(ratedLine(plate, "V", [380]), null);
   assert.equal(ratedLine(null, "A", [295]), null);
+});
+
+test("a current change is related to its own phase's power or voltage, never to another current", () => {
+  // 공기압축기 5650: T상전류와 함께 달라진 신호.
+  const related = [{channel: "R상전류", unit: "A"}, {channel: "S상전류", unit: "A"}, {channel: "T상전압", unit: "V"},
+    {channel: "T상유효전력", unit: "W"}, {channel: "T상역률", unit: null}];
+  assert.equal(relationCompanion({channel: "T상전류", unit: "A"}, related)?.channel, "T상유효전력");
+  assert.equal(relationCompanion({channel: "T상전류", unit: "A"}, related.filter(row => row.unit !== "W"))?.channel, "T상전압");
+  assert.equal(relationCompanion({channel: "전류평균", unit: "A"}, related)?.channel, "T상전압");
+  assert.equal(relationCompanion({channel: "R상전압", unit: "V"}, related), undefined);
 });

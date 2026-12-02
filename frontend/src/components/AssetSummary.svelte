@@ -31,7 +31,7 @@
   import {assetTabUrl, summarySelectionUrl} from "../routes";
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
-  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings} from "../record-findings";
+  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
   import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
@@ -144,7 +144,8 @@
           if(signal.searchParams.has(name))target.searchParams.set(name,signal.searchParams.get(name)!);
       }
       target.searchParams.set("relation_x",item.channel);
-      const other=item.related.find(row=>row.state!=="within")??item.related[0];
+      // 관계 화면에 넘길 짝은 관련 분석 링크와 같은 규칙(전류면 같은 상의 유효전력·전압)으로 고른다.
+      const other=relationCompanion(item,item.related)??item.related.find(row=>row.state!=="within")??item.related[0];
       if(other)target.searchParams.set("relation_y",other.channel);
       key=historyKey(item);
     } else if(pick.kind==="vibration"&&measured?.intervals[pick.index]) {

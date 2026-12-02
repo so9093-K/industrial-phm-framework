@@ -101,7 +101,7 @@
     message="저장된 기록의 신호와 기간을 불러오지 못해 모델 만들기를 보여 줄 수 없습니다."
     actionLabel="다시 불러오기" onAction={readStreams} />
 {:else if stream}
-  <details class="build" open={!hasModel}>
+  <details class="build">
     <summary>{hasModel ? "이 설비 데이터로 다른 모델 만들기" : "이 설비 데이터로 모델 만들기"}</summary>
     <p class="context">평소 운전이 담긴 기간과 신호를 선택하세요. 이후 측정이 그때와 얼마나 다른지 점수로 볼 수 있습니다.</p>
     {#if streams.length > 1}
