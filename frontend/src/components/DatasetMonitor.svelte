@@ -185,7 +185,14 @@
 
   const stored = $derived(rows.flatMap(row => row.card?.read?.group && !row.card.read.live ? [row.card.read.group] : []));
   const shared = $derived(sharedSpan(stored));
-  const replay = (card: Card | undefined) => fraction !== null && !!card?.read?.group && !card.read.live;
+  // 재생 위치가 그 설비 기록의 끝에 닿으면 전체 기록과 같은 화면이다. 끝에서도 재생 중의 판정(그 카드
+  // 신호만 다시 본 결과)을 쓰면 공기압축기 1306이 '부하가 줄었습니다' 대신 일요일 10시간의 전류로 시작했다.
+  const replay = (card: Card | undefined) => {
+    const group = card?.read?.group;
+    if (fraction === null || !group || card.read!.live) return false;
+    const until = untilAt(group, fraction, shared);
+    return until === null || until < group.record.to;
+  };
   function untilOf(card: Card): number | null {
     const group = card.read!.group!;
     return replay(card) ? untilAt(group, fraction!, shared) : group.record.to;
