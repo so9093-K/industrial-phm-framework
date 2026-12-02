@@ -1,0 +1,62 @@
+/** 요약 화면이 판단에 쓰는 한 가지: 지금 속도로 기준(정격 전류·교체 검토 기준)에 언제 닿는가.
+ * 전망 화면과 같은 요청·같은 읽기로 계산해, 두 화면이 같은 시점을 말한다. */
+import {loadOptions, loadPaired, suggestedHorizon, type Horizon} from "./projections.ts";
+import {loadAcquisitionOptions, loadAcquisitionPair} from "./acquisition-outlook.ts";
+import {worseThanPersistence} from "./forecast-fit.ts";
+import {reachReading, reachSummary} from "./outlook-view.ts";
+import {acquisitionAt, acquisitionCount} from "./time-axis.ts";
+import {clockText, dayText, KST_OFFSET_MS} from "./date-format.ts";
+import {measure} from "./chart-axis.ts";
+
+/** at: 닿는 때(시계열은 ms, 진동은 측정 순번). when: '약 1.8일 뒤'. lead: '최근 10분 속도가 이어지면 ' 같은 조건. place: 닿는 때를 부르는 말. */
+export type CriterionReach = {at: number; value: number; last: number; lastValue: number; when: string; lead: string; place: string};
+
+/** 판단을 가르는 한 줄: 언제 기준에 닿고 얼마나 남았는가.
+ * '이대로 오르면 약 1.8일 뒤, 2월 5일(금) 18시쯤 정격 전류 약 300 A에 닿습니다. 남은 여유는 41 A입니다.' */
+export function criterionSentence(reach: CriterionReach, name: string, unit: string | null, rising = "이대로 오르면 "): string {
+  if (reach.when === "이미 넘음") return "이미 " + name + "를 넘었습니다.";
+  return (reach.lead || rising) + reach.when + ", " + reach.place + " " + name + "에 닿습니다. 남은 여유는 "
+    + measure(reach.value - reach.lastValue, unit, 2) + "입니다.";
+}
+
+const offsetOf = (reach: {state: string; expected: number | null; earliest: number | null} | null | undefined) =>
+  !reach ? null : reach.state === "expected" ? reach.expected : reach.state === "possible" ? reach.earliest : null;
+
+/** 시계열 신호(공기압축기 전류)가 기준에 닿는 때. 전망 화면처럼 기본 설정 예측(current)으로 읽는다. */
+export async function historyReach(assetId: string, channel: string, recordKey: string | null, limit: number,
+  signal: AbortSignal): Promise<CriterionReach | null> {
+  const options = await loadOptions(assetId, signal, {channel, trainingPoints: null, ...(recordKey ? {recordKey} : {}), focus: null});
+  const record = options.records?.find(row => row.key === options.recordKey);
+  const length = record ? (Date.parse(record.record.to) - Date.parse(record.record.from)) / 1000 : null;
+  const horizon = suggestedHorizon(options.horizons, length)
+    ?? (["1h", "24h", "7d", "30d"] as Horizon[]).find(key => options.horizons[key] === null);
+  if (!horizon) return null;
+  const projection = await loadPaired(assetId, channel, horizon, {direction: "upper", management: limit, end: null}, signal, undefined, options.recordKey);
+  const current = projection.scenarios.find(item => item.id === "current") ?? projection.scenarios[0];
+  const offset = offsetOf(current?.management);
+  const last = Date.parse(projection.record.last), lastValue = projection.history?.at(-1)?.value;
+  if (offset === null || !Number.isFinite(offset) || lastValue === undefined) return null;
+  const at = last + offset * 1000;
+  return {at, value: limit, last, lastValue, when: reachSummary(current?.management, "time", null, clockText, last, null).headline,
+    lead: "", place: dayText(at, true) + " " + new Date(at + KST_OFFSET_MS).getUTCHours() + "시쯤"};
+}
+
+/** 진동 특징(베어링 RMS)이 기준에 닿는 때. 전망 화면처럼 예측이 단순 지속보다 못하면 최근 속도로 읽는다. */
+export async function vibrationReach(assetId: string, feature: string, limit: number,
+  signal: AbortSignal): Promise<CriterionReach | null> {
+  const options = await loadAcquisitionOptions(assetId, signal);
+  const own = options?.features.find(item => item.id === feature && item.countForecast);
+  if (!options || !own) return null;
+  const count = Math.min(30, Math.max(1, Math.floor(own.validPoints / 2)));
+  const projection = await loadAcquisitionPair(options, feature, count, null, {direction: "upper", management: limit, end: null}, signal);
+  const reading = reachReading(projection.scenarios, "management", worseThanPersistence(projection.checks?.[0]));
+  const offset = offsetOf(reading?.management);
+  const lastValue = projection.history.at(-1)?.value;
+  if (offset === null || !Number.isFinite(offset) || lastValue === undefined) return null;
+  const period = projection.timeBasis === "ordinal" ? null : projection.effectivePeriod;
+  const last = projection.record.last, at = last + offset;
+  const lead = reading?.id === "linear" && projection.evolution ? "최근 " + acquisitionCount(projection.evolution.ratePoints, period) + " 속도가 이어지면 " : "";
+  return {at, value: limit, last, lastValue, lead,
+    when: reachSummary(reading?.management, "acquisition", period, x => acquisitionAt(Math.round(x), period), last, null).headline,
+    place: acquisitionAt(Math.round(at), period).replace(/^기록 시작 후 /, "") + "쯤"};
+}

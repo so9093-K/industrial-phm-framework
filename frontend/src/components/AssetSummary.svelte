@@ -20,6 +20,7 @@
   import {readVibrationFindings, vibrationLinks, type VibrationFindings as VibrationRecord} from "../vibration-findings";
   import {publicSourceInfo} from "../operations-status";
   import {investigationFinding, type EvidenceFocus} from "../change-evidence";
+  import {criterionSentence, historyReach, vibrationReach, type CriterionReach} from "../criterion-reach";
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
@@ -387,11 +388,46 @@
       return {kind: "vibration", change: measured.intervals[shown.index], record: measured};
     return null;
   });
-  const leadFinding = $derived.by(() => {
+  const baseFinding = $derived.by(() => {
     const shown = evidenceFocus;
     if (!shown) return null;
     const trace = shown.kind === "vibration" ? traces[shown.change.feature]?.map(point => ({at:point.x,value:point.value})) : undefined;
     return investigationFinding(shown,trace);
+  });
+  // 판단을 가르는 것: 지금 속도로 기준(정격 전류·교체 검토 기준)에 언제 닿고, 얼마나 남았는가. 전망 화면과 같은 계산이다.
+  // 재생 중에는 기록 전체로 계산하는 전망과 맞지 않아 묻지 않는다.
+  const criterionAsk = $derived.by(() => {
+    const shown = evidenceFocus;
+    if (!shown || scope || !baseFinding?.consequence) return null;
+    if (shown.kind === "vibration") {
+      const limit = shown.change.reviewLimit;
+      return limit ? {key: "v:" + shown.change.feature + ":" + limit.value, kind: "vibration" as const, series: shown.change.feature, record: null,
+        limit: Number(limit.value.toPrecision(3)), unit: shown.change.unit, name: "교체 검토 기준 " + measure(Number(limit.value.toPrecision(3)), shown.change.unit)} : null;
+    }
+    const rated = shown.record.nameplate?.ratedCurrentA;
+    return rated ? {key: "h:" + shown.item.channel + ":" + (shown.item.context?.key ?? "") + ":" + rated, kind: "history" as const, series: shown.item.channel,
+      record: shown.item.context?.key ?? null, limit: rated, unit: "A", name: "정격 전류 약 " + rated + " A"} : null;
+  });
+  let criterion = $state.raw<{key: string; reach: CriterionReach} | null>(null);
+  let asked = "";
+  $effect(() => {
+    const ask = criterionAsk;
+    if (!ask) { asked = ""; criterion = null; return; }
+    if (asked === ask.key) return;
+    asked = ask.key; criterion = null;
+    const request = new AbortController();
+    let done = false;
+    const read = ask.kind === "vibration" ? vibrationReach(assetId, ask.series, ask.limit, request.signal)
+      : historyReach(assetId, ask.series, ask.record, ask.limit, request.signal);
+    void read.then(reach => { done = true; if (!request.signal.aborted && reach) criterion = {key: ask.key, reach}; })
+      .catch(() => { done = true; });
+    return () => { if (!done) { request.abort(); asked = ""; } };
+  });
+  const shownReach = $derived(criterion && criterionAsk && criterion.key === criterionAsk.key ? criterion.reach : null);
+  const leadFinding = $derived.by(() => {
+    const finding = baseFinding, reach = shownReach, ask = criterionAsk;
+    if (!finding || !reach || !ask) return finding;
+    return {...finding, consequence: criterionSentence(reach, ask.name, ask.unit, ask.kind === "vibration" ? "이대로 커지면 " : "이대로 오르면 ")};
   });
   // 공기압축기의 부하가 줄어든 운전 방식 변화(1337: 높은 부하 운전 64% → 15%).
   const lighterLoad = $derived(evidenceFocus?.kind === "history" && evidenceFocus.item.kind === "operation"
@@ -505,7 +541,7 @@
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
     <AssetTimeline finding={leadFinding} context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
-      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} reviewLimit={evidenceFocus?.kind === "vibration" ? evidenceFocus.change.reviewLimit ?? null : null} load={timelineLoad}
+      episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} reviewLimit={evidenceFocus?.kind === "vibration" ? evidenceFocus.change.reviewLimit ?? null : null} ahead={shownReach} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}
       onFocus={key => { const item = items.find(row => row.key === key); if (item) selectChange(item.pick); }} />
