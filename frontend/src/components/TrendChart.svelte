@@ -127,7 +127,8 @@
       {#each shown as change (change.key + change.from)}{#if change.from >= lo}<span class="mark" style:left={pct(change.from) + "%"}></span>{/if}{/each}
       {#if limit}<span class="limit-label" style:top={y(limit.value) / height * 100 + "%"}>{limit.label}</span>{/if}
       <!-- 낮은 보조 그래프에는 이름을 적지 않는다. 같은 시간축의 주 그래프가 적는다. -->
-      {#if height >= 120}{#each weekendRanges as weekend (weekend.from)}{#if pct(weekend.to) - pct(weekend.from) >= 4}
+      {#if height >= 120}{#each weekendRanges as weekend (weekend.from)}{#if pct(weekend.to) - pct(weekend.from) >= 4
+        && !shown.some(change => change.from >= lo && Math.abs(pct(change.from) - (pct(weekend.from) + pct(weekend.to)) / 2) < 3)}
         <span class="weekend-label" style:left={(pct(weekend.from) + pct(weekend.to)) / 2 + "%"}>주말</span>{/if}{/each}{/if}
       <!-- 커지는 변화는 앞 절반 값을 위에, 뒤 절반 값을 아래에 적는다(앞에서 낮고 뒤에서 높은 선을 가리지 않게). 작아지는 변화는 반대. -->
       {#if paced}{#each paced as half, i (half.from)}
@@ -163,7 +164,7 @@
   .weekend{fill:#eef2f7}
   .limit{stroke:var(--color-failure-ink);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
   .limit-label{position:absolute;left:6px;transform:translateY(-120%);padding:0 4px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
-  .weekend-label{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap;color:var(--color-ink-muted);font-size:var(--font-label);pointer-events:none}
+  .weekend-label{position:absolute;top:2px;transform:translateX(-50%);padding:0 3px;background:#eef2f7;white-space:nowrap;color:var(--color-ink-muted);font-size:var(--font-label);pointer-events:none}
   .change{fill:var(--color-change-fill)}
   .change.other{fill:none;stroke:var(--color-change-mark);stroke-width:1;stroke-dasharray:3 2;vector-effect:non-scaling-stroke}
   .change.pinned{stroke:var(--color-change-line);stroke-width:1.5;vector-effect:non-scaling-stroke;fill:color-mix(in srgb,var(--color-change-fill) 86%,var(--color-change-line))}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {untrack} from "svelte";
-  import {clockText, dateLabel, dayText} from "../date-format";
+  import {clockText, dayText, yearText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
   import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
@@ -74,7 +74,8 @@
   const rated = $derived(ratedLine(read.nameplate, group.unit, series.flatMap(row => row.points.map(point => point.value))));
   const ratedNote = $derived.by(() => {
     const plate = read.nameplate, last = lead && lead.kind !== "operation" ? series.find(row => row.key === lead.key)?.points.at(-1) : undefined;
-    if (!plate?.ratedCurrentA || group.unit !== "A" || !last) return null;
+    // 정격과의 거리는 전류가 오를 때의 일이다. 줄어든 변화에 붙이면 평소로 돌아온 마지막 값을 정격과 견주게 된다.
+    if (!plate?.ratedCurrentA || group.unit !== "A" || !last || !lead?.up) return null;
     return "마지막 값 " + measure(last.value, "A", 3) + " · 정격 전류 약 " + plate.ratedCurrentA + " A의 " + Math.round(100 * last.value / plate.ratedCurrentA) + "%";
   });
   const shownAfter = $derived(now?.value ?? lead?.after ?? null);
@@ -120,9 +121,18 @@
   const loadHeight = $derived(companion ? Math.max(42, plotHeight - mainHeight - 20) : 0);
   const loadPoint = $derived(readAt !== null && load[0] ? pointInBucket(load[0].points, readAt, companion?.bucketMs ?? null) : null);
   const distinctLines = $derived(group.axis === "time" && series.length === 3);
+  // 부하 띠: 운전 단계가 하나뿐이고 바뀐 날도 평소 멈추는 때도 없으면 띠가 말할 것이 없다(머리의 '부하'로 충분).
+  const showLane = $derived(!!operation && (operation.levels.length > 1 || operationMarks.length > 0 || !!operation.usualStops));
+  // 기록 끝까지 이어지는 변화는 시작만 말한다. 끝은 그래프의 오른쪽 끝이다.
+  const rangeText = $derived(!lead ? "" : continuing && group.axis === "time"
+    ? lead.kind === "operation" ? dayText(lead.from, true) + "부터 · " + Math.round((lead.to - lead.from) / 86_400_000) + "일"
+      : clockText(lead.from) + "부터"
+    : changeRange(lead, group.axis, group.periodSeconds));
   const onsetLink = $derived.by(() => {
     if (!lead || !activity || lead.from < lo || lead.from > hi || !series.some(row => row.points.length)) return undefined;
-    const text = vibrationChange ? acquisitionAt(lead.from, group.periodSeconds) + "부터" : undefined;
+    // 시작 표시는 언제부터인지 말한다: 진동은 경과 시간, 전력은 날짜('1월 29일부터').
+    const text = vibrationChange ? acquisitionAt(lead.from, group.periodSeconds) + "부터"
+      : group.axis === "time" ? dayText(lead.from) + "부터" : undefined;
     return {href: activity.href, label: text ? `${text} 변화 조사 · ${name}` : name + " 특이사항 상세",
       title: short(lead.from) + "부터의 특이사항", text, onOpen: onPause};
   });
@@ -145,7 +155,6 @@
       <header class="equipment-head">
         <div class="title"><a class="name" href={activity?.href ?? href} onclick={onPause}><AssetName label={name}/></a>
           {#if role || read.live}<span class="kind">{[role, read.live ? flowLabel(flow) : null].filter(Boolean).join(" · ")}</span>{/if}</div>
-        {#if !read.live}<span class="kind">저장 기록{group.axis === "time" ? " · 마지막 측정 " + dateLabel(group.record.to) : ""}</span>{/if}
         {#if read.nameplate}<span class="kind">{nameplateText(read.nameplate)}</span>{/if}
       </header>
       {#if lead}
@@ -169,7 +178,7 @@
                   <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
                 {/if}
                 <small>
-                  {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{changeRange(lead, group.axis, group.periodSeconds)}
+                  {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{rangeText}
                 </small>
               </span>
               {#if ratedNote}<small class="change-note">{ratedNote}</small>
@@ -207,7 +216,7 @@
           {#if stamp !== null}
             <span>{group.axis === "time" ? (cursor === null ? "마지막 값" : "선택 시점")
               : (cursor === null ? "마지막 측정" : "선택 측정")}</span>
-            <span class="stamp">{short(stamp)}</span>
+            <span class="stamp">{!read.live && group.axis === "time" && cursor === null ? yearText(stamp) + " " : ""}{short(stamp)}</span>
           {:else}<span>표시할 측정 없음</span>{/if}
           {#if picked !== null}<button type="button" class="clear-pick" onclick={() => pick(null)}>선택 해제</button>{/if}
         </div>
@@ -229,9 +238,9 @@
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
       <TrendChart weekends limit={rated} group={plotGroup} series={plotSeries} {lo} {hi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
-        height={mainHeight} axis={!companion} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
+        height={mainHeight} axis={!companion && !showLane} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
-      {#if operation}
+      {#if operation && showLane}
         <p class="load-label lane-label"><span>부하(전류)</span>
           {#each levelColors(operation.levels.length) as color, band (band)}{#if band > 0 || operation.timeline.some(row => row.counts[0] > 0)}<span><i style:background={color}></i>{legendName(operation, band)}</span>{/if}{/each}
           {#if operationMarks.length}<span><i class="mark-key"></i>부하가 비교 기간과 다른 날</span>{/if}</p>

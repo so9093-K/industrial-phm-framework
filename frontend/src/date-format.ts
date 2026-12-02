@@ -50,6 +50,11 @@ export function dayText(at: DateInput, weekday = false): string {
     weekday: weekday ? "short" : undefined}).replace(" (", "(");
 }
 
+/** 서울 날짜의 연도: '2021년'. 저장된 기록은 언제의 기록인지 연도가 있어야 읽힌다. */
+export function yearText(at: DateInput): string {
+  return render(at, "year", {timeZone: SEOUL, year: "numeric"});
+}
+
 /** A moment in a record, written the same way on every screen: '10월 22일(목) 23:59'. */
 export function clockText(at: DateInput | null, precision: Precision = "minute"): string {
   if (at === null) return "기록 없음";
