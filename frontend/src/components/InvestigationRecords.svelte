@@ -275,7 +275,7 @@
 
 <style>
   .asset { display: grid; gap: var(--space-1); max-width: 360px; margin-block: var(--space-4); font-size: var(--font-small); font-weight: 700; }
-  select { font: inherit; font-weight: 400; min-height: 40px; padding: var(--space-2) var(--space-3);
+  select { font: inherit; font-size: var(--font-small); font-weight: 400; min-height: var(--control-height); padding: 0 var(--space-3);
     border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
   section { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   h2 { margin: 0; }

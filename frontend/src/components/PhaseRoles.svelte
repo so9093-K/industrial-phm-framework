@@ -41,7 +41,7 @@
   .context { color: var(--color-ink-muted); font-size: var(--font-small); margin: 0; overflow-wrap: anywhere; }
   .role { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
   .field { display: grid; gap: var(--space-1); font-weight: 650; font-size: var(--font-small); min-width: 0; }
-  select, input { min-width: 0; width: 100%; padding: var(--space-2) var(--space-3); color: var(--color-ink);
-    background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); font: inherit; font-weight: 400; }
+  select, input { min-width: 0; width: 100%; padding: 0 var(--space-3); color: var(--color-ink);
+    background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); font: inherit; font-size: var(--font-small); font-weight: 400; }
   @media (max-width: 640px) { .role { grid-template-columns: minmax(0, 1fr); } }
 </style>

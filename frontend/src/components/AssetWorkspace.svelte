@@ -169,12 +169,16 @@
     }).catch(() => {if (!request.signal.aborted && !background) capabilityState = "failed";});
   }
   function reloadData(background=false) {
+    // 1분마다 다시 읽을 때 처음 읽기가 아직 끝나지 않았으면 그것을 끊지 않는다. 끊으면 화면이 그만큼 늦게 뜬다.
+    if (background && dataRequest && !dataRequest.signal.aborted && dataState === "loading") return;
     dataRequest?.abort();
     const request = new AbortController(); dataRequest = request;
     if(!background){data = null; dataState = "loading";}
     void readAssetData(asset.assetId, request.signal).then((value) => {
       if (request.signal.aborted) return;
-      data = value; dataState = "ready";
+      // 같은 내용이면 그대로 둔다: 새 객체로 바꾸면 요약이 처음부터 다시 읽혀 그래프가 1분마다 깜박였다.
+      if (!(background && dataState === "ready" && JSON.stringify(value) === JSON.stringify(data))) data = value;
+      dataState = "ready";
     }).catch(() => { if (!request.signal.aborted&&!background) dataState = "failed"; });
   }
   // 목록을 주기적으로 다시 읽으면 asset·route가 새 객체로 들어온다. 탭 이름(문자열)이 바뀔 때만 다시 읽어야
@@ -325,7 +329,7 @@
   .analysis-view-body.with-chat{grid-template-columns:minmax(0,1fr) clamp(280px,23%,360px);align-items:start}
   .analysis-main{min-width:0;display:grid;gap:var(--space-3)}
   .analysis-chat{position:sticky;top:16px;height:clamp(380px,calc(100dvh - 240px),680px);min-width:0}
-  .ai-toggle{margin-left:var(--space-2);align-self:center;display:inline-flex;align-items:center;gap:6px;min-height:0;height:32px;padding:0 12px;font-size:var(--font-label);font-weight:650;color:var(--color-action)}
+  .ai-toggle{margin-left:var(--space-2);align-self:center;font-weight:650;color:var(--color-action)}
   .ai-toggle[aria-expanded="true"]{background:var(--color-surface-selected);border-color:var(--color-action)}
   .ai-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   @media(max-width:1000px){.analysis-view-body.with-chat{grid-template-columns:minmax(0,1fr)}.analysis-chat{position:static;height:min(560px,75dvh)}}

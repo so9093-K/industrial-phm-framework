@@ -357,7 +357,7 @@
   .context { color: var(--color-ink-muted); overflow-wrap: anywhere; }
   .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-4); }
   label { display: grid; gap: var(--space-1); font-weight: 650; font-size: var(--font-small); }
-  select { min-width: 0; width: 100%; padding: var(--space-3); color: var(--color-ink);
+  select { min-width: 0; width: 100%; padding: 0 var(--space-3); color: var(--color-ink);
     background: var(--color-surface); border: 1px solid var(--color-border);
     border-radius: var(--radius-control); }
   .intervals { padding-inline-start: var(--space-5); }

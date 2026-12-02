@@ -276,7 +276,7 @@
   .ranges{display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);margin-block:var(--space-3)}
   label{display:grid;gap:var(--space-2);font-weight:650}
   select{min-width:0;width:100%;border:1px solid var(--color-border);border-radius:var(--radius-control);
-    background:var(--color-surface);color:var(--color-ink);padding:var(--space-3)}
+    background:var(--color-surface);color:var(--color-ink);padding:0 var(--space-3)}
   .evidence{min-width:0}
   h3{overflow-wrap:anywhere}.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}
   caption{text-align:left;color:var(--color-ink-muted);font-size:var(--font-small)}

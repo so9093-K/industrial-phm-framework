@@ -140,9 +140,9 @@
         && !shown.some(change => change.from >= lo && Math.abs(pct(change.from) - (pct(weekend.from) + pct(weekend.to)) / 2) < 3)
         && (pct(weekend.from) + pct(weekend.to)) / 2 / 100 * plotWidth - 16 > limitLabelEnd}
         <span class="weekend-label" style:left={(pct(weekend.from) + pct(weekend.to)) / 2 + "%"}>주말</span>{/if}{/each}{/if}
-      <!-- 커지는 변화는 앞 절반 값을 위에, 뒤 절반 값을 아래에 적는다(앞에서 낮고 뒤에서 높은 선을 가리지 않게). 작아지는 변화는 반대. -->
+      <!-- 구간 전반·후반 변화량은 띠 위쪽에 적는다. 기준 도달 표시가 위쪽에 있으면 겹치지 않게 띠 아래쪽에 적는다. -->
       {#if paced}{#each paced as half, i (half.from)}
-        <span class="half-label" style:left={(pct(half.from) + pct(half.to)) / 2 + "%"}>
+        <span class="half-label" class:low={ahead !== null && y(ahead.to.value) < 48} style:left={(pct(half.from) + pct(half.to)) / 2 + "%"}>
           {(half.change > 0 ? "+" : "") + measure(half.change, group.unit, 3)}</span>{/each}{/if}
       {#each last as item (item.row.key)}
         <span class="dot" class:live style:left={pct(item.point!.x) + "%"} style:top={y(item.point!.value) / height * 100 + "%"}
@@ -193,6 +193,7 @@
   line,path{vector-effect:non-scaling-stroke}
   .cursor{stroke:var(--color-ink);stroke-dasharray:3 3;stroke-width:1}
   .half{stroke:var(--color-change-line);stroke-dasharray:2 3;stroke-width:1.5}
+  .half-label.low{top:auto;bottom:6px}
   .half-label{position:absolute;top:6px;transform:translateX(-50%);padding:1px 5px;border-radius:3px;background:var(--color-surface);color:var(--color-ink);font-size:var(--font-label);font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
   .mark{position:absolute;top:-6px;width:0;height:0;margin-left:-5px;border:5px solid transparent;border-top:6px solid var(--color-change-mark);pointer-events:none}
   .dot{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px var(--color-surface);pointer-events:none}

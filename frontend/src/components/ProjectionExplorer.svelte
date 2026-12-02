@@ -533,17 +533,17 @@
   .forecast-controls>.controls{flex:1 1 500px;min-width:0;display:flex;flex-wrap:wrap;align-items:end;margin:0;gap:var(--space-3)}
   .forecast-controls>.controls>label{flex:0 1 220px;min-width:0}.forecast-controls>.controls>label:first-child{flex:0 1 340px}.forecast-controls>.controls>button{flex:none}
   .forecast-controls :global(.analysis-controls){flex:none;margin:0}
-  .criteria-button{min-height:40px;justify-self:start}
+  .criteria-button{justify-self:start}
 
 
-  .controls>button{align-self:end;min-height:44px}
+  .controls>button{align-self:end}
   .projection { min-width: 0; }
   .intro { color: var(--color-ink-muted); overflow-wrap: anywhere; }
   summary { cursor: pointer; font-weight: 650; color: var(--color-action); padding-block: var(--space-3); }
   .controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
     gap: var(--space-4); margin-block: var(--space-5); }
   label { display: grid; gap: var(--space-2); font-weight: 650; font-size: var(--font-small); }
-  select, input { width: 100%; min-width: 0; padding: var(--space-3);
+  select, input { width: 100%; min-width: 0; padding: 0 var(--space-3);
     border: 1px solid var(--color-border); border-radius: var(--radius-control);
     background: var(--color-surface); color: var(--color-ink); }
   .result { min-width: 0; }
@@ -566,7 +566,7 @@
   .forecast-workspace>.history-only{grid-column:1 / -1}
   .forecast-inspector{grid-column:2;grid-row:2;align-self:start;display:grid;gap:var(--space-3);border-left:1px solid var(--color-border);padding-left:var(--space-4);min-width:0}
   .criteria{display:grid;gap:var(--space-3)}.criteria-pending{font-size:var(--font-small);margin:0;color:var(--color-ink-muted)}
-  .criteria .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);margin:0}.criteria input,.criteria select{padding:var(--space-2)}
+  .criteria .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);margin:0}.criteria input,.criteria select{padding:0 var(--space-2)}
   .forecast-inspector .tiles{grid-template-columns:minmax(0,1fr)}.criteria-pending{color:var(--color-caution-ink)}
   @media(max-width:1000px){.forecast-workspace{grid-template-columns:minmax(0,1fr)}.forecast-inspector{grid-column:1;grid-row:3;border-left:0;border-top:1px solid var(--color-border);padding:var(--space-4) 0 0}.criteria .controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 

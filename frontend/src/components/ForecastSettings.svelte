@@ -15,5 +15,5 @@
 <style>
   .settings{margin-block:var(--space-4)}summary{cursor:pointer;font-weight:650;color:var(--color-action)}p{color:var(--color-ink-muted)}
   .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-3)}label{display:grid;gap:var(--space-2)}
-  input,select{width:100%;min-width:0;padding:var(--space-2);background:var(--color-surface);color:var(--color-ink);border:1px solid var(--color-border);border-radius:var(--radius-control)}
+  input,select{width:100%;min-width:0;padding:0 var(--space-2);background:var(--color-surface);color:var(--color-ink);border:1px solid var(--color-border);border-radius:var(--radius-control)}
 </style>

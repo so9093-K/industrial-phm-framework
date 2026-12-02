@@ -207,7 +207,8 @@
   const current = $derived(grouped.find(group => group.members.some(member => member.pick.index === focus?.index)) ?? null);
   // 진동 특징은 기록 전체 값을 따로 읽는다(변화 응답에는 일부만 실린다).
   let traces: Record<string, TimelinePoint[]> = $state({});
-  $effect(()=>{readRevision;untrack(()=>traces={});});
+  let traceFailed: Record<string, true> = $state({});
+  $effect(()=>{readRevision;untrack(()=>{traces={};traceFailed={};});});
   $effect(() => {
     readRevision;
     const measured: VibrationRecord | null = vibration, group = current;
@@ -222,7 +223,7 @@
         const step = read.sampled ? Math.ceil(read.analyzed / Math.max(1, read.points.length - 1)) : 1;
         traces = {...traces, [change.feature]: read.points.map((point, i) => ({x: point.ordinal, value: point.value,
           join: i > 0 && point.ordinal - read.points[i - 1].ordinal <= step}))};
-      }).catch(() => {});
+      }).catch(() => {if (!request.signal.aborted) traceFailed = {...traceFailed, [change.feature]: true};});
     }
     return () => request.abort();
   });
@@ -421,11 +422,32 @@
     let done = false;
     const read = ask.kind === "vibration" ? vibrationReach(assetId, ask.series, ask.limit, request.signal)
       : historyReach(assetId, ask.series, ask.record, ask.limit, request.signal);
-    void read.then(reach => { done = true; if (!request.signal.aborted && reach) criterion = {key: ask.key, reach}; })
-      .catch(() => { done = true; });
+    void read.then(reach => { done = true; if (!request.signal.aborted) { reachSettled = ask.key; if (reach) criterion = {key: ask.key, reach}; } })
+      .catch(() => { done = true; if (!request.signal.aborted) reachSettled = ask.key; });
     return () => { if (!done) { request.abort(); asked = ""; } };
   });
   const shownReach = $derived(criterion && criterionAsk && criterion.key === criterionAsk.key ? criterion.reach : null);
+  // 처음 그릴 때는 기록 전체 값(진동)과 기준 도달 시점을 기다려 한 번에 그린다. 늦게 오면 문장이 바뀌고
+  // 가로축이 늘어나 그래프가 다시 그려졌다. 도달 시점은 2초까지만 기다린다. 한 번 그린 뒤에는 기다리지 않는다.
+  let reachSettled = $state(""), reachWaited = $state(false), drawn = $state(false);
+  const askKey = $derived(criterionAsk?.key ?? null);
+  $effect(() => {
+    const key = askKey;
+    reachWaited = false;
+    if (!key) return;
+    const timer = setTimeout(() => reachWaited = true, 2000);
+    return () => clearTimeout(timer);
+  });
+  const tracesPending = $derived.by(() => {
+    const measured: VibrationRecord | null = vibration, group = current;
+    if (focus?.kind !== "vibration" || !measured || !group) return false;
+    return group.members.some(member => {
+      const change = measured.intervals[member.pick.index];
+      return change && !traces[change.feature] && !traceFailed[change.feature];
+    });
+  });
+  const holding = $derived(!drawn && (tracesPending || (askKey !== null && reachSettled !== askKey && !reachWaited)));
+  $effect(() => { if (!drawn && !holding && current && recordSpan && lanes.length) drawn = true; });
   const leadFinding = $derived.by(() => {
     const finding = baseFinding, reach = shownReach, ask = criterionAsk;
     if (!finding || !reach || !ask) return finding;
@@ -545,14 +567,16 @@
 
 <div class="monitor">
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
-  {#if current && recordSpan && lanes.length}
+  {#if current && recordSpan && lanes.length && holding}
+    <p class="context pending-panel" role="status">{focus?.kind === "vibration" ? "진동 측정 전체를 처음 30%와 비교하고 있습니다." : "기록 전체를 기록 처음 30%와 비교하고 있습니다."}</p>
+  {:else if current && recordSpan && lanes.length}
     <AssetTimeline finding={leadFinding} context={evidenceFocus?context:undefined} {below} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
       episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} reviewLimit={evidenceFocus?.kind === "vibration" ? evidenceFocus.change.reviewLimit ?? null : null} ahead={shownReach} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}
       onFocus={key => { const item = items.find(row => row.key === key); if (item) selectChange(item.pick); }} />
   {:else if data?.history && findingState === "loading" && !quietMain}
-    <p class="context">기록 전체를 기록 처음 30%와 비교하고 있습니다.</p>
+    <p class="context pending-panel" role="status">기록 전체를 기록 처음 30%와 비교하고 있습니다.</p>
   {:else if data?.history && findingState === "failed"}
     <p class="context">기록의 특이사항을 불러오지 못했습니다.
       <a href={assetTabUrl(asset.assetId, "anomaly", "baseline")}>신호를 골라 변화 찾기 →</a></p>
@@ -574,7 +598,7 @@
     <p class="context">기록 처음 30%와 비교해 판단할 수 있는 신호가 없어 변화 여부를 판단하지 않았습니다.
       <a href={assetTabUrl(asset.assetId, "signals")}>신호를 직접 보기 →</a></p>
   {:else if data?.vibration && vibrationState === "loading" && !quietMain}
-    <p class="context">진동 측정 전체를 처음 30%와 비교하고 있습니다.</p>
+    <p class="context pending-panel" role="status">진동 측정 전체를 처음 30%와 비교하고 있습니다.</p>
   {:else if data?.vibration && vibrationState === "failed"}
     <p class="context">진동 측정의 특이사항을 불러오지 못했습니다. <a href={assetTabUrl(asset.assetId, "signals", null, "vibration")}>진동 특징 추이 보기 →</a></p>
   {:else if data?.vibration && vibration}
@@ -644,7 +668,7 @@
   .monitor{min-width:0;display:grid;gap:var(--space-3)}
   /* 오른쪽 칸 아래: 더 볼 분석(같은 모양의 줄) 다음에 판단(폭을 채운 주요 동작 하나). */
   .investigation-actions{display:grid;gap:var(--space-3)}
-  .investigation-actions :global(.ui-button){min-height:40px;padding:8px 14px;font-size:var(--font-small);font-weight:650}
+  .investigation-actions :global(.ui-button){font-weight:650}
   .facts-panel { min-width: 0; display: grid; gap: var(--space-2); align-content: start; padding:var(--space-4); }
 
 
@@ -666,6 +690,8 @@
   .data-check ul { padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
   .coverage { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: var(--font-small); overflow-wrap: anywhere; }
   .context { margin: 0; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+  /* 읽는 동안에도 그래프가 들어설 높이를 잡아 둔다: 아래 칸이 위로 올라왔다가 밀려 내려가지 않는다. */
+  .pending-panel { min-height: 600px; }
   .small { font-size: var(--font-small); }
   summary { cursor: pointer; font-weight: 650; padding-block: var(--space-2); }
   .options > summary { color: var(--color-action); }

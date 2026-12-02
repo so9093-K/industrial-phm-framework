@@ -172,7 +172,7 @@
   .context { color: var(--color-ink-muted); overflow-wrap: anywhere; }
   .field { display: grid; gap: var(--space-2); font-weight: 650; font-size: var(--font-small); margin-block: 0 var(--space-3); }
   .series-title { margin: 0; font-size: var(--font-section); }
-  select { width: 100%; min-width: 0; padding: var(--space-3); border: 1px solid var(--color-border);
+  select { width: 100%; min-width: 0; padding:0 var(--space-3); border: 1px solid var(--color-border);
     border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
   .chart { margin: var(--space-3) 0 0; min-width: 0; }
   .chart svg { display: block; width: 100%; height: 220px;  }

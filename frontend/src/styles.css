@@ -75,30 +75,41 @@ p { margin: .4rem 0 var(--space-4); }
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
 }
+/* 버튼 하나의 크기: 높이 --control-height, 글자 14px. 주 동작은 색으로만 구분하고 크기는 같다. */
 .ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: 1px solid var(--color-control-border);
-  min-height: var(--control-min-height, 44px);
-  padding: var(--control-padding, var(--space-3) var(--space-4));
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-control);
+  font-size: var(--font-small);
+  line-height: 1.25;
   color: var(--color-ink);
   background: var(--color-surface);
+  text-decoration: none;
 }
 .ui-button:hover:not(:disabled) { border-color: var(--color-action); }
 .ui-button-primary, .ui-link-primary {
   background: var(--color-action);
   color: var(--color-action-ink);
   border-color: var(--color-action);
-  font-weight: 700;
+  font-weight: 650;
 }
 .ui-button-primary:hover:not(:disabled), .ui-link-primary:hover {
   background: var(--color-action-hover);
 }
 .ui-link-primary {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
   border: 1px solid var(--color-action);
-  text-decoration: underline;
+  text-decoration: none;
   border-radius: var(--radius-control);
-  padding: var(--space-3) var(--space-4);
+  padding: 0 var(--space-3);
+  font-size: var(--font-small);
 }
 .ui-subtle { color: var(--color-ink-muted); }
 main > * + * { margin-top: var(--space-4); }
@@ -135,8 +146,9 @@ main > * + * { margin-top: var(--space-4); }
 /* Controls have a stronger boundary than decorative panel separators. */
 input,select,textarea,.ui-button{--color-border:var(--color-control-border)}
 select,input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea{
-  min-height:40px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);padding:var(--space-2) var(--space-3);background:var(--color-surface);color:var(--color-ink);max-width:100%;
+  min-height:var(--control-height);border:1px solid var(--color-control-border);border-radius:var(--radius-control);padding:0 var(--space-3);background:var(--color-surface);color:var(--color-ink);max-width:100%;font-size:var(--font-small);
 }
+textarea{padding:var(--space-2) var(--space-3);font-size:var(--font-body)}
 main:has(.workspace-asset){padding-block:var(--space-3)}
 
 /* Shared spacing only; each investigation chooses how its plots and selected values relate. */
@@ -160,8 +172,6 @@ main:has(.workspace-asset){padding-block:var(--space-3)}
 .result-note{margin:0 0 var(--space-3);color:var(--color-ink-muted);overflow-wrap:anywhere}
 .analysis-body>.result:first-child,.analysis-body>section:first-child{margin-top:0;padding-top:0;border-top:0}
 
-/* Analysis controls use one desktop size, including dialogs opened from the workspace. */
-.workspace-asset { --control-min-height:40px; --control-padding:var(--space-2) var(--space-3); }
 .workspace-asset .ui-button[aria-pressed="true"] {
   background:var(--color-surface-selected); border-color:var(--color-action); font-weight:650;
 }
