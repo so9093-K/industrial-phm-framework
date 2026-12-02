@@ -309,7 +309,7 @@
     </div>
   </section>
   {/if}
-  <details><summary>설비 정보</summary><p>{facts}</p><p>설비 ID: {asset.assetId}</p></details>
+  <details><summary>설비 ID</summary><p>{facts}</p><p>설비 ID: {asset.assetId}</p></details>
 </div>
 
 <style>

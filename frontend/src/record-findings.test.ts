@@ -204,7 +204,7 @@ test("related-signal actions keep the selected source and position while using e
 });
 
 test("a nameplate reads as one line and draws the rated current only when the current comes near it", () => {
-  const plate = {vendor: "잉가솔랜드", year: 2017, capacityKw: 152, voltageV: 380, ratedCurrentA: 300, basis: "명판 152 kW·380 V에서 어림"};
+  const plate = {vendor: "잉가솔랜드", year: 2017, capacityKw: 152, voltageV: 380, ratedCurrentA: 300, basis: "정격 152 kW·380 V에서 어림"};
   assert.equal(nameplateText(plate), "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V");
   // 공기압축기 5650: 전류가 295 A까지 올라 정격선이 그래프 안에 있다.
   assert.deepEqual(ratedLine(plate, "A", [98, 185, 295]), {value: 300, label: "정격 전류 약 300 A"});

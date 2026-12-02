@@ -424,6 +424,7 @@
 {/snippet}
 
 {#snippet context()}{#if evidenceFocus && !(evidenceFocus.kind === "history" && evidenceFocus.item.kind === "operation")}<ChangeContext assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
+{#snippet below()}{#if evidenceFocus?.kind === "vibration"}<ChangeContext part="spectrum" assetId={asset.assetId} focus={evidenceFocus} selected={selectedAt} onClear={() => selectedAt = null}/>{/if}{/snippet}
 
 {#snippet assistant({colorOf, labelOf, close}: {colorOf: (reviewKey: string) => string | null; labelOf: (reviewKey: string) => string | null;
   close: () => void})}
@@ -457,7 +458,7 @@
 <div class="monitor">
 <section class="ui-panel facts-panel" aria-label="선택한 변화" aria-busy={busy}>
   {#if current && recordSpan && lanes.length}
-    <AssetTimeline context={evidenceFocus?context:undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
+    <AssetTimeline context={evidenceFocus?context:undefined} below={evidenceFocus?.kind === "vibration" ? below : undefined} assistant={evidenceFocus&&decision?assistant:undefined} axis={focus?.kind === "history" ? "time" : "acquisition"} record={recordSpan} episode={current} {ongoing}
       episodes={episodeChoices} {actions} decisionAction={decision?decisionAction:undefined} {measurementMap} {lanes} operation={timelineOperation} nameplate={findings?.nameplate ?? null} load={timelineLoad}
       periodSeconds={vibration?.periodSeconds ?? null}
       selected={selectedAt} onSelect={at => {onInvestigate?.();selectedAt = at;}}

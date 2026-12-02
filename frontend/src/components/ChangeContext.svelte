@@ -6,10 +6,14 @@
   import {measure} from "../chart-axis";
   import FrequencyPlot from "./FrequencyPlot.svelte";
 
-  let {focus, assetId, selected = null, onClear}: {focus: EvidenceFocus; assetId: string; selected?: number | null; onClear?: () => void} = $props();
+  // part: 오른쪽 칸의 수치(facts) 또는 그래프 아래에 넓게 그리는 주파수 스펙트럼(spectrum). 좁은 칸에 스펙트럼을
+  // 쌓으면 오른쪽만 길어져 왼쪽 그래프 아래가 비고, 110 px 높이의 선과 눈금은 빽빽했다.
+  let {focus, assetId, selected = null, onClear, part = "facts"}: {focus: EvidenceFocus; assetId: string; selected?: number | null;
+    onClear?: () => void; part?: "facts" | "spectrum"} = $props();
   const rows = $derived(focus.kind === "history" ? focus.item.related : focus.change.related);
   const condition = $derived(focus.kind === "history" ? focus.condition : null);
   const input = $derived.by((): {source: Acquisition; spans: Spans; channel: string; asset: string} | null => {
+    if (part !== "spectrum") return null;
     if (focus.kind !== "vibration" || !focus.record.sourceId || !focus.record.bindingId) return null;
     const first = focus.record.first ?? 1, last = focus.record.last ?? focus.change.to;
     return {
@@ -66,6 +70,7 @@
   const ongoing = $derived(focus.kind === "vibration" && focus.record.last !== null && focus.change.to >= focus.record.last);
   const after = (row: typeof rows[number]) => ongoing && "latest" in row && row.latest !== null ? row.latest : row.current;
 </script>
+{#if part === "facts"}
 <aside class="context" aria-label="특이사항과 함께 본 값">
   <h3>동반 변화 신호</h3>
   {#if condition}<p class="condition">{condition} 조건 비교</p>{/if}
@@ -75,14 +80,15 @@
       <dt>{row.label}</dt><dd><span>{measure(row.reference,row.unit,3)}</span><i aria-hidden="true">→</i><strong>{measure(after(row),row.unit,3)}</strong></dd>
     </div>{/each}</dl>
   {:else}<p>함께 비교할 신호가 이 기록에 없습니다.</p>{/if}
-  {#if focus.kind === "vibration" && input}
+</aside>
+{:else if focus.kind === "vibration" && input}
     <section class="spectrum-preview" aria-label="선택한 진동의 주파수">
       <header>
         <h3>{selected === null ? "주파수 스펙트럼 · 비교 기간 대비" : "주파수 스펙트럼 · " + acquisitionAt(selected, focus.kind === "vibration" ? focus.record.periodSeconds : null)}</h3>
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}
-        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={110}
+        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={170}
           label={"비교 기간 평균과 " + series[1].label + "의 주파수 비교"}/>
         {#if selected === null && changedBand}
           <p class="band-share">{frequencyLabel(changedBand.from)}–{frequencyLabel(changedBand.to)} Hz 대역 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
@@ -96,8 +102,7 @@
         </div>
       {/if}
     </section>
-  {/if}
-</aside>
+{/if}
 <style>
   .context { min-width:0; display:grid; align-content:start; gap:8px; }
   h3 { margin:0; font-size:var(--font-small); }
@@ -108,14 +113,16 @@
   dt { font-size:var(--font-small); }
   dd { display:flex; align-items:baseline; gap:6px; margin:0; font-size:var(--font-small); font-variant-numeric:tabular-nums; white-space:nowrap; }
   dd > span,dd > i { color:var(--color-ink-muted); font-style:normal; }
-  .spectrum-preview { display:grid; gap:7px; border-top:1px solid var(--color-border); padding-top:10px; --frequency-gutter:28px; }
+  .spectrum-preview { display:grid; gap:7px; margin-top:14px; border-top:1px solid var(--color-border); padding-top:12px; --frequency-gutter:44px; }
+  .spectrum-preview h3 { font-size:var(--font-body); }
   .spectrum-preview header { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
   .spectrum-preview button { border:0; background:none; padding:0; font:inherit; font-size:var(--font-label); color:var(--color-action); cursor:pointer; }
   .spectrum-preview button:hover { text-decoration:underline; }
   .band-share { font-size:var(--font-label); }
   .spectrum-key { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:var(--font-label); }
   .spectrum-key span { display:inline-flex; align-items:center; gap:5px; }
-  .spectrum-key i { width:12px; border-top:2px solid var(--color-ink-muted); }
-  .spectrum-key i.comparison { border-top:2px dashed var(--color-action); }
+  /* 그래프의 선과 같게: 비교 기간은 실선, 변화 구간은 점선(5 3). 12 px 점선은 실선처럼 보여 길게 그린다. */
+  .spectrum-key i { width:22px; height:0; border-top:2px solid var(--color-ink-muted); }
+  .spectrum-key i.comparison { border:0; height:2px; background:repeating-linear-gradient(90deg, var(--color-action) 0 5px, transparent 5px 8px); }
   .spectrum-status { display:grid; place-items:center; min-height:155px; color:var(--color-ink-muted); font-size:var(--font-label); }
 </style>

@@ -249,7 +249,7 @@ def asset_nameplate(asset_id: str, root: Path | None = None) -> dict[str, Any] |
             "capacity_kw": plate.capacity_kw,
             "voltage_v": plate.voltage_v,
             "rated_current_a": current,
-            "rated_current_basis": f"명판 {plate.capacity_kw:g} kW·{plate.voltage_v:g} V에서 "
+            "rated_current_basis": f"정격 {plate.capacity_kw:g} kW·{plate.voltage_v:g} V에서 "
             f"역률 {_RATED_POWER_FACTOR}·효율 {_RATED_EFFICIENCY}로 어림"
             if current
             else None,
