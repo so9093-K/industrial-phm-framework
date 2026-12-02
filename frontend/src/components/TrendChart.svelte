@@ -15,7 +15,7 @@
    * spread는 첫 계열의 칸마다 최저~최고: 두 수준을 오가는 값은 평균선만으로는 실제로 없던 값처럼 보인다. */
   let {group, series, lo, hi, changes, reference = null, band = null, marks = [], spread = [], live = false, height = 150, axis = true,
     colors = SERIES_COLORS, guide = null, endLabel = false, selectedRange = false, halves = null, picked = $bindable(null), cursor = $bindable(null),
-    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], weekends = false, limit = null, onPick, onHover}: {
+    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], weekends = false, limit = null, ahead = null, onPick, onHover}: {
     group: FleetGroup; series: FleetSeries[]; lo: number; hi: number; changes: FleetChange[]; reference?: number | null;
     band?: {low: number; high: number} | null; marks?: {x: number; value: number}[]; colors?: string[];
     spread?: {x: number; low: number; high: number; join: boolean}[];
@@ -27,6 +27,8 @@
     onsetLink?: {href: string; label: string; title: string; text?: string; onOpen: () => void};
     /** 넘으면 안 되는 값(정격 전류 같은). 붉은 점선과 이름으로 긋고 눈금에 넣는다. */
     limit?: {value: number; label: string} | null;
+    /** 기록 끝에서 기준에 닿는 때까지: 점선으로 잇고 닿는 자리에 때를 적는다. 그래프 범위(lo~hi)가 그 때를 품어야 한다. */
+    ahead?: {from: {x: number; value: number}; to: {x: number; value: number}; label: string} | null;
     /** 시간축에서 주말(토·일)을 옅게 칠한다. 평일과 주말에 달리 도는 설비가 많다. */
     weekends?: boolean;
     /** 고른 변화 밖의 다른 변화 시기: 옅게만 칠한다(시작선·표시 없음). */
@@ -43,7 +45,7 @@
   const limitLabelEnd = $derived(limit ? 6 + limit.label.length * 11 + 12 : 0);
   const values = $derived(series.flatMap(row => row.points.map(point => point.value)));
   // 처음 범위와 같은 부하의 값도 같은 눈금 안에 들어와야 한다.
-  const extra = $derived([...(reference === null ? [] : [reference]), ...(limit ? [limit.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
+  const extra = $derived([...(reference === null ? [] : [reference]), ...(limit ? [limit.value] : []), ...(ahead ? [ahead.to.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
     ...spread.flatMap(point => [point.low, point.high])]);
   // 최저~최고 띠: 이어진 칸끼리 한 덩어리로(측정이 끊긴 곳에서는 띠도 끊는다).
   const spreadPath = $derived.by(() => {
@@ -111,6 +113,8 @@
           {#if band}<rect class="band" x="0" width={Math.min(W, x(end))} y={y(band.high)} height={Math.max(1, y(band.low) - y(band.high))}/>{/if}
           {#if reference !== null}<line class="reference" x1="0" x2={Math.min(W, x(end))} y1={y(reference)} y2={y(reference)}/>{/if}
           {#if limit}<line class="limit" x1="0" x2={W} y1={y(limit.value)} y2={y(limit.value)}/>{/if}
+          {#if ahead}<rect class="ahead-zone" x={x(ahead.from.x)} width={Math.max(0, W - x(ahead.from.x))} {height}/>
+            <line class="ahead" x1={x(ahead.from.x)} y1={y(ahead.from.value)} x2={x(ahead.to.x)} y2={y(ahead.to.value)}/>{/if}
           {#if spread.length}<path class="spread" d={spreadPath} style:fill={colors[0]}/>{/if}
           {#each series as row, index (row.key)}
             <path d={tracePath(row.points.map(point => ({x: x(point.x), y: y(point.value), join: point.join})))} stroke={colors[index % colors.length]}
@@ -129,6 +133,8 @@
       {/if}
       {#each shown as change (change.key + change.from)}{#if change.from >= lo}<span class="mark" style:left={pct(change.from) + "%"}></span>{/if}{/each}
       {#if limit}<span class="limit-label" style:top={y(limit.value) / height * 100 + "%"}>{limit.label}</span>{/if}
+      {#if ahead}<span class="ahead-dot" style:left={pct(ahead.to.x) + "%"} style:top={y(ahead.to.value) / height * 100 + "%"}></span>
+        <span class="ahead-label" style:top={y(ahead.to.value) / height * 100 + "%"} style:right={(100 - pct(ahead.to.x)) + "%"}>{ahead.label}</span>{/if}
       <!-- 낮은 보조 그래프에는 이름을 적지 않는다. 같은 시간축의 주 그래프가 적는다. -->
       {#if height >= 120}{#each weekendRanges as weekend (weekend.from)}{#if pct(weekend.to) - pct(weekend.from) >= 4
         && !shown.some(change => change.from >= lo && Math.abs(pct(change.from) - (pct(weekend.from) + pct(weekend.to)) / 2) < 3)
@@ -167,6 +173,10 @@
   .grid{stroke:#e3eaee;stroke-width:1}
   .weekend{fill:#eef2f7}
   .limit{stroke:var(--color-failure-ink);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+  .ahead-zone{fill:var(--color-ink-muted);opacity:.06}
+  .ahead{stroke:var(--color-failure-ink);stroke-width:2;stroke-dasharray:2 4;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .ahead-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--color-failure-ink);pointer-events:none}
+  .ahead-label{position:absolute;transform:translate(-6px,6px);padding:1px 5px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
   .limit-label{position:absolute;left:6px;transform:translateY(-120%);padding:0 4px;border-radius:3px;background:var(--color-surface);color:var(--color-failure-ink);font-size:var(--font-label);font-weight:650;white-space:nowrap;pointer-events:none}
   .weekend-label{position:absolute;top:2px;transform:translateX(-50%);padding:0 3px;background:#eef2f7;white-space:nowrap;color:var(--color-ink-muted);font-size:var(--font-label);pointer-events:none}
   .change{fill:var(--color-change-fill)}
