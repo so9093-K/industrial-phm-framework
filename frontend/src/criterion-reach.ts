@@ -20,13 +20,37 @@ export function criterionSentence(reach: CriterionReach, said: {name: string; sh
     + said.short + "까지 " + measure(reach.value - reach.lastValue, unit, 2) + " 남았습니다.";
 }
 
+/** 이미 계산한 도달 시점: 모니터링 목록·요약·전망이 같은 기준을 잇달아 물을 때 다시 계산하지 않는다.
+ * 화면을 옮기면 그래프가 한 번에 그려진다(늦게 도착한 도달 시점에 가로축이 다시 늘어나지 않는다). */
+const kept = new Map<string, {at: number; reach: CriterionReach | null}>();
+const KEEP_MS = 60_000;
+function keptReach(key: string): {reach: CriterionReach | null} | null {
+  const row = kept.get(key);
+  return row && Date.now() - row.at < KEEP_MS ? row : null;
+}
+function keep(keys: string[], reach: CriterionReach | null): CriterionReach | null {
+  for (const key of keys) kept.set(key, {at: Date.now(), reach});
+  return reach;
+}
+
 const offsetOf = (reach: {state: string; expected: number | null; earliest: number | null} | null | undefined) =>
   !reach ? null : reach.state === "expected" ? reach.expected : reach.state === "possible" ? reach.earliest : null;
 
 /** 시계열 신호(공기압축기 전류)가 기준에 닿는 때. 전망 화면처럼 기본 설정 예측(current)으로 읽는다. */
 export async function historyReach(assetId: string, channel: string, recordKey: string | null, limit: number,
   signal: AbortSignal): Promise<CriterionReach | null> {
+  const asked = ["h", assetId, channel, recordKey ?? "", limit].join("\u0000");
+  const known = keptReach(asked);
+  if (known) return known.reach;
   const options = await loadOptions(assetId, signal, {channel, trainingPoints: null, ...(recordKey ? {recordKey} : {}), focus: null});
+  const resolved = ["h", assetId, channel, options.recordKey ?? "", limit].join("\u0000");
+  const same = keptReach(resolved);
+  if (same) return keep([asked], same.reach);
+  return keep([asked, resolved], await historyReachOf(assetId, channel, limit, options, signal));
+}
+
+async function historyReachOf(assetId: string, channel: string, limit: number, options: Awaited<ReturnType<typeof loadOptions>>,
+  signal: AbortSignal): Promise<CriterionReach | null> {
   const record = options.records?.find(row => row.key === options.recordKey);
   const length = record ? (Date.parse(record.record.to) - Date.parse(record.record.from)) / 1000 : null;
   const horizon = suggestedHorizon(options.horizons, length)
@@ -44,6 +68,14 @@ export async function historyReach(assetId: string, channel: string, recordKey: 
 
 /** 진동 특징(베어링 RMS)이 기준에 닿는 때. 전망 화면처럼 예측이 단순 지속보다 못하면 최근 속도로 읽는다. */
 export async function vibrationReach(assetId: string, feature: string, limit: number,
+  signal: AbortSignal): Promise<CriterionReach | null> {
+  const asked = ["v", assetId, feature, limit].join("\u0000");
+  const known = keptReach(asked);
+  if (known) return known.reach;
+  return keep([asked], await vibrationReachOf(assetId, feature, limit, signal));
+}
+
+async function vibrationReachOf(assetId: string, feature: string, limit: number,
   signal: AbortSignal): Promise<CriterionReach | null> {
   const options = await loadAcquisitionOptions(assetId, signal);
   const own = options?.features.find(item => item.id === feature && item.countForecast);

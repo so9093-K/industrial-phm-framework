@@ -100,7 +100,7 @@
   .sections a[aria-current="page"] { background: var(--color-surface-selected); color: var(--color-action); }
   .ways.compact{padding-block:var(--space-2)}
   .ways.compact h2,.ways.compact button span{display:none}
-  .ways.compact button{padding-block:var(--space-2);min-height:36px}
+  .ways.compact button{padding-block:var(--space-2);min-height:var(--control-height)}
   .ways h2 { margin: 0 0 var(--space-3); }
   .way-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
   .way-list button { display: grid; gap: var(--space-1); text-align: left; padding: var(--space-3) var(--space-4); min-height: 44px;

@@ -493,7 +493,7 @@
   .context { color: var(--color-ink-muted); overflow-wrap: anywhere; }
   .controls { margin-block: var(--space-4); }
   label { display: grid; gap: var(--space-2); font-weight: 600; }
-  select, input { min-width: 0; width: 100%; padding: var(--space-3); color: var(--color-ink);
+  select, input { min-width: 0; width: 100%; padding: 0 var(--space-3); color: var(--color-ink);
     background: var(--color-surface); border: 1px solid var(--color-border);
     border-radius: var(--radius-control); }
   .quick { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

@@ -273,7 +273,7 @@
   .compare select { width: auto; min-width: 16rem; max-width: 24rem; }
   .ask label { display: grid; gap: var(--space-2); font-weight: 650; }
   select, input { width: 100%; min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control);
-    padding: var(--space-3); background: var(--color-surface); color: var(--color-ink); font: inherit; font-weight: 400; }
+    padding:0 var(--space-3); background: var(--color-surface); color: var(--color-ink); font: inherit;font-size:var(--font-small); font-weight: 400; }
   .ask { display: grid; gap: var(--space-3); }
   .ai-panel { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
   .ai-panel > summary { cursor:pointer; font-weight:650; color:var(--color-action); padding-block:var(--space-3); }

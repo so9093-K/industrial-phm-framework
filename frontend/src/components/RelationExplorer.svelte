@@ -375,7 +375,7 @@
   .relation{min-width:0}.context{color:var(--color-ink-muted);overflow-wrap:anywhere}
   .controls,.periods{display:grid;gap:var(--space-3);grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin-block:var(--space-4)}
   label{display:grid;gap:var(--space-2);font-weight:650}
-  select,input{min-width:0;width:100%;padding:var(--space-3);color:var(--color-ink);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-control)}
+  select,input{min-width:0;width:100%;padding:0 var(--space-3);color:var(--color-ink);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-control)}
   fieldset{min-width:0;display:grid;gap:var(--space-2);border:1px solid var(--color-border);border-radius:var(--radius-panel)}
   .group{min-width:0}.group+.group{border-top:1px solid var(--color-border);margin-top:24px;padding-top:20px}
   dl{display:flex;flex-wrap:wrap;gap:var(--space-4)}dt{color:var(--color-ink-muted);font-size:var(--font-small)}dd{margin:0;font-weight:700}

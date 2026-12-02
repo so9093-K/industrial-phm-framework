@@ -405,7 +405,7 @@
 <style>
   .electrical-investigation{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);gap:var(--space-5);align-items:start}
   .electrical-investigation>div{min-width:0}.electrical-inspector{display:grid;gap:var(--space-3)}
-  .electrical-inspector label{display:grid;gap:var(--space-2);font-size:var(--font-small)}.electrical-inspector select{min-width:0;max-width:100%;padding:var(--space-2);font:inherit;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-ink)}
+  .electrical-inspector label{display:grid;gap:var(--space-2);font-size:var(--font-small)}.electrical-inspector select{min-width:0;max-width:100%;padding:0 var(--space-2);font:inherit;font-size:var(--font-small);border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-ink)}
   @container (max-width:780px){.electrical-investigation{grid-template-columns:minmax(0,1fr)}}
   .condition { min-width: 0; container-type:inline-size; }
   .stack { display: grid; gap: var(--space-4); align-content: start; }
@@ -420,7 +420,7 @@
   .controls > details, .controls > button { grid-column: 1 / -1; justify-self: start; }
   .controls > details { justify-self: stretch; }
   label { display: grid; gap: var(--space-2); font-weight: 600; min-width: 0; }
-  select, input:not([type="range"]) { min-width: 0; width: 100%; max-width: 100%; padding: var(--space-3); color: var(--color-ink);
+  select, input:not([type="range"]) { min-width: 0; width: 100%; max-width: 100%; padding: 0 var(--space-3); color: var(--color-ink);
     background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   summary { cursor: pointer; font-weight: 650; color: var(--color-action); padding-block: var(--space-2); }
   .times { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); margin-block: var(--space-2); }

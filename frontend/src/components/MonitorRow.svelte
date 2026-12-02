@@ -172,38 +172,46 @@
       {#if lead}
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
-            {#if urgency}<span class="urgency" class:replace={urgency.tone === "replace"}>{urgency.text}</span>{/if}
-            {#if vibrationChange}
-              <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
-              {#if vibrationChange.jump}
-                <span>{vibrationChange.direction} 진동이 {cadenceDuration(group.periodSeconds) ?? (replaying ? "이 시점에" : "마지막 측정에서")} <b>{measure(vibrationChange.jump.before, group.unit)}에서 {measure(vibrationChange.jump.value, group.unit)}까지</b> 크게 {lead.up ? "늘었습니다." : "줄었습니다."}</span>
-              {:else if now}
-                <span>{vibrationChange.direction} 진동은 {replaying ? "이 시점에" : "마지막 측정에서"} <b>{measure(now.value, group.unit)}</b>였습니다. 비교 기간 값은 {measure(now.reference, group.unit)}입니다.</span>
-              {:else if shownBefore !== null && shownAfter !== null}
-                <span>{vibrationChange.direction} 진동은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
+            <!-- 첫 줄은 판단 표시와 현상 문장, 둘째 줄은 수치와 근거. 판단 표시가 늦게 붙어도 카드 높이가 그대로다. -->
+            <div class="change-line">
+              {#if urgency}<span class="urgency" class:replace={urgency.tone === "replace"}>{urgency.text}</span>{/if}
+              {#if vibrationChange}
+                <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
+              {:else}
+                <!-- 끝난 변화는 끝났다고 말한다: 지금도 이어지는 일처럼 읽히지 않게(1306: 9월 27일~10월 7일 부하 감소, 10월 8일부터 원래 운전). -->
+                <span class="change-head"><strong>{continuing ? (lead.kind === "operation" ? (lead.up ? "부하가 늘었습니다." : "부하가 줄었습니다.") : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + ".")
+                  : (lead.kind === "operation" ? (lead.up ? "부하가 늘었다가, " : "부하가 줄었다가, ") + dayText(lead.to) + "부터 원래 운전으로 돌아왔습니다."
+                    : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up).replace(/습니다$/u, "다가") + ", " + clockText(lead.to) + "부터 원래 수준으로 돌아왔습니다.")}</strong></span>
               {/if}
-            {:else}
-              <!-- 끝난 변화는 끝났다고 말한다: 지금도 이어지는 일처럼 읽히지 않게(1306: 9월 27일~10월 7일 부하 감소, 10월 8일부터 원래 운전). -->
-              <span class="change-head"><strong>{continuing ? (lead.kind === "operation" ? (lead.up ? "부하가 늘었습니다." : "부하가 줄었습니다.") : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + ".")
-                : (lead.kind === "operation" ? (lead.up ? "부하가 늘었다가, " : "부하가 줄었다가, ") + dayText(lead.to) + "부터 원래 운전으로 돌아왔습니다."
-                  : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up).replace(/습니다$/u, "다가") + ", " + clockText(lead.to) + "부터 원래 수준으로 돌아왔습니다.")}</strong></span>
-              <span class="change-values">
-                {#if lead.kind === "operation"}
-                  {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
+            </div>
+            <div class="change-facts">
+              {#if vibrationChange}
+                {#if vibrationChange.jump}
+                  <span>{vibrationChange.direction} 진동이 {cadenceDuration(group.periodSeconds) ?? (replaying ? "이 시점에" : "마지막 측정에서")} <b>{measure(vibrationChange.jump.before, group.unit)}에서 {measure(vibrationChange.jump.value, group.unit)}까지</b> 크게 {lead.up ? "늘었습니다." : "줄었습니다."}</span>
+                {:else if now}
+                  <span>{vibrationChange.direction} 진동은 {replaying ? "이 시점에" : "마지막 측정에서"} <b>{measure(now.value, group.unit)}</b>였습니다. 비교 기간 값은 {measure(now.reference, group.unit)}입니다.</span>
                 {:else if shownBefore !== null && shownAfter !== null}
-                  <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
+                  <span>{vibrationChange.direction} 진동은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
                 {/if}
-                <small>
-                  {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{rangeText}
-                </small>
-              </span>
-              {#if ratedNote}<small class="change-note">{ratedNote}</small>
-              {:else if now}<small class="change-note">마지막 값은 비교 기간 값의 약 {now.ratioLabel}입니다.</small>{/if}
-            {/if}
-            {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
-            {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
-            <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
-            {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
+              {:else}
+                <span class="change-values">
+                  {#if lead.kind === "operation"}
+                    {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
+                  {:else if shownBefore !== null && shownAfter !== null}
+                    <b>{measure(shownBefore, group.unit, 3)} → {measure(shownAfter, group.unit, 3)}</b>
+                  {/if}
+                  <small>
+                    {changedPhase ? "세 상 중 " + changedPhase + "상에서 잰 전압 · " : lead.kind !== "operation" ? (changeName ?? lead.label) + " · " : ""}{rangeText}
+                  </small>
+                </span>
+                {#if ratedNote}<small class="change-note">{ratedNote}</small>
+                {:else if now}<small class="change-note">마지막 값은 비교 기간 값의 약 {now.ratioLabel}입니다.</small>{/if}
+              {/if}
+              {#if lead.kind === "operation" && lead.shares?.[1]}<small class="change-values">{shareText(lead.shares[1])}</small>
+              {:else if lead.during?.shares?.[0]}<small class="change-values">같은 시기 {shareText(lead.during.shares[0])}</small>{/if}
+              <!-- 남긴 판단은 돌아왔을 때 이 카드에서 바로 보인다. 다시 열지 않아도 어디까지 봤는지 안다. -->
+              {#if judged}<small class="judged">판단 · <b>{judged.label}</b> · {dayText(judged.at)}</small>{/if}
+            </div>
           </div>
           <div class="finding-actions">
             <a class="ui-button ui-button-primary investigate" href={activity?.href ?? href} onclick={onPause}
@@ -317,7 +325,9 @@
     background:var(--color-uncertain-surface); border-radius:0 6px 6px 0;
   }
   .finding.ended { border-left-color:var(--color-border); background:var(--color-surface-selected); }
-  .change-copy { display:flex; flex:1 1 430px; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; font-size:var(--font-small); }
+  .change-copy { display:grid; gap:2px; flex:1 1 430px; min-width:0; font-size:var(--font-small); }
+  .change-line, .change-facts { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; }
+  .change-line { align-items:center; }
   .change-note { color:var(--color-ink-muted); font-size:var(--font-label); }
   .change-values { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
   .change-values b { font-variant-numeric:tabular-nums; font-size:1rem; }
@@ -329,7 +339,7 @@
   .judged { margin-top:4px; color:var(--color-ink-muted); font-size:var(--font-label); }
   .judged b { color:var(--color-ink); font-weight:650; }
   .finding-actions { margin-inline-start:auto; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-  .finding-actions .ui-button { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 9px; font-size:var(--font-label); font-weight:650; white-space:nowrap; text-decoration:none; }
+  .finding-actions .ui-button { font-weight:650; white-space:nowrap; }
   .ai { color:var(--color-action); }
   .ai svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; }
   .plot-area { min-width:0; }

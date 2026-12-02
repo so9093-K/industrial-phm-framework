@@ -423,11 +423,11 @@
   .queue { flex: 1 1 300px; max-width: 420px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
   .detail-panel { flex: 999 1 520px; min-width: 0; }
   .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .chip { font: inherit; font-size: var(--font-small); min-height: 40px; padding: var(--space-2) var(--space-3);
+  .chip { font: inherit; font-size: var(--font-small); min-height: var(--control-height); padding: 0 var(--space-3);
     border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); }
-  .chip[aria-pressed="true"] { border-color: var(--color-action); background: var(--color-surface-selected); color: var(--color-action); font-weight: 700; }
+  .chip[aria-pressed="true"] { border-color: var(--color-action); background: var(--color-surface-selected); color: var(--color-action); font-weight: 650; }
   .type { display: grid; gap: var(--space-1); font-size: var(--font-small); font-weight: 700; }
-  .type select { font: inherit; font-weight: 400; min-height: 40px; padding: var(--space-2) var(--space-3);
+  .type select { font: inherit; font-size: var(--font-small); font-weight: 400; min-height: var(--control-height); padding: 0 var(--space-3);
     border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
   .items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
   .items a { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--color-border);

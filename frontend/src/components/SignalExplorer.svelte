@@ -577,7 +577,7 @@
   select {
     min-width: 0;
     width: 100%;
-    padding: var(--space-3);
+    padding:0 var(--space-3);
     color: var(--color-ink);
     background: var(--color-surface);
     border: 1px solid var(--color-border);

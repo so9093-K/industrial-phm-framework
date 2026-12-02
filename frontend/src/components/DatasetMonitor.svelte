@@ -149,7 +149,8 @@
   const firstRead = $derived(members.length > 0 && members.every(a => !cards[a.assetId]?.busy && (cards[a.assetId]?.read || cards[a.assetId]?.error)));
 
   // 기준(정격 전류·교체 검토 기준)이 있는 설비만 지금 속도로 언제 닿는지 묻는다(전망과 같은 계산). 재생 중에는 묻지 않는다.
-  let facts = $state<Record<string, {key: string; fact: ReachFact | null}>>({});
+  // done: 답을 받았거나(도달 없음 포함) 실패함. waited: 2초가 지나 더 기다리지 않음.
+  let facts = $state<Record<string, {key: string; fact: ReachFact | null; done: boolean; waited: boolean}>>({});
   function reachAsk(assetId: string) {
     const card = cards[assetId], read = card?.read, group = read?.group;
     const lead = changes.get(assetId)?.change;
@@ -165,15 +166,22 @@
     for (const asset of members) {
       const ask = reachAsk(asset.assetId);
       if (!ask || untrack(() => facts[asset.assetId]?.key) === ask.key) continue;
-      facts[asset.assetId] = {key: ask.key, fact: null};
+      facts[asset.assetId] = {key: ask.key, fact: null, done: false, waited: false};
       const request = new AbortController();
       const read = ask.kind === "review" ? vibrationReach(asset.assetId, ask.series, ask.limit, request.signal)
         : historyReach(asset.assetId, ask.series, null, ask.limit, request.signal);
+      setTimeout(() => { if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId].waited = true; }, 2000);
       void read.then(reach => {
-        if (reach && facts[asset.assetId]?.key === ask.key) facts[asset.assetId] = {key: ask.key, fact: {kind: ask.kind, reach, periodSeconds: ask.period}};
-      }).catch(() => {});
+        if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId] = {...facts[asset.assetId], done: true,
+          fact: reach ? {kind: ask.kind, reach, periodSeconds: ask.period} : null};
+      }).catch(() => { if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId].done = true; });
     }
   });
+  /** 그 설비의 기준 도달 시점을 아직 기다리는 중인지(답이 오지 않았고 2초가 지나지 않음). */
+  function awaitingReach(assetId: string): boolean {
+    const ask = reachAsk(assetId), held = facts[assetId];
+    return !!ask && (!held || held.key !== ask.key || (!held.done && !held.waited));
+  }
   const urgencies = $derived.by(() => {
     const out = new Map<string, Urgency>();
     for (const asset of members) {
@@ -187,10 +195,22 @@
     }
     return out;
   });
+  // 목록은 모든 설비를 처음 읽고 기준 도달 시점까지 받은 뒤 한 번에 보인다(화면을 연 지 3초가 지나면 더 기다리지
+  // 않는다). 읽는 대로 보이면 판단 표시가 붙을 때마다 줄 순서와 높이가 바뀌어 목록이 출렁였다.
+  let patienceOver = $state(false);
+  onMount(() => { const timer = setTimeout(() => patienceOver = true, 3000); return () => clearTimeout(timer); });
+  const rosterReady = $derived(firstRead && (patienceOver || !members.some(asset => awaitingReach(asset.assetId))));
+  /** 줄 순서를 정하는 순위. 도달 시점을 기다리는 설비는 받게 될 순위 쪽에 미리 둔다(교체 검토 기준은 교체 권장과
+   * 기준 접근 사이, 정격은 기준 접근). 답이 늦게 와도 줄이 자리를 바꾸지 않는다. */
+  function rankOf(assetId: string): number {
+    const rank = urgencies.get(assetId)?.rank ?? 9;
+    if (!awaitingReach(assetId)) return rank;
+    return Math.min(rank, reachAsk(assetId)?.kind === "review" ? 0.5 : 1);
+  }
   // 판단이 급한 설비부터: 교체 권장 → 기준 접근(먼저 닿는 것부터) → 변화 이어짐 → 변화 끝남 → 변화 없음.
   const roster = $derived([...members].sort((a,b) => {
     const x = urgencies.get(a.assetId), y = urgencies.get(b.assetId);
-    return (x?.rank ?? 9) - (y?.rank ?? 9) || (x?.seconds ?? Infinity) - (y?.seconds ?? Infinity)
+    return rankOf(a.assetId) - rankOf(b.assetId) || (x?.seconds ?? Infinity) - (y?.seconds ?? Infinity)
       || a.assetId.localeCompare(b.assetId,"ko",{numeric:true});
   }));
   const shown = $derived.by(() => {
@@ -201,8 +221,20 @@
   });
   $effect(() => {
     const key = dataset?.key, id = shown?.asset.assetId;
-    if (firstRead && key && id && assetSelection[key] !== id) untrack(() => rememberAsset(key,id));
+    if (rosterReady && key && id && assetSelection[key] !== id) untrack(() => rememberAsset(key,id));
   });
+  // 가운데 그래프는 처음 그릴 때 그 설비의 판단(목록 순서 첫 설비, 기준 도달 시점)이 정해진 뒤 한 번에 그린다.
+  // 한 번 그린 설비는 다시 기다리지 않는다.
+  const drawn = new Set<string>();
+  const shownReady = $derived.by(() => {
+    if (!shown) return false;
+    const id = shown.asset.assetId;
+    if (drawn.has(id)) return true;
+    const chosen = !!dataset && assetSelection[dataset.key] === id;
+    // 기다리는 설비는 받게 될 순위 쪽에 미리 두므로, 모든 설비를 읽으면 첫 줄은 더 바뀌지 않는다.
+    return (chosen || firstRead) && !awaitingReach(id);
+  });
+  $effect(() => { if (shownReady && shown?.card?.read?.group) drawn.add(shown.asset.assetId); });
   const signal = $derived(dataset ? signals[dataset.key] ?? null : null);
   // 기본 신호는 모든 줄을 처음 읽은 순간 한 번만 정한다. 다시 읽어 줄 순서가 바뀌어도 따라 바뀌지 않는다.
   $effect(() => {
@@ -452,7 +484,9 @@
 
     <div class="board">
     {#if roster.length > 1}
-    <nav class="asset-roster" aria-label="모니터링 설비">
+    <nav class="asset-roster" aria-label="모니터링 설비" aria-busy={!rosterReady}>
+      {#if !rosterReady}{#each roster as asset (asset.assetId)}<span class="roster-pending" aria-hidden="true"></span>{/each}
+      {:else}
       {#each roster as asset (asset.assetId)}
         {@const change = changes.get(asset.assetId)?.change}
         {@const urgency = urgencies.get(asset.assetId)}
@@ -464,6 +498,7 @@
           {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
         </button>
       {/each}
+      {/if}
     </nav>
     {/if}
     <ol class="rows">
@@ -471,7 +506,7 @@
         {@const name = assetOptionLabel(assets, asset.assetId)}
         {@const home = datasets.find(row => row.assetIds.includes(asset.assetId))}
         {@const switching = !!card?.busy && card.like !== (desired.get(asset.assetId) ?? null)}
-        {#if card?.read?.group && !switching}
+        {#if card?.read?.group && !switching && shownReady}
           {@const group = card.read.group}
           {@const until = untilOf(card)}
           {@const pinned = selected?.assetId === asset.assetId && until !== null && selected.change.to <= until && selected.change.to >= group.record.from ? selected : null}
@@ -490,7 +525,7 @@
             onPause={() => playing = false}/>
         {:else}
           <!-- 읽는 동안에도 다 읽은 줄과 비슷한 높이로 두어, 아래 줄이 출렁이지 않게 한다. -->
-          <li class="row" style:min-height={chartHeight + 80 + "px"}>
+          <li class="row" style:min-height={chartHeight + 250 + "px"}>
             <div class="who">
               <span class="name"><AssetName label={name}/></span>
               {#if asset.lastObservedAt}<span class="detail">마지막 측정 {clockText(Date.parse(asset.lastObservedAt))}</span>
@@ -499,6 +534,7 @@
             </div>
             <div class="chart pending" style:height={chartHeight + "px"}>
               {#if card?.error}<span>측정을 읽지 못했습니다</span><button type="button" class="ui-button quiet" onclick={() => reload(asset.assetId)}>다시 읽기</button>
+              {:else if card?.read?.group && !switching}<span role="status">변화와 기준 도달 시점을 확인하고 있습니다</span>
               {:else if card?.read && !switching && card.like}<span>이 설비에는 '{options.find(row => row.like === card.like)?.label ?? card.like}' 기록이 없습니다</span>
               {:else if card?.read && !switching}<span>상태를 살펴볼 측정이 없습니다</span>
               {:else}<span role="status">{switching ? "보는 신호로 다시 읽고 있습니다" : "측정 추이를 읽고 있습니다"}</span>{/if}
@@ -532,28 +568,29 @@
   .bar{display:flex;justify-content:space-between;align-items:center;gap:10px}
   h1{margin:0;font-size:var(--font-workspace-title);line-height:1.25}h1 span{font-size:var(--font-small);font-weight:500;color:var(--color-ink-muted);margin-left:8px}
   .datasets{display:flex;flex-wrap:wrap;gap:4px}
-  .datasets button{border:0;border-radius:6px;background:transparent;font:inherit;font-size:var(--font-small);color:var(--color-ink-muted);padding:6px 10px;cursor:pointer}
+  .datasets button{height:var(--control-height);border:0;border-radius:6px;background:transparent;font:inherit;font-size:var(--font-small);color:var(--color-ink-muted);padding:0 10px;cursor:pointer}
   .datasets button[aria-pressed="true"]{background:var(--color-sidebar);color:white;font-weight:650}.datasets button span{margin-left:4px;opacity:.75}
   .status{display:flex;align-items:center;flex-wrap:wrap;justify-content:end;gap:8px;font-size:var(--font-label);color:var(--color-ink-muted)}
   .status>span{text-align:right}.status a{text-decoration:none}
-  /* 맨 위 조작은 모두 같은 높이(34px): 새로고침·데이터 추가·모니터링·속도·전체 기록. */
-  .quiet{display:inline-flex;align-items:center;min-height:0;height:34px;box-sizing:border-box;padding:0 12px;font-size:var(--font-label)}
+  /* 맨 위 조작은 모두 같은 높이(--control-height): 새로고침·데이터 추가·모니터링·속도·전체 기록. */
+  .quiet{white-space:nowrap}
   .toolbar{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;min-height:36px}
   .transport{display:flex;align-items:center;gap:8px;min-width:0}
   .transport.with-progress{flex:1 1 410px;max-width:545px}
-  .transport select{height:34px;min-height:0;box-sizing:border-box;padding:0 8px;font-size:var(--font-label)}
+  .transport select{padding:0 8px}
   .transport input{flex:1;min-width:90px;accent-color:var(--color-action)}
   .transport output{font-size:var(--font-label);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .play{display:inline-flex;align-items:center;gap:8px;min-height:0;height:34px;box-sizing:border-box;padding:0 12px;font-size:var(--font-small)}.play span{font-size:.75em}
+  .play{gap:8px}.play span{font-size:.75em}
   .play.on{color:var(--color-action);border-color:var(--color-action)}
   .signals{display:flex;gap:2px;flex-wrap:wrap}.signals button{border:0;background:none;padding:5px 10px;border-radius:6px;font:inherit;font-size:var(--font-label);color:var(--color-ink-muted);cursor:pointer}
   .signals button[aria-checked="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
-  .guide{margin-left:auto;border:0;background:none;color:var(--color-action);font:inherit;font-size:var(--font-label);cursor:pointer;padding:6px}
+  .guide{margin-left:auto;height:var(--control-height);border:0;background:none;color:var(--color-action);font:inherit;font-size:var(--font-small);cursor:pointer;padding:0 6px}
   .board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
   .board:has(.asset-roster){grid-template-columns:220px minmax(0,1fr)}
   .asset-roster{display:grid;gap:5px;align-self:start;min-width:0}
   .asset-roster button{display:grid;gap:3px;min-width:0;padding:10px 12px;text-align:left;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface);color:var(--color-ink);font:inherit;cursor:pointer}
   .asset-roster button[aria-pressed="true"]{border-color:var(--color-action);background:var(--color-surface-selected)}
+  .roster-pending{display:block;height:90px;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface-selected);opacity:.6}
   .asset-title{font-size:var(--font-small);font-weight:700}
   .asset-change,.asset-roster small{font-size:var(--font-label);color:var(--color-ink-muted)}
   .asset-change i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--color-change-mark)}

@@ -150,7 +150,7 @@
   .context{color:var(--color-ink-muted);font-size:var(--font-small);overflow-wrap:anywhere}
   .scroll{max-width:100%;overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}
   caption{text-align:left;font-weight:650}th,td{padding:var(--space-2);text-align:left;border-bottom:1px solid var(--color-border)}
-  .explore{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:end}.explore label{display:grid;gap:var(--space-2)}.explore select{max-width:100%;padding:var(--space-2)}
+  .explore{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:end}.explore label{display:grid;gap:var(--space-2)}.explore select{max-width:100%;padding:0 var(--space-2)}
   .text-button{border:0;background:none;color:var(--color-action);font:inherit;text-align:left;cursor:pointer;padding:var(--space-2)}
   .flow{display:grid}.flow-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,1fr) 2fr;gap:var(--space-2);padding-block:var(--space-3);border-bottom:1px solid var(--color-border)}
   .flow-row>div{display:flex;gap:var(--space-2);flex-wrap:wrap}.values-column>.ui-button{justify-self:start}

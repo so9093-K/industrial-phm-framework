@@ -602,7 +602,7 @@
   .selector{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;font-size:var(--font-small);font-weight:650}
   .selector select{width:auto;max-width:100%}
   select{width:100%;min-width:0;border:1px solid var(--color-border);
-    border-radius:var(--radius-control);padding:var(--space-3);
+    border-radius:var(--radius-control);padding:0 var(--space-3);
     background:var(--color-surface);color:var(--color-ink)}
   .score{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--space-3);margin-block:var(--space-4)}
   .score div{border:1px solid var(--color-border);border-radius:var(--radius-control);padding:var(--space-4);display:grid;gap:var(--space-1)}

@@ -312,7 +312,7 @@
   .controls{display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);margin-block:var(--space-3)}
   .pair{min-width:0}.relationship-summary{font-size:var(--font-small);color:var(--color-ink-muted);margin:0 0 16px;line-height:1.5}.period-statistics,.interpretation{margin-top:16px}
   label{display:grid;gap:var(--space-2);font-weight:650}
-  select{min-width:0;width:100%;padding:var(--space-3);border:1px solid var(--color-border);
+  select{min-width:0;width:100%;padding:0 var(--space-3);border:1px solid var(--color-border);
     color:var(--color-ink);background:var(--color-surface);border-radius:var(--radius-control)}
   dl{display:flex;flex-wrap:wrap;gap:var(--space-4)}dt{color:var(--color-ink-muted);font-size:var(--font-small)}
   dd{margin:0;font-weight:650}.group{min-width:0;padding-block:var(--space-2)}.group h3{font-size:var(--font-body);margin:0;overflow-wrap:anywhere}

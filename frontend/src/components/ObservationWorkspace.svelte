@@ -83,7 +83,7 @@
   {:else}<p class="span" aria-busy={replayBusy}>{replayKind!=="history"&&period?"기록 "+elapsedText((Math.floor(replayTo)-1)*period)+" · "+elapsedText(period)+"마다 측정":"기록 "+place(replayFrom)+" ~ "+place(replayTo-(replayKind==="history"?1000:0))}{replayBusy?" · 읽는 중":""}</p>{/if}
 {/if}
 </div>
-{#if dataState==="loading"&&!data}<StatusNotice message="저장된 측정 목록을 읽고 있습니다."/>
+{#if dataState==="loading"&&!data}<div class="pending-block"><StatusNotice message="저장된 측정 목록을 읽고 있습니다."/></div>
 {:else if displayView==="recent"&&stream}
   {#key streamKey(stream)}<RecentObservation assetId={asset.assetId} {stream} {source} preferred={data?.history?.preferred??null} sourceReadable={sourceState==="ready"} {cycle} {observed}/>{/key}
 {:else if displayView==="recent"}<StatusNotice kind="uncertain" message={dataState==="failed"?"측정 기록을 불러오지 못했습니다.":"선택한 측정 기록을 찾지 못했습니다. 다른 기록을 선택하세요."}/>
@@ -91,6 +91,8 @@
   <AssetSummary {asset} data={scopedData} {dataState} {observed} {scope} bind:selectedAt onBusy={(value)=>replayBusy=value}/>
 {/if}
 <style>
+  /* 요약이 들어설 높이를 잡아 두어, 읽는 동안 아래 칸이 위로 올라왔다가 밀려 내려가지 않게 한다. */
+  .pending-block{min-height:650px}
   .entry-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-bottom:var(--space-3)}
   .span{margin:0 0 0 auto;font-size:var(--font-small);color:var(--color-ink-muted);font-variant-numeric:tabular-nums}
   .span b{color:var(--color-ink);font-weight:650}

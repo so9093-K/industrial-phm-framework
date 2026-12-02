@@ -55,6 +55,8 @@
   --font-workspace-title: clamp(1.25rem, 1.6vw, 1.5rem);
   /* 페이지 제목은 모니터링·정비 검토·운영 관리가 같은 크기다(1440 폭에서 24px). */
   --font-page: clamp(1.25rem, 1.6vw, 1.5rem);
+  /* 버튼·선택 상자·입력 칸은 화면 어디서나 같은 높이다(데스크톱 기준). */
+  --control-height: 2.25rem;
   --radius-control: .625rem;
   --radius-panel: .75rem;
   --measure-page: 1500px;

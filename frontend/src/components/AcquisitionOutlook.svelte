@@ -426,21 +426,21 @@
   .criteria{display:grid;gap:var(--space-2);padding:var(--space-3);background:var(--color-surface-selected);border-radius:var(--radius-control)}
   .pace-basis{font-weight:650;color:var(--color-action)}
   .criteria .inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:var(--space-2);margin:0}
-  .criteria label{gap:4px;font-size:var(--font-label)}.criteria input,.criteria select{padding:var(--space-2)}
+  .criteria label{gap:4px;font-size:var(--font-label)}.criteria input,.criteria select{padding:0 var(--space-2)}
   @media(max-width:600px){.criteria .inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .forecast-controls{grid-column:1/-1;grid-row:1;display:flex;align-items:end;flex-wrap:wrap;gap:var(--space-3);border-bottom:1px solid var(--color-border);padding-bottom:var(--space-3)}
   .forecast-controls>div{flex:1;display:flex;flex-wrap:wrap;align-items:end;margin:0;gap:var(--space-2)}.forecast-controls .inputs label{flex:0 1 200px;min-width:100px}.forecast-controls .inputs label:first-child{flex:0 1 340px;min-width:140px}.forecast-controls .inputs button{flex:none;padding:var(--space-2);min-height:40px}
   .forecast-controls :global(.analysis-controls){flex:none;margin:0}
-  .criteria-button{min-height:40px;justify-self:start}
+  .criteria-button{justify-self:start}
 
 
-  .inputs>button{align-self:end;min-height:44px}
+  .inputs>button{align-self:end}
   summary { cursor: pointer; font-weight: 650; color: var(--color-action); padding-block: var(--space-3); }
   .context{color:var(--color-ink-muted);overflow-wrap:anywhere}
   /* 입력칸은 담는 값만큼만 넓다. 화면 폭을 채우면 짧은 값(30)도 긴 칸에 놓여 무엇을 고르는지 흐려진다. */
   .inputs{display:flex;flex-wrap:wrap;align-items:end;gap:var(--space-4);margin-block:var(--space-5)}.inputs>label{flex:0 1 340px;min-width:190px}.inputs input[type=number]{max-width:9rem}
   label{display:grid;gap:var(--space-2);font-weight:650;font-size:var(--font-small)}
-  select,input{width:100%;min-width:0;padding:var(--space-3);border:1px solid var(--color-border);
+  select,input{width:100%;min-width:0;padding:0 var(--space-3);border:1px solid var(--color-border);
     border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-ink)}
   .result{min-width:0}
   .result-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);align-items:baseline}

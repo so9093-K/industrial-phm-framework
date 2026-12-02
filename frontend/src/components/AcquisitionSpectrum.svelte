@@ -304,7 +304,7 @@
   .spectrum-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);padding-block:var(--space-3);border-block:1px solid var(--color-border);margin-bottom:var(--space-4)}
   .button-group{display:flex;gap:var(--space-1)}
   label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-small);min-width:0}
-  .spectra select,.spectra button{font-size:var(--font-small)}.spectra button.ui-button{padding:var(--space-2) var(--space-3);min-height:40px}.spectrum-toolbar label{margin-left:auto}.spectrum-toolbar select{max-width:17rem}
+  .spectra select,.spectra button{font-size:var(--font-small)}.spectrum-toolbar label{margin-left:auto}.spectrum-toolbar select{max-width:17rem}
   .spectrum-investigation{display:grid;gap:var(--space-4);min-width:0}.spectrum-curve{min-width:0}
   .spectrum-curve h3{font-size:var(--font-small);margin:0 0 var(--space-2);font-weight:650}
   .measurement-view{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6)}.measurement-view .spectrum-curve{grid-column:2;grid-row:1}

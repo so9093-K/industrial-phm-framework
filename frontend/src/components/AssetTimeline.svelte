@@ -129,13 +129,16 @@
   const readAt=$derived(inside(cursor)??inside(selected)??changePoint??shownLast);
   // 보이는 구간(기록 전체·확대)이 바뀔 때마다 그 구간의 부하 추이를 다시 읽는다.
   // 부하 띠는 전류 추이를 읽지 못했을 때 표시한다.
-  let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false);
+  // 기록 끝 뒤(기준 도달까지 늘린 가로축)에는 측정이 없으므로 기록 안의 구간만 읽는다. 다시 읽는 동안에는
+  // 같은 신호의 이전 추이를 그대로 두어 그래프가 사라졌다 나타나지 않게 한다.
+  let loadPoints:LoadPoint[]|null=$state(null),loadFailed=$state(false),loadOf:string|null=null;
   $effect(()=>{
-    const source=load,from=lo,to=hi;
-    loadPoints=null;loadFailed=false;
-    if(!source||axis!=="time")return;
+    const source=load,from=range.from,to=range.to;
+    if(!source||axis!=="time"){loadPoints=null;loadFailed=false;loadOf=null;return;}
+    if(loadOf!==source.label){loadPoints=null;loadOf=source.label;}
+    loadFailed=false;
     const request=new AbortController();
-    void source.read(from,to,request.signal).then(points=>{if(!request.signal.aborted)loadPoints=points;}).catch(()=>{if(!request.signal.aborted)loadFailed=true;});
+    void source.read(from,to,request.signal).then(points=>{if(!request.signal.aborted)loadPoints=points;}).catch(()=>{if(!request.signal.aborted){loadPoints=null;loadFailed=true;}});
     return()=>request.abort();
   });
   // 부하 값 읽기도 자기 점 간격의 1.5배 안에서만(보이는 구간을 120칸으로 읽어 전압 칸과 간격이 다르다).
@@ -151,19 +154,21 @@
     {#if finding?.consequence}<p class="finding-detail">{#if finding.verdict}<b class="verdict" title="교체 검토 기준을 넘었거나, 최근 속도로 다음 10회 측정 안에 넘을 때">{finding.verdict}</b>{/if}{finding.consequence}</p>{/if}
     <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
-    <div class="head-tools">
-      <!-- 개념도는 판단에 쓰이지 않아 머리 한가운데 두지 않는다. 필요할 때 펼쳐 본다. -->
-      {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
-        <div class="schematic-pop"><MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/></div></details>{/if}
-      <label class="signal-choice">신호<select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"부하 ("+lane.label+")":lane.label}</option>{/each}</select></label>
-      {#if assistant}<button type="button" class="ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
+    <!-- 머리 오른쪽에는 이 변화로 할 일(AI 질문·판단 남기기)만 둔다. 무엇을 그릴지 고르는 것은 그래프 도구줄에 있다. -->
+    {#if assistant||decisionAction}<div class="head-actions">
+      {#if assistant}<button type="button" class="ui-button ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>AI에게 질문</button>{/if}
       {#if decisionAction}{@render decisionAction()}{/if}
-    </div>
+    </div>{/if}
   </header>
   {#if !focused.values}<p class="numbers">{focused.numbers}</p>{/if}
   <div class="toolbar">{#if canZoom}<div class="choices" role="group" aria-label="그래프 범위"><button type="button" aria-pressed={!zoomed} onclick={() => { zoomed = false; centeredAt = null; }}>전체 기록</button><button type="button" aria-pressed={zoomed && range.from === window.from && range.to === window.to} onclick={() => { zoomed = true; centeredAt = null; }}>변화 구간</button></div>{/if}
-    {#if episodes.length>1}<div class="choices episode-choices" role="group" aria-label="조사할 변화">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
+    <!-- 조사할 변화가 여럿이면 신호와 같은 선택 상자로 고른다(칩으로 늘어놓으면 7개에서 두 줄로 넘쳤다). -->
+    {#if episodes.length>1}<label class="signal-choice"><span>변화</span><select value={String(Math.max(0,episodes.findIndex(item=>item.selected)))} onchange={e=>episodes[Number(e.currentTarget.value)]?.onPick()}>{#each episodes as item,i(i)}<option value={String(i)}>{item.label}</option>{/each}</select></label>{/if}
+    {#if lanes.length>1}<label class="signal-choice"><span>신호</span><select value={focused.key} onchange={e=>onFocus?.(e.currentTarget.value)}>{#each lanes as lane(lane.key)}<option value={lane.key}>{lane.shares?"부하 ("+lane.label+")":lane.label}</option>{/each}</select></label>{/if}
+    <!-- 개념도는 판단에 쓰이지 않아 필요할 때 펼쳐 본다. -->
+    {#if measurementMap}<details class="schematic"><summary>측정 위치</summary>
+      <div class="schematic-pop"><MeasurementSchematic {...measurementMap} color={focused.reviewKey ? colorOf(focused.reviewKey) ?? SERIES_COLORS[0] : SERIES_COLORS[0]}/></div></details>{/if}
     <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
       {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기간 값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
@@ -240,19 +245,20 @@
 <style>
   .timeline{display:grid;gap:var(--space-3);min-width:0}
   .dock{position:sticky;top:16px;display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
-  .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px;flex:0 0 auto}
-  /* 결론 줄이 길어도 신호 선택·AI 질문·판단 버튼은 제목 오른쪽에 둔다: 글은 왼쪽 칸 안에서 줄을 바꾼다. */
-  .headline>div:first-child{flex:1 1 420px;min-width:0}
-  .schematic{position:relative;align-self:center;font-size:var(--font-label);color:var(--color-action)}.schematic summary{cursor:pointer}
-  .schematic-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
-  .ai-toggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-action);font-size:var(--font-small);font-weight:650}
+  /* 할 일 두 개는 같은 높이·같은 글자로 제목 첫 줄 높이에 맞춘다. 결론 글은 왼쪽 칸 안에서 줄을 바꾼다. */
+  .head-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .headline>div:first-child{flex:1 1 520px;min-width:0}
+  .schematic{position:relative;font-size:var(--font-small)}
+  .schematic summary{display:inline-flex;align-items:center;height:var(--control-height);padding:0 var(--space-3);border:1px solid var(--color-control-border);border-radius:var(--radius-control);color:var(--color-ink);cursor:pointer}
+  .schematic[open] summary{border-color:var(--color-action);color:var(--color-action)}
+  .schematic-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
+  .ai-toggle{gap:6px;color:var(--color-action);font-size:var(--font-small);font-weight:650}
   .ai-toggle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
-  .ai-toggle[aria-pressed="true"]{background:var(--color-action);border-color:var(--color-action);color:var(--color-action-ink)}
+  /* 눌린 상태는 다른 눌림 버튼과 같다(옅은 바탕·파란 테두리). */
   .headline{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}h2{margin:0;font-size:var(--font-workspace-title);line-height:1.3;text-wrap:pretty}.headline p{margin:4px 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}.headline .finding-detail{font-weight:650;color:var(--color-ink)}
   .verdict{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--color-failure-ink);color:#fff;font-size:var(--font-label);font-weight:700;vertical-align:1px}
-  .signal-choice{display:grid;gap:4px;font-size:var(--font-label);min-width:220px}.signal-choice select{padding:7px}.numbers{margin:0;font-size:var(--font-section);font-weight:650}
-  .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}.choices{display:inline-flex;border:1px solid var(--color-control-border);border-radius:var(--radius-control);overflow:hidden}button{cursor:pointer;font:inherit}.choices button{padding:5px 10px;font-size:var(--font-label);border:0;background:var(--color-surface);color:var(--color-ink)}.choices button+button{border-left:1px solid var(--color-border)}.choices button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
-  .episode-choices{flex-wrap:wrap;border:0;gap:4px}.episode-choices button,.episode-choices button+button{border:1px solid var(--color-border);border-radius:6px;text-align:left}
+  .signal-choice{display:inline-flex;align-items:center;gap:8px;font-size:var(--font-small);color:var(--color-ink-muted)}.signal-choice select{min-width:200px;color:var(--color-ink)}.numbers{margin:0;font-size:var(--font-section);font-weight:650}
+  .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}.choices{display:inline-flex;border:1px solid var(--color-control-border);border-radius:var(--radius-control);overflow:hidden}button{cursor:pointer;font:inherit}.choices button{height:calc(var(--control-height) - 2px);padding:0 var(--space-3);font-size:var(--font-small);border:0;background:var(--color-surface);color:var(--color-ink)}.choices button+button{border-left:1px solid var(--color-border)}.choices button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
   .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 0 auto;padding:0;list-style:none;font-size:var(--font-label);color:var(--color-ink-muted)}.legend li{display:flex;align-items:center;gap:6px}
   .band-key{display:inline-block;width:14px;height:10px;background:var(--color-reference-line);opacity:.2}.dash{display:inline-block;width:18px;border-top:1.5px dashed var(--color-reference-line)}.change-key{display:inline-block;width:14px;height:12px;background:var(--color-change-fill);border-left:1.5px solid var(--color-change-line)}.half-key{display:inline-block;width:0;height:12px;border-left:1.5px dotted var(--color-change-line)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;opacity:.6}
   .reading-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.plots{min-width:0;display:grid;gap:4px}
@@ -266,7 +272,7 @@
   .nameplate .name{font-weight:650;font-size:var(--font-body)}
   .nameplate .rated{color:var(--color-failure-ink)}.focus-values .rated{color:var(--color-failure-ink);font-size:var(--font-small);font-weight:650}
   .related-context{display:grid;gap:14px;align-content:start;border-left:1px solid var(--color-border);padding-left:20px;min-width:0}
-  .load-pending{display:grid;align-content:center;min-height:84px;margin:0 0 0 64px;font-size:var(--font-small);color:var(--color-ink-muted)}
+  .load-pending{display:grid;align-content:center;min-height:112px;margin:0 0 0 64px;font-size:var(--font-small);color:var(--color-ink-muted)}
   .focus-values{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}.focus-values .name{font-size:var(--font-small);font-weight:650}
   .reference-period{color:var(--color-ink-muted);font-size:var(--font-label);overflow-wrap:anywhere}
   .pair{display:flex;align-items:end;gap:14px;font-variant-numeric:tabular-nums}.pair span{display:grid;gap:2px;font-size:1.35rem;font-weight:650;color:var(--color-ink-muted)}.pair small{font-size:var(--font-label);font-weight:400}.pair strong{color:var(--color-ink)}.pair b{padding-bottom:4px;color:var(--color-ink-muted);font-weight:400}.actions{border-top:1px solid var(--color-border);padding-top:12px}
