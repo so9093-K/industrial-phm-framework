@@ -18,6 +18,7 @@
   import {movedAtSameX,sameXRanges} from "../relation";
   import {assetTabUrl} from "../routes";
   import {readSummary,relationPair} from "../summary-defaults";
+  import {relationCompanion} from "../record-findings";
   let {assetId}:{assetId:string}=$props();
   let sourceNames: Map<string, string> = $state(new Map());
   $effect(() => { void readSourceNames().then((value) => sourceNames = value); });
@@ -130,7 +131,10 @@
           if(pair.periods)fallback=pair.periods;
         }else x=src.channels[0];
       }
-      if(!src.channels.includes(y)||x===y)y=src.channels.find(c=>c!==x)??"";
+      // 넘겨받은 신호만 있으면 함께 볼 신호를 같은 규칙으로 고른다(전류면 같은 상의 유효전력·전압). 다른 상 전류는 고르지 않는다.
+      const unitOf=(channel:string)=>/전류(?!고조파)/u.test(channel)?"A":null;
+      if(!src.channels.includes(y)||x===y)y=relationCompanion({channel:x,unit:unitOf(x)},src.channels.filter(c=>c!==x).map(channel=>({channel,unit:unitOf(channel)})))?.channel
+        ??src.channels.find(c=>c!==x)??"";
       periods=initialPeriods(fallback);
       if(handedOver){summaryNote="";summaryBand=null;}
       listState="ready";

@@ -1,7 +1,7 @@
 /** What a screen opens on when nothing was chosen: the signal, record and periods the asset's state
  * summary leads with, so every screen starts from the change the summary names, else from the
  * current the operating levels are read from. */
-import {bandName, departurePeriods, readRecordFindings, type FoundInterval, type RecordFindings} from "./record-findings.ts";
+import {bandName, departurePeriods, readRecordFindings, type FoundInterval, type RecordFindings, relationCompanion} from "./record-findings.ts";
 import {readDepartures} from "./monitor-attention.ts";
 import type {RecordContext} from "./record-context.ts";
 import type {Periods} from "./comparison.ts";
@@ -47,7 +47,8 @@ export function relationPair(found: RecordFindings, ids: string[]):
   const periods = first ? departurePeriods(first, found.baseline, found.bucketSeconds) : null;
   const label = (channel: string) => found.signals.find(row => row.channel === channel)?.label ?? channel;
   const during = periods ? " 기간 A는 변화를 판단한 기록 처음 30%, 기간 B는 변화 구간입니다." : "";
-  if (first && main && first.channel !== main.channel && offered(first.channel) && offered(main.channel)
+  // 전류 변화를 평균 전류와 짝지으면 같은 전류끼리라 관계가 아무것도 말하지 않는다: 아래에서 다른 종류의 신호와 짝짓는다.
+  if (first && main && first.unit !== "A" && first.channel !== main.channel && offered(first.channel) && offered(main.channel)
     && sameRecordPlace(first.context, main.context)) {
     // The change and the current share a place, so its level is one of this current's levels.
     const operation = found.operation[0];
@@ -59,7 +60,7 @@ export function relationPair(found: RecordFindings, ids: string[]):
   }
   if (first && offered(first.channel)) {
     const others = first.related.filter(row => offered(row.channel) && row.channel !== first.channel);
-    const other = others.find(row => row.state !== "within") ?? others[0];
+    const other = relationCompanion(first, others) ?? others.find(row => row.state !== "within") ?? others[0];
     if (other) return {x: first.channel, y: other.channel, focus: contextFocus(first.context ?? null), periods, band: null,
       note: "상태 요약의 대표 변화를 " + (other.state !== "within" ? "같은 구간에 함께 달라진 신호" : "같은 구간의 다른 신호")
         + "와 함께 봅니다. 가로축 " + first.label + ", 세로축 " + other.label + "." + during};

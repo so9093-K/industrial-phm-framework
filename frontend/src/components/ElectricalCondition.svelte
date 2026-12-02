@@ -14,6 +14,7 @@
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
   import {pickFrom} from "../signal-selection";
+  import {elapsedText} from "../time-axis";
 
   /** 3-phase load, unbalance and the reference-pattern score of a recent period against an
    * earlier one. A failed or mismatched read clears the earlier result instead of keeping it. */
@@ -31,7 +32,10 @@
   const pickedStart=picked?Math.max(picked.from,picked.to-day):null;
   const handedStart=pickedStart!==null?inputTime(pickedStart):"";
   const handedEnd=selection?inputTime(selection.to):"";
-  const reusableBaseline=baseline&&pickedStart!==null&&baseline.to-baseline.from<=day&&baseline.to<=pickedStart?baseline:null;
+  // 비교 기준은 넘겨받은 비교 기간(하루보다 길면 그 마지막 24시간)이다. 바로 앞 24시간은 변화 구간 안일 수 있어
+  // 변화를 변화끼리 견주게 된다(공기압축기 5650: 2월 2일과 2월 3일 모두 변화 구간).
+  const reusableBaseline=baseline&&pickedStart!==null&&baseline.to<=pickedStart
+    ?{from:Math.max(baseline.from,baseline.to-day),to:baseline.to}:null;
   const handedSource=query.has("monitor_source")?{sourceId:query.get("monitor_source")!,pointId:query.get("monitor_point")||null}:null;
   const handedKey=handedSource?JSON.stringify([handedSource.sourceId,handedSource.pointId]):"";
   let period: ConditionPeriod | "custom" = $state(picked?"custom":selection?"1h":"24h");
@@ -264,16 +268,15 @@
     </div></div>
     {#if analyzed.pattern.scored && coverage}
       {@const unscored = insights(analyzed).find(line => line.includes("비교하지 않은 관측"))}
+      {@const windowSeconds = (Date.parse(analyzed.targetEnd) - Date.parse(analyzed.targetStart)) / 1000}
+      {@const pointSeconds = windowSeconds / Math.max(1, analyzed.pattern.scoredSamples + coverage.unscored)}
       <section class="coverage" aria-label="3상 패턴 비교 결과">
         <!-- 현상 한 문장(가장 크게) → 근거(몇 개 시점 중 몇 개). -->
+        <!-- 개수 대신 시간으로: 한 시점이 덮는 길이 = 분석 기간 ÷ 시점 수. -->
         <p class="result-statement">{coverage.different
-          ? "세 상의 전류·전압 패턴이 비교 범위를 벗어난 때가 있었습니다."
-          : "비교할 수 있었던 전류·전압 패턴은 모두 비교 범위 안에 있었습니다."}</p>
-        <p class="evidence">{#if coverage.different}
-          비교한 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개 시점 중 {coverage.different.toLocaleString("ko-KR")}개{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}
-        {:else}
-          비교한 시점 {analyzed.pattern.scoredSamples.toLocaleString("ko-KR")}개
-        {/if}</p>
+          ? "세 상의 전류·전압 패턴이 비교 기간과 달랐던 때가 있었습니다."
+          : "세 상의 전류·전압 패턴은 비교 기간과 같은 범위에 있었습니다."}</p>
+        <p class="evidence">분석한 {windowSeconds < 2 * 86_400 ? Math.round(windowSeconds / 3600) + "시간" : elapsedText(windowSeconds)}{#if coverage.different}{" 중 약 "}{elapsedText(Math.max(pointSeconds, coverage.different * pointSeconds))}{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}{/if}</p>
         {#if coverage.unscored > 0}
           <p class="context">{unscored ?? `비교할 수 없었던 시점 ${coverage.unscored.toLocaleString("ko-KR")}개`}</p>
         {/if}

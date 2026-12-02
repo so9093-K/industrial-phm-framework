@@ -406,9 +406,9 @@
     <StatusNotice kind="failure" title="적용 모델을 불러오지 못했습니다" message={error}
       actionLabel="다시 불러오기" onAction={()=>void loadBindings()}/>
   {:else if listState==="empty"}
-    <p class="context">이 설비에 연결된 이상 탐지 모델이 없습니다.</p>
+    <p class="result-statement">이 설비에는 아직 이상 탐지 모델이 없습니다.</p>
+    <p><a class="ui-button ui-button-primary" href={tabSelectionUrl(assetTabUrl(assetId,"anomaly","baseline"),location.href)}>모델 없이 비교 범위 이탈 보기 →</a></p>
     <ModelBuild {assetId} {writable} hasModel={false} onBuilt={connected}/>
-    <p class="context"><a href={tabSelectionUrl(assetTabUrl(assetId,"anomaly","baseline"),location.href)}>모델 없이 비교 범위 이탈 보기 →</a></p>
     <details><summary>기존 모델 연결</summary>
       <ModelConnect {assetId} {writable} hasModel={false} onConnected={connected}/>
     </details>

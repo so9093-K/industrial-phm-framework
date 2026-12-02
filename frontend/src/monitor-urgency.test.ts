@@ -32,6 +32,8 @@ test("replacement is recommended once the review limit is passed or due within t
   assert.equal(replaceRecommended(soon), true);
   const text = monitorUrgency({group: {...group("g"), axis: "acquisition"}, lead: null, all: [], fact: soon, rated: null, last: null, name}).text;
   assert.equal(text, "교체 권장 · 교체 검토 기준의 89% · 약 3분 뒤 도달");
+  const listed = monitorUrgency({group: {...group("g"), axis: "acquisition"}, lead: null, all: [], fact: soon, rated: null, last: null, name});
+  assert.deepEqual([listed.short, listed.detail], ["교체 권장", "기준의 89% · 약 3분 뒤 도달"]);
   assert.equal(replaceRecommended({...soon, reach: {...soon.reach, at: 160}}), false);
   assert.equal(replaceRecommended({...soon, kind: "rated"}), false);
 });

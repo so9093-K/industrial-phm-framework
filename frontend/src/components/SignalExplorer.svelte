@@ -508,9 +508,9 @@
           {/if}
           <div class="series-meta"><SourceIdentity id={group.sourceId} name={sources.get(group.sourceId)} pointId={group.pointId} interpretationId={group.interpretationId} among={shownSources}/>
           {#if context.length}<span class="context">{context.join(" · ")}</span>{/if}
-          {#if group.unitEvidence}<details><summary>측정 항목·단위 확인</summary><p class="context">단위 확인 자료 · {group.unitEvidence}</p>{#if group.interpretationEvidence}<p class="context">측정 항목 확인 자료 · {group.interpretationEvidence}</p>{/if}</details>{/if}</div>
+</div>
           <details>
-            <summary>시간별 평균·결측·원본 품질 확인 ({group.buckets.length}개 구간)</summary>
+            <summary>시간별 값·결측 표</summary>
             {#if group.buckets.length > 120}
               <p class="context">표에는 최근 120개 구간만 표시합니다.</p>
             {/if}
@@ -537,7 +537,6 @@
       {#if trend.latest.length}
         <section class="latest">
           <h3>마지막 측정값</h3>
-          <p class="context">지금 수신 중인 값이 아니라 마지막으로 저장된 값입니다.</p>
           <ul>
             {#each trend.latest as item (JSON.stringify([item.sourceId,item.pointId,item.channelId]))}
               {@const unit = latestUnit(trend, item)}
@@ -545,7 +544,7 @@
                 <strong>{item.usable && item.value !== null ? measure(item.value, unit) : "측정값 확인 필요"}</strong>
                 · {recorded(item.eventAt)}
                 {#if !item.usable}<span class="context"> · {QUALITY[item.quality] ?? "데이터 품질 확인 필요"}</span>{/if}
-                <SourceIdentity id={item.sourceId} name={sources.get(item.sourceId)} pointId={item.pointId} among={shownSources}/>
+
               </li>
             {/each}
           </ul>

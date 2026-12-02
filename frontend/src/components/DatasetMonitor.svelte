@@ -459,7 +459,7 @@
         {@const card = cards[asset.assetId]}
         <button type="button" aria-pressed={shown?.asset.assetId === asset.assetId} onclick={() => pickAsset(asset.assetId)}>
           <span class="asset-title"><AssetName label={assetOptionLabel(assets,asset.assetId)}/></span>
-          <span class="asset-change">{#if urgency}<i class={urgency.tone}></i>{urgency.text}{:else if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
+          <span class="asset-change">{#if urgency}<i class={urgency.tone}></i>{urgency.short ?? urgency.text}{#if urgency.detail}<span class="asset-detail">{urgency.detail}</span>{/if}{:else if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
           {#if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
           {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
         </button>
@@ -479,6 +479,7 @@
             href={card.read.live ? card.read.href : investigationHref(asset.assetId, group, replay(card) ? until : null)}
             activity={pinned ?? changes.get(asset.assetId) ?? null} selected={pinned !== null}
             urgency={["replace","limit"].includes(urgencies.get(asset.assetId)?.tone ?? "") ? urgencies.get(asset.assetId) : null}
+            reach={facts[asset.assetId]?.key === reachAsk(asset.assetId)?.key ? facts[asset.assetId]?.fact?.reach ?? null : null}
             replaying={replay(card)} {until} analyzed={card.analyzed} readingChanges={card.busy}
             compared={replay(card) ? card.analyzed !== null && card.compared === true : card.read.compared === true}
             analysisFailed={card.error || card.failedAt !== null && card.failedAt === until}
@@ -558,6 +559,7 @@
   .asset-change i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--color-change-mark)}
   .asset-change i.replace,.asset-change i.limit{background:var(--color-failure-ink)}.asset-change i.calm{background:var(--color-success-ink,#2e7d4f)}.asset-change i.quiet{background:var(--color-border)}
   .asset-change:has(i.replace){color:var(--color-failure-ink);font-weight:650}
+  .asset-detail{display:block;margin-left:12px;font-weight:400}
   .activity-rail{grid-column:-2/-1}
   .rows{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:0;list-style:none;min-width:0;align-content:start}
   .activity-rail{min-width:0}

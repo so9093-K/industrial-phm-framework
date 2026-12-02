@@ -379,7 +379,7 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
   }
   const departure = departurePeriods(item, baseline, bucketSeconds);
   if (departure) compare = link(assetTabUrl(assetId, "change", "compare", "history", item.channel), periodParams(departure, "summary"));
-  const other = item.related.find(row => row.state !== "within") ?? item.related[0];
+  const other = relationCompanion(item, item.related) ?? item.related.find(row => row.state !== "within") ?? item.related[0];
   const compared = previous ?? compare;
   let relation: {href: string; label: string} | null = null;
   if (other && compared) {
@@ -392,6 +392,17 @@ export function findingLinks(assetId: string, item: FoundInterval, baseline: Rec
     relation = {href: url.pathname + url.search, label: item.label + "–" + other.label + " 관계 보기" + (item.band != null ? " (모든 운전 상태)" : "")};
   }
   return {signal, compare, previous, relation, outlook: link(assetTabUrl(assetId, "outlook", null, "history", item.channel), {})};
+}
+
+/** 전류 변화와 함께 볼 신호: 같은 상의 유효전력, 없으면 같은 상의 전압, 없으면 전류가 아닌 신호.
+ * 다른 상 전류나 평균 전류는 같은 전류라 함께 오르는 것이 당연해 관계가 아무것도 말하지 않는다. */
+export function relationCompanion<T extends {channel: string; unit: string | null}>(item: {channel: string; unit: string | null}, rows: T[]): T | undefined {
+  if (item.unit !== "A") return undefined;
+  const phase = (channel: string) => /^([RST])상/u.exec(channel)?.[1] ?? null;
+  const own = phase(item.channel);
+  const same = (row: T) => own !== null && phase(row.channel) === own;
+  return rows.find(row => same(row) && /유효전력/u.test(row.channel)) ?? rows.find(row => same(row) && /전압/u.test(row.channel))
+    ?? rows.find(row => row.unit !== "A" && row.channel !== item.channel);
 }
 
 const WHY: Record<Exclude<SignalState, "scored" | "level-change">, string> = {
