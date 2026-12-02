@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {clockText, dateTime, dateTimeRange, kstInput, kstInstant, refreshedText, spanText, timeLabel, weekendSpans} from "./date-format.ts";
+import {clockText, dateTime, dateTimeRange, kstInput, kstInstant, refreshedText, spanText, timeLabel, weekendSpans, yearText} from "./date-format.ts";
 
 test("records and form inputs agree on the Seoul date, including the year boundary", () => {
   const before = "2020-12-31T14:59:59Z", after = "2020-12-31T15:00:01Z";
@@ -34,4 +34,10 @@ test("weekends run from Saturday 0:00 to Monday 0:00 in Seoul and are cut to the
   // 일요일 낮에 시작하면 그 주말의 남은 부분부터.
   assert.deepEqual(weekendSpans(at("2020-11-08T12:00:00+09:00"), at("2020-11-10T00:00:00+09:00")),
     [{from: at("2020-11-08T12:00:00+09:00"), to: at("2020-11-09T00:00:00+09:00")}]);
+});
+
+test("a stored record's year is read on the Seoul calendar", () => {
+  // 서울 시각으로는 이미 새해다.
+  assert.equal(yearText(Date.parse("2020-12-31T15:30:00Z")), "2021년");
+  assert.equal(yearText("2021-02-03T14:59:00Z"), "2021년");
 });
