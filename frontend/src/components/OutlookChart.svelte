@@ -21,7 +21,9 @@
   const W = 1000;
   const view = $derived(outlookWindow(history, drawForecast || pace ? future : [], change));
   const shown = $derived(history.filter(point => point.x >= view.from));
-  const scaled = $derived(outlookScale([...shown.map(p => p.value), ...(drawForecast ? future : []).flatMap(p => [p.estimate, p.lower ?? p.estimate, p.upper ?? p.estimate])], baseline, limits));
+  // 예측을 그리지 않을 때는 최근 속도를 이은 선이 앞을 보여 준다. 그 끝까지 세로축에 담는다.
+  const pacedEnd = $derived.by(() => { const last = shown.at(-1); return !drawForecast && pace && last ? [last.value + pace.rate * (view.to - last.x)] : []; });
+  const scaled = $derived(outlookScale([...shown.map(p => p.value), ...pacedEnd, ...(drawForecast ? future : []).flatMap(p => [p.estimate, p.lower ?? p.estimate, p.upper ?? p.estimate])], baseline, limits));
   const pad = $derived(Math.max((scaled.high - scaled.low) * .08, Math.abs(scaled.high) * .005, 1e-9));
   const lo = $derived(scaled.low - pad), hi = $derived(scaled.high + pad);
   const x = (n: number) => (n - view.from) / (view.to - view.from) * W;
@@ -106,7 +108,7 @@
   </ValueAxis>
   <figcaption class="legend">
     <span><i class="key measured"></i>측정값</span>
-    {#if baseline?.median != null}<span><i class="key reference"></i>비교 기준값</span>{/if}
+    {#if baseline?.median != null}<span><i class="key reference"></i>비교 기간 값</span>{/if}
     {#if baseline?.low != null}<span><i class="key baseline"></i>비교 범위</span>{/if}
     {#if change}<span><i class="key change"></i>변화 구간</span>{/if}
     {#if drawn.length}<span><i class="key estimate"></i>예측</span>{/if}

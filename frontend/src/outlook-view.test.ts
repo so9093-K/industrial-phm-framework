@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {crossedSince, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachSummary, reachReading} from "./outlook-view.ts";
+import {apartHeadline, crossedSince, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachSummary, reachReading} from "./outlook-view.ts";
 
 const history = Array.from({length: 100}, (_, i) => ({x: i + 1, value: 1 + i / 100}));
 const future = Array.from({length: 10}, (_, i) => ({x: 101 + i, estimate: 2, lower: 1.8, upper: 2.2}));
@@ -90,4 +90,13 @@ test("a weak forecast can use the recent measured pace", () => {
   assert.equal(reachReading([{id: "current", management: reach("possible", null, 8), end: null}, {id: "linear", management: reach("expected", 19), end: null}], "management", true)?.id, "current");
   assert.equal(reachReading([{id: "current", management: reach("already"), end: null}, {id: "linear", management: reach("already"), end: null}], "management", true)?.id, "current");
   assert.equal(reachReading([{id: "linear", management: reach("expected", 19), end: null}], "end", true)?.id, "linear");
+});
+
+test("a forecast that cannot follow says what the latest measurements did first", () => {
+  // 베어링 1-1: 마지막 두 측정 4.34 → 7.27 g, 최근 10회 측정당 +0.381 g(1분마다 측정), 그 전 10회 +0.00795 g.
+  const base = {label: "수평 진동 크기 (RMS)", unit: "g", history: [{value: 4.34}, {value: 7.27}], rate: 0.381, earlierRate: 0.00795, ratePoints: 10, period: 60};
+  assert.equal(apartHeadline(base), "마지막 두 측정 사이에 진동이 4.34 → 7.27 g로 크게 늘었고, 최근 10분 동안 분당 0.381 g씩 올라 예측이 따라가지 못합니다.");
+  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}]}), "최근 10분 동안 진동이 분당 0.381 g씩 올라 예측이 따라가지 못합니다.");
+  assert.equal(apartHeadline({...base, earlierRate: 0.3}), "마지막 두 측정 사이에 진동이 4.34 → 7.27 g로 크게 늘어 예측이 따라가지 못합니다.");
+  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}], earlierRate: 0.3}), "예측이 최근 측정을 따라가지 못합니다.");
 });

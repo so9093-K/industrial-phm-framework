@@ -19,13 +19,14 @@
   /** 고른 변화를 관제 화면과 같은 그래프 규칙으로 크게 본다. 같은 시기에 함께 변한 신호 중 단위가 같은 것은
    * 한 그래프에 겹치고(R·S·T상은 관제 화면과 같은 색), 단위가 다른 것은 같은 시간축의 작은 그래프로 아래에 둔다.
    * 처음 범위(변화로 판단하지 않는 범위)·처음 수준·같은 부하의 값은 고른 신호에만 그린다. */
-  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,below,assistant,decisionAction,measurementMap=null}:{
+  let {axis,record,episode,ongoing,episodes=[],lanes,operation=null,nameplate=null,load=null,finding=null,periodSeconds=null,selected=null,onSelect,onFocus,actions,context,below,assistant,decisionAction,measurementMap=null}:{
     axis:"time"|"acquisition";record:Span;episode:Span;ongoing:boolean;
     episodes?:{label:string;selected:boolean;onPick:()=>void}[];lanes:TimelineLane[];operation?:Operation|null;
     /** 설비 정보(제조사·연식·정격): 오른쪽 칸 위에 적고, 전류 그래프에 정격 전류선을 긋는다. */
     nameplate?:Nameplate|null;
     /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
+    finding?:{headline:string;detail:string|null;consequence:string|null}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
     /** 그래프 아래 넓은 자리에 그리는 보조 그림. */
     below?:Snippet;
@@ -137,7 +138,9 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
+  <header class="headline"><div><h2>{#if finding}{finding.headline}{:else if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
+    {#if finding?.detail}<p class="finding-detail">{finding.detail}</p>{/if}
+    {#if finding?.consequence}<p class="finding-detail">{finding.consequence}</p>{/if}
     <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
@@ -155,7 +158,7 @@
     {#if episodes.length>1}<div class="choices episode-choices" role="group" aria-label="조사할 변화">{#each episodes as item,i(i)}<button type="button" aria-pressed={item.selected} onclick={item.onPick}>{item.label}</button>{/each}</div>{/if}
     <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
-      {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기준값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
+      {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기간 값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
       {#if focused.halves}<li><i class="half-key"></i>구간 전반·후반 변화량</li>{/if}
       {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
     </ul>
@@ -209,9 +212,9 @@
         {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
         <ul class="shares">{#each focused.shares as row(row.name)}<li><span>{row.name}</span><b>{Math.round(row.before*100)}% → {Math.round(row.after*100)}%</b></li>{/each}</ul>
       </div>
-      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 비교 기준값과 "+(now!==null?"마지막 측정":"변화 구간 값")}>
+      {:else if focused.values}<div class="focus-values" aria-label={"선택한 신호의 비교 기간 값과 "+(now!==null?"마지막 측정":"변화 구간 값")}>
         <span class="name">{focused.label}</span>
-        <div class="pair"><span><small>비교 기준값</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"변화 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
+        <div class="pair"><span><small>비교 기간 값</small>{focused.values.before===null?"—":measure(focused.values.before,focused.unit)}</span><b aria-hidden="true">→</b><span><small>{now!==null?"마지막 측정":"변화 구간"}</small><strong>{now!==null?measure(now.value,focused.unit):focused.values.after===null?"—":measure(focused.values.after,focused.unit)}</strong></span></div>
         {#if focused.referencePeriod}<span class="reference-period">비교 기간 {span(focused.referencePeriod)}</span>{/if}
       </div>{/if}
       {#if context}{@render context()}{/if}
@@ -231,7 +234,7 @@
   .ai-toggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-action);font-size:var(--font-small);font-weight:650}
   .ai-toggle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   .ai-toggle[aria-pressed="true"]{background:var(--color-action);border-color:var(--color-action);color:var(--color-action-ink)}
-  .headline{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}h2{margin:0;font-size:var(--font-workspace-title);line-height:1.3;text-wrap:pretty}.headline p{margin:4px 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}
+  .headline{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}h2{margin:0;font-size:var(--font-workspace-title);line-height:1.3;text-wrap:pretty}.headline p{margin:4px 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}.headline .finding-detail{font-weight:650;color:var(--color-ink)}
   .signal-choice{display:grid;gap:4px;font-size:var(--font-label);min-width:220px}.signal-choice select{padding:7px}.numbers{margin:0;font-size:var(--font-section);font-weight:650}
   .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}.choices{display:inline-flex;border:1px solid var(--color-control-border);border-radius:var(--radius-control);overflow:hidden}button{cursor:pointer;font:inherit}.choices button{padding:5px 10px;font-size:var(--font-label);border:0;background:var(--color-surface);color:var(--color-ink)}.choices button+button{border-left:1px solid var(--color-border)}.choices button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
   .episode-choices{flex-wrap:wrap;border:0;gap:4px}.episode-choices button,.episode-choices button+button{border:1px solid var(--color-border);border-radius:6px;text-align:left}

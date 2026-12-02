@@ -112,6 +112,7 @@ export function vibrationLinks(assetId: string, change: VibrationChange): {signa
   for(const period of ["a","b"] as const){const span=period==="a"?change.baseline:change;
     spectrum.searchParams.set("spectrum_"+period+"_from",String(span.from));
     spectrum.searchParams.set("spectrum_"+period+"_to",String(span.to));}
+  spectrum.searchParams.set("compare_origin","summary");
   const outlook=new URL(assetTabUrl(assetId,"outlook",null,"vibration"),"http://local");
   outlook.searchParams.set("acq_forecast_feature",change.feature);
   return {signal: signal.pathname + signal.search, compare: compare.pathname + compare.search,

@@ -1,6 +1,6 @@
 /** 선택한 변화의 맥락과 두 기간 비교의 범위 이탈 요약. */
 import {countShare} from "./analysis-messages.ts";
-import {quantityName, rise, subject, topic} from "./change-story.ts";
+import {GROWING_VIBRATION_RISK, lastJump, quantityName, rise, subject, topic, versusStart, vibrationDirection, withAnd} from "./change-story.ts";
 import {findingLinks, relatedSignalHref, shareChanges, type FoundInterval, type LevelNames, type RecordFindings} from "./record-findings.ts";
 import {vibrationLinks, type VibrationChange, type VibrationFindings} from "./vibration-findings.ts";
 import {measure, significant} from "./chart-axis.ts";
@@ -9,6 +9,47 @@ import {measure, significant} from "./chart-axis.ts";
 export type EvidenceFocus =
   | {kind: "history"; item: FoundInterval; record: RecordFindings; condition: string | null}
   | {kind: "vibration"; change: VibrationChange; record: VibrationFindings};
+
+/** Lead with the phenomenon when the selected measurements describe one together. */
+export function investigationFinding(focus: EvidenceFocus, trace?: {at: number; value: number}[]) {
+  if (focus.kind === "history") {
+    const {item} = focus;
+    const selectedPhase = /^([RST])상\s*전류$/u.exec(item.channel)?.[1];
+    if (!selectedPhase || item.unit !== "A" || item.direction !== "up" || item.kind === "operation") return null;
+    const related = item.related.filter(row => !item.context || !row.context
+      || (row.context.sourceId === item.context.sourceId && row.context.pointId === item.context.pointId));
+    const phases = new Set([selectedPhase]);
+    for (const row of related) {
+      const phase = /^([RST])상\s*전류$/u.exec(row.channel)?.[1];
+      if (phase && row.unit === "A" && row.state === "higher") phases.add(phase);
+    }
+    if (phases.size !== 3) return null;
+    const power = related.find(row => row.state === "higher" && (row.unit === "W" || row.unit === "kW")
+      && row.channel.replace(/\s/g, "") === selectedPhase + "상유효전력");
+    // 문장은 쉬운 말로, 숫자 줄은 측정한 신호 이름 그대로 적는다.
+    return {
+      headline: power ? "세 상의 전류가 함께 높아졌고 전력 사용도 늘었습니다." : "세 상의 전류가 함께 높아졌습니다.",
+      detail: power ? power.channel + " " + measure(power.reference,power.unit) + " → " + measure(power.current,power.unit) : null,
+      consequence: null,
+    };
+  }
+  const {change,record} = focus;
+  if (!vibrationDirection(change.label) || !change.feature.endsWith(".rms") || change.direction !== "up") return null;
+  const points = trace ?? change.trace;
+  const last = points.at(-1), previous = points.at(-2);
+  const atEnd = change.to === record.last;
+  const jump = atEnd && last && previous && last.at === record.last && previous.at === last.at - 1
+    ? lastJump(points,change.direction) : null;
+  // 마지막 급변이 없으면 화면의 기본 문장('진동이 커졌습니다')을 쓴다.
+  if (!jump || !previous) return null;
+  const alreadyHigh = previous.value > change.usual.high && previous.at > change.from;
+  return {
+    headline: alreadyHigh ? "진동이 커졌고, 마지막 두 측정 사이에 다시 크게 늘었습니다." : "진동이 마지막 두 측정 사이에 크게 늘었습니다.",
+    detail: "마지막 두 측정 " + measure(jump.before,change.unit) + " → " + measure(jump.value,change.unit),
+    // 기록 끝에서 크게 늘었다는 관측에서 한 걸음 더: 이대로 이어지면 무엇이 될 수 있는지.
+    consequence: GROWING_VIBRATION_RISK,
+  };
+}
 
 export type ChangeFollowup = {label: string; href: string};
 
@@ -78,9 +119,13 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
   const gap = Number((displayed(b) - displayed(a)).toPrecision(12));
   // 주어는 사람이 부르는 양(전압, 진동). 어느 신호인지는 화면 제목이 말한다. 통계 이름(중앙값)은 수치 칸이 말한다.
   const spoken = facts.quantityLabel ?? quantityName(signal);
+  // 크게 달라졌으면 배수로 말한다('약 2.58 g'보다 '약 4.6배'가 얼마나 큰지 바로 읽힌다). 요약 화면과 같은 규칙이다.
+  const scaled = versusStart(displayed(b), displayed(a), unit, before);
+  const multiple = scaled && (scaled.endsWith("배") || scaled.endsWith("%") && scaled.startsWith(before + "의")) ? scaled : null;
   const headline = range && b >= range.low && b <= range.high
     ? `${topic(spoken)} ${band} 안에 있습니다.`
-    : gap === 0 ? `${topic(spoken)} ${before}와 같습니다.`
+    : gap === 0 ? `${topic(spoken)} ${withAnd(before)} 같습니다.`
+    : multiple ? `${subject(spoken)} ${multiple}로 ${rise(signal, gap > 0)}.`
     : `${subject(spoken)} ${before}보다 약 ${measure(Math.abs(gap), unit)} ${rise(signal, gap > 0)}.`;
   let evidence: string | null = null;
   if (usable && outside !== null && range) {
@@ -92,6 +137,16 @@ export function comparisonFinding(facts: {signal: string; unit: string | null; a
       : `${lead} 중 ${count(outside)}개(${percent})가 ${band}를 벗어났습니다.`;
   }
   return {headline, condition, a: measure(a, unit), b: measure(b, unit), evidence};
+}
+
+/** 진동이 기록 끝까지 커지고 있으면 그 사실과 뜻을 한 줄로 말한다. 변화 구간이 기록 끝까지 이어지고, 마지막 측정이
+ * 변화 구간 중앙값의 1.5배 이상일 때만이다(베어링 1-1: 7.27 g, 중앙값 3.30 g). */
+export function growingVibration(facts: {signal: string; unit: string | null; a: number | null; b: number | null;
+  last: number | null; atEnd: boolean}, before = "비교 기간"): string | null {
+  const {signal, unit, a, b, last, atEnd} = facts;
+  if (!/진동/u.test(signal) || !atEnd || a === null || b === null || last === null || !(a > 0) || b <= a || last < 1.5 * b) return null;
+  // 배수는 화면에 보이는 두 값(0.716 g, 7.27 g)으로 계산해 요약 화면의 배수와 같게 한다.
+  return `마지막 측정(${measure(last, unit)})은 ${versusStart(displayed(last), displayed(a), unit, before)}로, 진동이 아직 커지고 있습니다. ${GROWING_VIBRATION_RISK}`;
 }
 
 /** 부하(전류)를 모든 운전 단계에 걸쳐 견준 결과. 정지와 여러 단계를 섞은 값의 범위는 무엇이든 품어

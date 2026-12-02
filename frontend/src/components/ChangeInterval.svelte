@@ -40,7 +40,7 @@
   </svg>
   <span class="tag usual-tag" style:top={(y(usual.low)/height*100)+"%"}>비교 범위</span>
   <span class="tag interval-tag" style:left={(x(finding.start)/6)+"%"}>변화 구간</span>
-  {#if reference!==null}<span class="tag ref-tag" style:top={(y(reference)/height*100)+"%"}>비교 기준값 {measure(reference,finding.unit)}</span>{/if}
+  {#if reference!==null}<span class="tag ref-tag" style:top={(y(reference)/height*100)+"%"}>비교 기간 값 {measure(reference,finding.unit)}</span>{/if}
   </div>
   {#snippet footer()}
   <XAxis lo={start} hi={Math.max(end, start + 1)} scale={{kind: "clock"}} />

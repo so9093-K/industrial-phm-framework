@@ -12,8 +12,10 @@
 
   /** 두 기간의 측정별 값. 기간마다 음영과 이름표, 기간 A 값의 90% 범위(5~95%)를 가로 띠로 그리고,
    * B에서 처음 그 범위를 벗어난 측정을 표시한다. '범위 밖 n회'라는 숫자가 그래프에서 그대로 보이게 한다. */
-  let {source,feature,spans,names={a:"기간 A",b:"기간 B"},usual=null}:{source:FeatureSource;feature:string;spans:Spans;
-    names?:{a:string;b:string};usual?:{low:number;high:number}|null}=$props();
+  let {source,feature,spans,names={a:"기간 A",b:"기간 B"},usual=null,onLoaded}:{source:FeatureSource;feature:string;spans:Spans;
+    names?:{a:string;b:string};usual?:{low:number;high:number}|null;
+    /** 읽은 측정별 값: 비교 화면이 마지막 측정을 결과 문장에 쓴다. */
+    onLoaded?:(trend:AcquisitionTrend)=>void}=$props();
   let trend:AcquisitionTrend|null=$state(null);
   let loadState:"loading"|"ready"|"failed"=$state("loading");
   let error=$state("");
@@ -42,7 +44,7 @@
       if(pending.signal.aborted)return;
       if(read.sourceId!==source.sourceId||read.bindingId!==source.bindingId)
         throw new Error("구간 비교와 다른 출처·모델의 시간 추이는 표시하지 않습니다.");
-      trend=read;loadState="ready";
+      trend=read;loadState="ready";onLoaded?.(read);
     }catch(cause:unknown){
       if(pending.signal.aborted)return;
       loadState="failed";error=cause instanceof Error?cause.message:"시간 추이를 읽지 못했습니다.";

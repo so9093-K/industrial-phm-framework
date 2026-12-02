@@ -1,6 +1,9 @@
 /** 전망 그래프가 무엇을 어디까지 그리는지: 관제·조사 화면과 같은 규칙(처음 수준·처음 범위·찾은 변화)에
  * 예측과 기준선, 기준에 닿는 자리를 더한다. 그리기는 OutlookChart가, 계산은 여기서 한다. */
 import type {Reach, Scenario} from "./projections.ts";
+import {lastJump, quantityName, subject} from "./change-story.ts";
+import {measure} from "./chart-axis.ts";
+import {acquisitionCount} from "./time-axis.ts";
 
 export type OutlookPoint = {x: number; value: number; join?: boolean};
 export type OutlookFuture = {x: number; estimate: number; lower: number | null; upper: number | null};
@@ -140,4 +143,26 @@ export function reachSummary(reach: Reach | null | undefined, axis: "time" | "ac
   const at = place(last + (axis === "time" ? offset * 1000 : offset));
   return reach.state === "expected" ? {headline: when, detail: line + " · " + at}
     : {headline: "빠르면 " + when, detail: "예측 범위에서만 닿음 · " + at};
+}
+
+/** 예측이 최근 측정을 따라가지 못할 때의 현상 문장: 최근에 무엇이 얼마나 빨리 움직였기에 따라가지 못하는지부터 말한다.
+ * 마지막 두 측정의 급변(1.5배 넘게)과 최근 속도(그 전 같은 길이보다 3배 넘게 빠름)를 실제 측정에서 읽는다. */
+export function apartHeadline(input: {
+  label: string; unit: string | null; history: {value: number}[];
+  rate: number | null; earlierRate: number | null; ratePoints: number; period: number | null;
+}): string {
+  const {label, unit, history, rate, earlierRate, ratePoints, period} = input;
+  const noun = subject(quantityName(label));
+  const [before, last] = history.slice(-2);
+  const up = rate === null ? (last?.value ?? 0) >= (before?.value ?? 0) : rate >= 0;
+  const jump = before && last ? lastJump([{at: 0, value: before.value}, {at: 1, value: last.value}], up ? "up" : "down") : null;
+  const fast = rate !== null && rate !== 0 && (earlierRate === null || Math.sign(earlierRate) !== Math.sign(rate) || Math.abs(rate) >= 3 * Math.abs(earlierRate));
+  const timed = period !== null && period > 0;
+  const speed = rate === null ? "" : (timed ? "분당 " : "측정마다 ") + measure(Math.abs(timed ? rate * 60 / period : rate), unit) + "씩 " + (up ? "올라" : "내려");
+  const window = "최근 " + acquisitionCount(ratePoints, period) + " 동안 ";
+  const jumped = jump ? "마지막 두 측정 사이에 " + noun + " " + measure(jump.before, null) + " → " + measure(jump.value, unit) + "로 크게 " : "";
+  if (jump && fast) return jumped + (up ? "늘었고" : "줄었고") + ", " + window + speed + " 예측이 따라가지 못합니다.";
+  if (jump) return jumped + (up ? "늘어" : "줄어") + " 예측이 따라가지 못합니다.";
+  if (fast) return window + noun + " " + speed + " 예측이 따라가지 못합니다.";
+  return "예측이 최근 측정을 따라가지 못합니다.";
 }

@@ -69,13 +69,13 @@ export function rise(label: string, up: boolean): string {
 }
 /** Describe the change. The timeline shows the actual comparison period beside the values. */
 export function changeSentence(label: string, value: number, reference: number | null, unit: string | null, up: boolean): string {
-  const noun = subject(quantityName(label)), base = "비교 기준값";
+  const noun = subject(quantityName(label)), base = "비교 기간 값";
   const said = versusStart(value, reference, unit, base);
   if (!said) return noun + " " + rise(label, up) + ".";
   if (said.endsWith("배")) return noun + " " + said + "로 " + rise(label, true) + ".";
   if (said.endsWith("%") && said.startsWith(base + "의")) return noun + " " + said + "로 " + rise(label, false) + ".";
   if (said.endsWith(" 높음") || said.endsWith(" 낮음")) return noun + " " + said.slice((base + "보다 ").length, -3) + " " + rise(label, said.endsWith(" 높음")) + ".";
-  if (said.endsWith("같음")) return noun + " " + base + "와 같습니다.";
+  if (said.endsWith("같음")) return noun + " " + withAnd(base) + " 같습니다.";
   return noun + " " + said + ".";
 }
 
@@ -93,16 +93,19 @@ const ratioText = (ratio: number) => ratio.toLocaleString("ko-KR", {minimumFract
 /** 초기(기록 처음 30%의 중앙값)와 비교한 크기 한 마디. 1.5배 이상이면 배수, 2/3 이하면 초기의 몇 %,
  * 그 사이면 차이와 비율. 온도처럼 0이 기준이 아닌 단위는 차이만 쓴다. 두 기간 비교처럼 기준 이름이
  * 다르면 name으로 바꾼다(예: '기간 A의 약 2배'). */
-export function versusStart(value: number, reference: number | null, unit: string | null, name = "비교 기준값"): string | null {
+export function versusStart(value: number, reference: number | null, unit: string | null, name = "비교 기간 값"): string | null {
   if (reference === null) return null;
   const ratio = !TEMPERATURE.test(unit ?? "") && reference > 0 && value > 0 ? value / reference : null;
   if (ratio !== null && ratio >= 1.5) return name + "의 약 " + ratioText(ratio) + "배";
   if (ratio !== null && ratio <= 1 / 1.5) return name + "의 약 " + Math.round(ratio * 100) + "%";
   const gap = value - reference;
-  if (gap === 0) return name + "와 같음";
+  if (gap === 0) return withAnd(name) + " 같음";
   const part = ratio !== null && unit !== "%" ? "(" + share(Math.abs(gap) / reference) + ")" : "";
   return name + "보다 " + amount(Math.abs(gap), unit) + part + (gap > 0 ? " 높음" : " 낮음");
 }
+
+/** 진동이 기록 끝까지 커지고 있을 때 그 뜻: 관측한 사실(마지막 측정까지 커짐)에서 한 걸음만 더 말한다. */
+export const GROWING_VIBRATION_RISK = "이대로 커지면 설비 손상으로 이어질 수 있습니다.";
 
 /** 기록 끝까지 이어진 변화에서 마지막 측정이 직전 측정의 1.5배 넘게(낮아지는 변화면 2/3 아래로) 움직였는지.
  * 변화 구간의 수준과 마지막 한 번의 급변은 서로 다른 일이라 따로 말하고 그래프에도 따로 표시한다. */

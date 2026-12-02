@@ -107,7 +107,10 @@ export async function defaultChannel(assetId: string, ids: string[], signal: Abo
 /** 진동 탭이 상태 요약의 대표 변화를 그대로 이어받았을 때 함께 보여 주는 문장. */
 /** 조사 화면이 넘긴 진동 두 기간(초기·특이사항 구간). 주소에 compare_origin=summary와 함께 실려 온다. */
 export function handedSpans(search: string): Spans | null {
-  const query = new URLSearchParams(search), keys = ["a_from", "a_to", "b_from", "b_to"].map(key => "acq_" + key);
+  const query = new URLSearchParams(search);
+  // 신호 관계는 acq_, 주파수는 spectrum_ 이름으로 같은 두 기간을 넘긴다.
+  const prefix = query.has("spectrum_a_from") ? "spectrum_" : "acq_";
+  const keys = ["a_from", "a_to", "b_from", "b_to"].map(key => prefix + key);
   if (query.get("compare_origin") !== "summary" || !keys.every(key => query.has(key))) return null;
   const [aFrom, aTo, bFrom, bTo] = keys.map(key => Number(query.get(key)));
   return [aFrom, aTo, bFrom, bTo].every(Number.isSafeInteger) ? {a: {from: aFrom, to: aTo}, b: {from: bFrom, to: bTo}} : null;
