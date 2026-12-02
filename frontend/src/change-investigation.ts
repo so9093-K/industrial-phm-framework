@@ -7,7 +7,7 @@ import {bandName} from "./record-findings.ts";
 export type ChangeAnswer={summary:string};
 /** 추천 질문은 표시된 문장 그대로 전송한다. 사람이 이 특이사항에서 정할 일 순서다: 결론 → 동반 변화 → 점검. */
 export const CHANGE_QUESTION="동반 변화 신호를 알려 주세요.";
-export const STARTERS=["이 특이사항을 한 문장으로 정리해 주세요.",CHANGE_QUESTION,"우선 점검 대상을 알려 주세요."];
+export const STARTERS=["이 변화가 계속되면 어떤 문제가 생길 수 있나요?",CHANGE_QUESTION,"우선 점검 대상을 알려 주세요."];
 export const LOAD_QUESTION="같은 전류 범위에서 전압을 비교해 주세요.";
 /** 분석 화면에서 여는 대화의 첫 추천 질문. */
 export const VIEW_QUESTION="이 화면의 결과를 정리해 주세요.";

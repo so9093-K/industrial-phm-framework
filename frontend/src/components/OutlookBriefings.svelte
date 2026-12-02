@@ -7,8 +7,8 @@
     assertCurrentVersion,readBriefings,readPermission,requestBriefing,
     BriefingEvidenceChanged,type Briefing,
   } from "../outlook-briefings";
-  type Props={projection:BriefingProjection;onEvidenceChanged:()=>void};
-  let {projection,onEvidenceChanged}:Props=$props();
+  type Props={projection:BriefingProjection;overview:string;onEvidenceChanged:()=>void};
+  let {projection,overview,onEvidenceChanged}:Props=$props();
   type State="loading"|"ready"|"failed"|"changed";
   let briefingState:State=$state("loading");
   let error=$state("");
@@ -22,9 +22,9 @@
   // Poll for up to six minutes, with an explicit refresh action while pending.
   let remaining=240;
   const checkedSource=(record:Briefing):string=>
-    record.answer?.source==="computed"?"계산 결과 요약(AI 미사용)":
-    record.answer?.source==="model-trimmed"?"AI 해설 · 근거 없는 문장 제외":
-    record.answer?.source==="model"?"AI 해설":"만든 방식 미확인";
+    record.answer?.source==="computed"?"측정값과 전망 요약":
+    record.answer?.source==="model-trimmed"||record.answer?.source==="model"?"AI 해설":"만든 방식 미확인";
+  const isOverview=(record:Briefing)=>record.answer?.source==="computed"&&record.question===DEFAULT_QUESTION;
   const latest=$derived(records.find(item=>item.status==="complete"&&item.answer)??null);
   const waiting=$derived(records.some(item=>item.status==="pending"));
   const earlier=$derived(records.filter(item=>item!==latest));
@@ -89,15 +89,13 @@
 
 <section class="briefings" aria-labelledby="briefings-heading">
   <div class="head">
-    <h3 id="briefings-heading">AI 해설</h3>
+    <h3 id="briefings-heading">{latest ? checkedSource(latest) : "AI 해설"}</h3>
     {#if latest}
-      <!-- A computed summary used no model, so naming the configured one would mislead. -->
-      <span class="meta">{checkedSource(latest)}{latest.answer?.source==="computed"?"":" · "+(latest.model??"모델명 없음")} · {clock(latest.requestedAt)}</span>
+      <span class="meta">{clock(latest.requestedAt)}</span>
     {/if}
   </div>
-  <p class="context">마지막 기록 {typeof projection.record.last === "number" ? "#"+projection.record.last : clock(projection.record.last)+" (KST)"} 시점의 상태와 전망에 대한 해설입니다. 기준까지의 여유는 이 기록 이후로 계산합니다.</p>
   {#if requesting}
-    <StatusNotice message="해설을 요청하고 있습니다. 계산 결과가 그사이 바뀌지 않았는지 다시 확인합니다."/>
+    <StatusNotice message="해설을 요청하고 있습니다."/>
   {:else if briefingState==="loading"}
     <StatusNotice message="이 결과에 대한 해설을 확인하고 있습니다."/>
   {:else if briefingState==="failed"}
@@ -109,23 +107,26 @@
     {#if waiting}
       <StatusNotice message="새 질문의 해설을 만들고 있습니다. 아래는 앞서 완료한 해설입니다." actionLabel="결과 다시 확인" onAction={()=>{remaining=240;void refresh();}}/>
     {/if}
-    <p class="context">질문 · {latest.question}</p>
-    <p class="summary">{latest.answer.summary}</p>
-    {#if latest.answer.modelUnavailable && writable}
-      <p class="context">AI 서버가 응답하지 않아 계산 결과로 썼습니다.
-        <button type="button" class="ui-button" disabled={requesting || waiting} onclick={() => {if (latest) void ask(latest.question);}}>AI로 다시 만들기</button></p>
+    {#if latest.question!==DEFAULT_QUESTION}<p class="context">{latest.question}</p>{/if}
+    {#if isOverview(latest)}
+      <p class="summary">{overview}</p>
+    {:else if latest.answer.source==="computed"}
+      <p class="summary">이 질문에 대한 AI 답변을 만들지 못했습니다.</p>
+    {:else}
+      <p class="summary">{latest.answer.summary}</p>
     {/if}
-    {#if latest.answer.points.length}
-      <ul>
-        {#each latest.answer.points as point,i (i)}
-          <li>{point.text}
-            <span class="context"> · 근거 {point.evidence.map(k=>latest.answer!.evidence[k].label).join(", ")}</span>
-          </li>
-        {/each}
-      </ul>
+    {#if latest.answer.source==="computed" && writable}
+      <button type="button" class="ui-button" disabled={requesting || waiting}
+        onclick={()=>{if(latest)void ask(latest.question);}}>AI에 다시 요청</button>
     {/if}
     <details>
-      <summary>해설에 쓴 계산 사실</summary>
+      <summary>계산에 사용한 수치</summary>
+      {#if latest.answer.source==="computed" && !isOverview(latest)}<p>{latest.answer.summary}</p>{/if}
+      {#if latest.answer.points.length}
+        <ul>
+          {#each latest.answer.points as point,i (i)}<li>{point.text}</li>{/each}
+        </ul>
+      {/if}
       <dl>
         {#each Object.entries(latest.answer.evidence) as [key,fact] (key)}
           <dt>{fact.label}</dt><dd>{fact.text}</dd>
@@ -162,7 +163,9 @@
       <article class="record">
         <h4>{item.question}</h4>
         <p class="context">{clock(item.requestedAt)} · {item.status==="pending"?"만드는 중":item.status==="failed"?"만들지 못함":checkedSource(item)}</p>
-        {#if item.status==="complete"&&item.answer}<p>{item.answer.summary}</p>{/if}
+        {#if item.status==="complete"&&item.answer}
+          <p>{isOverview(item)?overview:item.answer.source==="computed"?"이 질문에 대한 AI 답변을 만들지 못했습니다.":item.answer.summary}</p>
+        {/if}
       </article>
     {/each}
   </details>

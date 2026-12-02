@@ -7,7 +7,13 @@
   let {data,unit,period=null}:{data:SignalEvolution;unit:string|null;period?:number|null}=$props();
   const perMeasure=$derived(data.rateUnit==="acquisition");
   const timed=$derived(perMeasure&&period!==null&&period>0);
-  const span=(count:number)=>perMeasure?acquisitionCount(count,period):count+"개 값";
+  // 시계열은 값의 개수 대신 그 값들이 덮는 기간으로 말한다('최근 200개 값' → '최근 약 4.4일').
+  const covered=$derived.by(()=>{
+    const from=typeof data.recentFrom==="string"?Date.parse(data.recentFrom):NaN,to=typeof data.recentTo==="string"?Date.parse(data.recentTo):NaN;
+    const days=(to-from)/86_400_000;
+    return Number.isFinite(days)&&days>0?(days>=1?"약 "+Math.round(days*10)/10+"일":"약 "+Math.max(1,Math.round(days*24))+"시간"):null;
+  });
+  const span=(count:number)=>perMeasure?acquisitionCount(count,period):count===data.recentPoints&&covered?covered:count+"개 값";
   const rows=$derived([{name:"직전 "+span(data.ratePoints),value:data.earlierRate},{name:"최근 "+span(data.ratePoints),value:data.rate}]);
   // 진동 측정은 마지막 측정이 지금의 상태다. 대표값(중앙값)은 마지막 급상승을 가려 AI·관제 카드와 다른 배수를 낸다.
   const counted=$derived(data.rateUnit==="acquisition"&&data.latest!==null);

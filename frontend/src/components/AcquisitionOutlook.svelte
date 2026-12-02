@@ -27,7 +27,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {apartHeadline,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
+  import {apartHeadline,criterionConsequence,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -57,7 +57,7 @@
   // 진동 특이사항이 주는 교체 검토 기준(예시): 처음 열 때 관리 기준으로 적용해, 언제 그 크기에 닿는지가 전망의 첫 문장이 되게 한다.
   let review:{feature:string;limit:ReviewLimit}|null=$state(null);
   const reviewValue=(limit:ReviewLimit)=>Number(limit.value.toPrecision(3));
-  const isReview=(value:number|null)=>value!==null&&review!==null&&review.feature===featureId&&value===reviewValue(review.limit);
+  const isReview=(value:number|null,toward:Direction)=>toward==="upper"&&value!==null&&review!==null&&review.feature===featureId&&value===reviewValue(review.limit);
   const appliedCriteria = $derived.by(() => {
     const current: AcquisitionProjection | null = outlook;
     return current !== null && (current.conditions.management !== null || current.conditions.end !== null);
@@ -172,12 +172,15 @@
     for(const [key,label] of [["management","관리 기준"],["end","종료 기준"]] as const){
       const value=o.conditions[key];
       if(value===null)continue;
-      const name=key==="management"&&isReview(value)?"교체 검토 기준":label;
+      const name=key==="management"&&isReview(value,o.conditions.direction)?"교체 검토 기준":label;
       const reading=reachReading(o.scenarios,key,worse);
-      return reachSentence(name+" "+measure(value,o.unit),reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline,reading?.id==="linear"?pace:"");
+      const when=reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline;
+      const lead=reading?.id==="linear"?pace:"";
+      return reachSentence(name+" "+measure(value,o.unit),when,lead,criterionConsequence(name));
     }
     return null;
   }
+  const reviewMeaning="이 정도로 흔들림이 커지면 베어링 상태를 다시 점검하고 교체가 필요한지 살펴봅니다.";
   const scenarioLabel=(id:string)=>({current:"기본 설정",recent:"최근 구간 중심",responsive:"변화에 민감",linear:"최근 속도 유지"} as Record<string,string>)[id]??id;
   onMount(()=>{void loadOptions();return()=>{listAbort?.abort();resultAbort?.abort();};});
 </script>
@@ -253,14 +256,21 @@
         [{label:"다음 측정이 기준에 다가가는지 특징 추이에서 보기",href:featureTrendHref(outlook.assetId,outlook.featureId)}]) ?? forecastMessage({last:outlook.history.at(-1)?.value??null,start:outlook.forecast[0].estimate,end:outlook.forecast.at(-1)!,unit:outlook.unit,
           horizon:place(outlook.forecast.at(-1)!.ordinal,period),checks:outlook.checks??[]})}
       {@const headline=outlookHeadline(outlook,period,worse)}
+      {@const reviewBasis=isReview(outlook.conditions.management,outlook.conditions.direction)
+        ? measure(outlook.conditions.management!,outlook.unit)+"은 교체 검토를 위한 예시 기준입니다." : ""}
+      {@const apartReason=apart?apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
+        history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period}):null}
+      {@const statement=headline??apartReason??told?.headline}
+      {@const lastValue=outlook.history.at(-1)?.value}
+      {@const overview=[
+        lastValue!==undefined&&statement!==apartReason?"마지막 측정값은 "+measure(lastValue,outlook.unit)+"였습니다.":"",
+        statement,
+        reviewBasis?reviewBasis+" "+reviewMeaning:""
+      ].filter(Boolean).join(" ")}
       <section class="result" aria-labelledby="acq-result-title">
-        {#if headline}<p class="result-statement">{headline}</p>
-          <!-- 기준 도달은 최근 속도로 읽었다. 예측이 따라가지 못한 까닭(최근 급변과 속도)을 바로 아래에 둔다. -->
-          {#if apart}<p class="apart-reason">{apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
-            history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period})}</p>{/if}
-        {:else if apart}<p class="result-statement">{apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
-          history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period})}</p>
-        {:else if told}<p class="result-statement">{told.headline}</p>{/if}
+        {#if statement}<p class="result-statement">{statement}</p>{/if}
+        {#if headline && reviewBasis}<p class="review-meaning"><strong>{reviewBasis}</strong> {reviewMeaning}</p>{/if}
+        {#if headline && apartReason}<p class="apart-reason">{apartReason}</p>{/if}
         <div class="result-head">
           <h3 id="acq-result-title">{options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature} · 앞으로 {timeHorizon === null ? acquisitionCount(outlook.horizonCount,period) : HORIZON_LABEL[timeHorizon]} 전망</h3>
           <span class="context">마지막 측정 {place(outlook.record.last,period)} · {timeBasis(outlook)}</span>
@@ -272,7 +282,7 @@
             future={outlook.forecast.map(row=>({x:row.ordinal,estimate:row.estimate,lower:row.lower,upper:row.upper}))}
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
-            managementName={isReview(outlook.conditions.management)?"교체 검토 기준":"관리 기준"}
+            managementName={isReview(outlook.conditions.management,outlook.conditions.direction)?"교체 검토 기준":"관리 기준"}
             reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
             pace={outlook.evolution&&(apart||ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
             drawForecast={!apart}
@@ -335,7 +345,7 @@
         </details>
         </TaskDialog>
         {#key outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis}
-          <OutlookBriefingPanel projection={outlook} onEvidenceChanged={()=>{
+          <OutlookBriefingPanel projection={outlook} {overview} onEvidenceChanged={()=>{
             resultAbort?.abort();
             outlook=null;
             resultState="mismatch";
@@ -368,7 +378,7 @@
           <div class="tiles">
             {#each [["management","관리 기준",outlook.conditions.management],["end","종료 기준",outlook.conditions.end]] as const as [key,label,value] (key)}
               {#if value!==null}
-                {@const name=key==="management"&&isReview(value)?"교체 검토 기준":label}
+                {@const name=key==="management"&&isReview(value,outlook.conditions.direction)?"교체 검토 기준":label}
                 {@const reading=reachReading(outlook.scenarios,key,worse)}{@const reach=reading?.[key]}{@const paced=reading?.id==="linear"}
                 {@const basis=reading&&!paced&&reading.id!=="current"?" · "+scenarioLabel(reading.id)+" 기준":""}
                 {@const told=reachSummary(reach,"acquisition",period,at=>place(at,period),outlook.record.last,reach?.state==="already"?crossedSince(shown,value,outlook.conditions.direction):null,paced?"기준 도달":undefined)}
@@ -410,6 +420,8 @@
   {/if}
 </section>
 <style>
+  .review-meaning{margin:0 0 var(--space-2);font-size:var(--font-small);color:var(--color-ink-muted)}
+  .review-meaning strong{color:var(--color-ink)}
   .apart-reason{margin:0 0 var(--space-2);font-size:var(--font-small);font-weight:650}
   .criteria{display:grid;gap:var(--space-2);padding:var(--space-3);background:var(--color-surface-selected);border-radius:var(--radius-control)}
   .pace-basis{font-weight:650;color:var(--color-action)}

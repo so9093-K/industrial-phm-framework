@@ -17,6 +17,8 @@ from industrial_phm.genai.local_explanation import ExplanationProvider
 from industrial_phm.runtime import operations_web_phm_explanation as runtime
 from industrial_phm.runtime.operations_web_change_context import (
     _compact_trace,
+    _current_consequence,
+    _vibration_consequence,
     asset_label,
     screen_view,
     selected_change,
@@ -106,19 +108,19 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     assert screen["설비"] == "bearing-a"
     assert asset_label(workspace, "Bearing1_1") == "베어링 1-1"
     card = screen["특이사항"]
-    assert list(card)[:2] == ["신호", "지금도 이어지는지"]
+    assert list(card)[:2] == ["신호", "기록에서 이어진 범위"]
     assert card["신호"] == chosen["label"]
-    assert card["지금도 이어지는지"] == "기록 끝까지 이어짐"
+    assert card["기록에서 이어진 범위"] == "기록 끝까지 이어짐"
     count = chosen["to"] - chosen["from"] + 1
     assert card["언제"] == f"{chosen['from']}번째 측정부터 {count}회 측정"
-    assert card["지금"].endswith("배)")
+    assert card["기록 끝의 값"].endswith("배)")
     # 지금 값마다 그 축의 비교 기간 값 대비 배수를 붙인다:
     # 모델이 그래프 첫 점으로 배수를 계산하지 않게.
-    now = screen["지금 값(마지막 측정)"]
+    now = screen["기록의 마지막 측정값"]
     assert now[chosen["label"]].split(" · ")[0].endswith("g (30번째 측정)")
     assert all(line.endswith("배") for line in now.values())
     if len(now) > 1:
-        order = screen["지금 비교 기간 값 대비 변화 폭 순서"]
+        order = screen["마지막 측정의 비교 기간 대비 변화 폭 순서"]
         times = [float(part.rsplit("약 ", 1)[1].rstrip("배")) for part in order.split(", ")]
         assert times == sorted(times, reverse=True)
         assert order.startswith(chosen["label"])
@@ -316,6 +318,80 @@ def test_change_chat_uses_one_completion_with_the_actual_question_and_turns(
         {"role": "assistant", "content": "기록에 변화는 있었어요."},
         {"role": "user", "content": "왜 그래?"},
     ]
+
+
+def test_change_consequence_requires_a_matching_signal_and_continuing_rise() -> None:
+    change = {
+        "key": "phase-t",
+        "label": "T상전류",
+        "observed_property": "phase current",
+        "direction": "up",
+        "typical_value": 185,
+    }
+    record = {
+        "nameplate": {"rated_current_a": 300},
+        "signals": [{"key": "phase-t", "latest": {"value": 259}}],
+    }
+    action = _current_consequence(record, change)
+    assert "실제 정격을 넘는 상태가 지속되면 과부하" in action["조건부 영향"]
+    assert "제품 정보표에서 제조사가 표시한 정격" in action["사용자 확인"]
+    assert "보호 경보" in action["조치 검토"] and "운전 절차" in action["조치 검토"]
+    assert "300" not in action["조치 검토"]
+    assert not _current_consequence(record, change | {"key": "different-source"})
+    assert not _current_consequence(record, change | {"typical_value": 255})
+
+    change = {
+        "feature": "feature.Horizontal_vibration_signals.rms",
+        "direction": "up",
+        "unit": "g",
+        "typical_value": 3.3,
+    }
+    consequence = _vibration_consequence(change, {122: 4.34, 123: 7.27}, 123, 60)
+    assert "4.34 g에서 7.27 g" in consequence["관측"]
+    assert "손상 위험" in consequence["조건부 영향"]
+    assert not _vibration_consequence(change, {122: 7.27, 123: 4.34}, 123, 60)
+    assert not _vibration_consequence(change, {121: 4.34, 123: 7.27}, 123, 60)
+
+
+def test_conclusion_instruction_uses_the_equipment_consequence_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = Replies("진동이 계속 커지면 부품 손상 위험이 높아질 수 있습니다.")
+    monkeypatch.setattr(local_explanation, "_poster", model)
+    change_answer.generate_change_answer(
+        {
+            "question": "결론이 뭐야?",
+            "screen": {"변화가 이어질 경우": {"조건부 영향": "손상 위험"}},
+        },
+        ExplanationProvider(),
+    )
+    assert len(model.requests) == 1
+    prompt = model.requests[0][0]["content"]
+    assert "그 조건부터 답한다" in prompt and "손상 위험" in prompt
+    assert model.requests[0][-1]["content"] == "결론이 뭐야?"
+
+
+def test_action_prompt_leaves_actual_rating_confirmation_to_the_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = Replies("설비에 붙은 제품 정보표에서 정격 전류를 먼저 확인하세요.")
+    monkeypatch.setattr(local_explanation, "_poster", model)
+    change_answer.generate_change_answer(
+        {
+            "question": "어떤 조치를 해야 하나요?",
+            "screen": {
+                "변화가 이어질 경우": {
+                    "관측": "T상전류의 마지막 실측 259 A · 추정 정격 약 300 A",
+                    "사용자 확인": "설비에 붙은 제품 정보표에서 정격 전류 확인",
+                    "조치 검토": "실제 정격 초과가 지속되거나 보호 경보가 발생하면 정지 여부 검토",
+                }
+            },
+        },
+        ExplanationProvider(),
+    )
+    prompt = model.requests[0][0]["content"]
+    assert "설비에 붙은 제품 정보표에서 제조사가 표시한 정격 전류" in prompt
+    assert "보호 경보 발생 여부는 확인할 조건으로만 말한다" in prompt
 
 
 def test_ai_chart_sample_keeps_brief_peaks_dips_and_ends_in_order() -> None:

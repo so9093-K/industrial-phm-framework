@@ -3,6 +3,7 @@ import {subject} from "./change-story.ts";
 export type FrequencyRange = {from:number;to:number};
 export const frequencyLabel=(value:number)=>value.toLocaleString("ko-KR",{maximumSignificantDigits:4});
 
+
 /** A band's energy share is a different quantity from the total energy ratio. */
 export function comparisonBand(channel:SpectrumChannel,from:number|null=null):BandShare|null {
   return channel.shares.find(band=>band.from===from)

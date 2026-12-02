@@ -87,6 +87,7 @@ def selected_change(
         "vibration_change": change,
         "vibration_current_axes": record["current_axes"],
         "vibration_last": record["last"],
+        "vibration_period": record.get("period_seconds"),
         "until": int(scope["acquisition_until"]) if "acquisition_until" in scope else None,
         "signal_comparison": {"previous_position": change["baseline"]["to"]},
     }
@@ -336,6 +337,52 @@ def _vibration_chart(
     ]
 
 
+def _current_consequence(record: dict[str, Any], change: dict[str, Any]) -> dict[str, str]:
+    """An increasing current can become a sustained overload if it passes the rating."""
+    rated = (record.get("nameplate") or {}).get("rated_current_a")
+    typical = change.get("typical_value")
+    if (
+        change.get("observed_property") not in {"phase current", "mean current"}
+        or change.get("direction") != "up"
+        or not rated
+        or typical is None
+    ):
+        return {}
+    signal = next((row for row in record["signals"] if row.get("key") == change["key"]), None)
+    last = ((signal or {}).get("latest") or {}).get("value")
+    if last is None or not (max(rated / 2, typical * 1.1) < last < rated):
+        return {}
+    return {
+        "관측": f"{change['label']}의 마지막 실측 {_text(last, 'A')} · 추정 정격 약 {rated:g} A",
+        "조건부 영향": "전류가 계속 올라 실제 정격을 넘는 상태가 지속되면 과부하로 이어질 수 있음",
+        "사용자 확인": (
+            "설비에 붙은 제품 정보표에서 제조사가 표시한 정격 전류(A)를 확인하고 현재 전류와 비교"
+        ),
+        "조치 검토": (
+            "실제 정격 초과가 지속되거나 보호 경보가 발생하면 "
+            "해당 설비의 운전 절차에 따라 정지 여부를 검토"
+        ),
+    }
+
+
+def _vibration_consequence(
+    change: dict[str, Any], readings: dict[int, float], last: int, period: float | None
+) -> dict[str, str]:
+    if not change["feature"].endswith(".rms") or change.get("direction") != "up":
+        return {}
+    previous, value = readings.get(last - 1), readings.get(last)
+    if previous is None or value is None or value <= previous or value <= change["typical_value"]:
+        return {}
+    unit = change.get("unit")
+    observation = f"기록 끝부분의 진동이 {_text(previous, unit)}에서 {_text(value, unit)}까지 커짐"
+    if period is not None and period >= 60:
+        observation += f" (약 {_span(period)} 간격)"
+    return {
+        "관측": observation,
+        "조건부 영향": "진동이 이대로 계속 커지면 베어링과 주변 부품의 손상 위험이 높아질 수 있음",
+    }
+
+
 def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict[str, Any]:
     """What the person sees on the monitor for the selected change, in the screen's words.
 
@@ -400,7 +447,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         else:
             ongoing = end == last[0] == context["vibration_last"]
         # '문제 있어?'는 지금을 묻는다: 이어지는지 끝났는지를 말로, 신호 바로 다음에 둔다.
-        card["지금도 이어지는지"] = "기록 끝까지 이어짐" if ongoing else f"{when(end)}에 끝남"
+        card["기록에서 이어진 범위"] = "기록 끝까지 이어짐" if ongoing else f"{when(end)}에 끝남"
     lasted = (
         _span((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
         if history
@@ -436,7 +483,9 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             compared += f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
         card[compared] = f"{_text(before, None)} → {_text(after, unit)}"
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
-            card["지금"] = f"{_text(axis['value'], unit)} (비교 기간 값의 약 {axis['ratio_label']})"
+            card["기록 끝의 값"] = (
+                f"{_text(axis['value'], unit)} (비교 기간 값의 약 {axis['ratio_label']})"
+            )
     # 교체를 검토할 크기(예시 기준)와 마지막 값.
     # '얼마나 심각해?'·'교체해야 해?'를 이 기준과 견주어 답한다.
     review: dict[str, str] = {}
@@ -482,6 +531,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             common_shift = "세 상 전압의 대표값이 모두 낮아짐"
     levels = _level_story(operation, start, end) if history and operation else None
     usual = (operation.get("usual_stops") if history and operation else None) or None
+    consequence = _current_consequence(record, change) if history and ongoing else {}
     recent: dict[str, str] = {}
     if not history:
         from industrial_phm.runtime.operations_web_forecast import recent_feature_values
@@ -491,6 +541,13 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         readings = recent_feature_values(
             SqlitePhmAnalysisStore(workspace.phm_analysis_path), context["binding_id"], last_at
         )
+        if ongoing and change.get("typical_value") is not None:
+            consequence = _vibration_consequence(
+                change,
+                readings.get(change["feature"], {}),
+                last_at,
+                context.get("vibration_period"),
+            )
         for row in chart:
             series = readings.get(row["key"], {})
             earlier, latest_value = series.get(earlier_at), series.get(last_at)
@@ -512,7 +569,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
                 if datetime.fromisoformat(row["end"]) + width >= record_end
             }
         )
-        now["비교 범위를 벗어나 지금까지 이어지는 신호"] = (
+        now["비교 범위를 벗어나 기록 끝까지 이어진 신호"] = (
             f"{len(still)}개"
             + (f"({', '.join(still[:5])})" if still else "")
             + f", 살펴본 신호 {record['judged']}개 중"
@@ -561,6 +618,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         # 짚고 물은 곳이 이 질문의 대상이다: 카드보다 앞에 둔다.
         **pointed,
         "특이사항": card,
+        **({"변화가 이어질 경우": consequence} if consequence else {}),
         **({"함께 관찰한 변화": f"{compared}: {common_shift}"} if common_shift else {}),
         **({"부하별 측정 비율 (비교 기간 → 변화 구간)": levels} if levels else {}),
         # 정지가 늘 있던 때인지: '0 A'를 물으면 평소 멈추는 시간으로 답한다.
@@ -568,8 +626,8 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **({"같은 기간 다른 신호": related} if related else {}),
         **(_against_nameplate(record) if history else {}),
         **review,
-        "지금 값(마지막 측정)": {row["label"]: latest(row) for row in chart if row["trace"]},
-        **({"지금 비교 기간 값 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
+        "기록의 마지막 측정값": {row["label"]: latest(row) for row in chart if row["trace"]},
+        **({"마지막 측정의 비교 기간 대비 변화 폭 순서": order} if len(current_axes) > 1 else {}),
         **now,
         **({f"최근 {RECENT_MEASUREMENTS}회 측정 동안": recent} if recent else {}),
         "그래프(시각, 값)" if history else "그래프(측정 번호, 값)": {

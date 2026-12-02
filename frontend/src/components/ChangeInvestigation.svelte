@@ -5,7 +5,7 @@
   import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
-  import {changeAnalyses, changeFollowup, type EvidenceFocus} from "../change-evidence";
+  import {changeAnalyses, type EvidenceFocus} from "../change-evidence";
   import {investigationOriginUrl} from "../routes";
   import type {PlaybackScope} from "../record-playback";
   import {readPermission} from "../outlook-briefings";
@@ -31,7 +31,6 @@
   let restoring=$state(incoming!==null);
   const ready=$derived(!restoring&&(!view||readout!==null));
   const reviewKey=$derived(change.reviewKey!);
-  const followup=$derived(changeFollowup(assetId,focus,scope!==null));
   // AI가 답과 함께 여는 분석 화면(분석 이름 → 이 변화의 신호·기간으로 연 링크).
   const analyses=$derived(changeAnalyses(assetId,focus));
   const compareLoad=$derived(focus.kind==="history"&&focus.item.unit==="V"&&focus.item.band!=null);
@@ -175,8 +174,6 @@
   <footer>
     {#if !thread.length&&!unsent&&writable&&ready}<div class="follow">{#if compareLoad&&!view}<button type="button" onclick={()=>void ask(LOAD_QUESTION,true)}>{LOAD_QUESTION}</button>{/if}
       {#each view ? [VIEW_QUESTION] : STARTERS as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
-    {:else if !view&&latest?.status==="complete"&&latest.comparison?.status!=="ready"&&!latest.analysis&&followup&&!waiting}
-      <a class="followup" href={withConversation(investigationOriginUrl(followup.href,location.href),conversation)} onclick={onStart}>{followup.label} →</a>
     {/if}
     {#if pointed&&writable}<p class="pointed">그래프에서 짚은 곳 · <b>{pointed.label}</b>
       {#if onUnpoint}<button type="button" aria-label="짚은 곳 지우기" onclick={onUnpoint}>×</button>{/if}</p>{/if}

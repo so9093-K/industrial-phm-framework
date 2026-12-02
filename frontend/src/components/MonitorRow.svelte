@@ -7,13 +7,14 @@
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {legendName, levelColors, nameplateText, ratedLine, sharesAt, sharesText} from "../record-findings";
-  import {acquisitionAt} from "../time-axis";
+  import {acquisitionAt,cadenceDuration} from "../time-axis";
   import {episodes} from "../asset-timeline";
   import AssetName from "./AssetName.svelte";
   import TrendChart from "./TrendChart.svelte";
   import OperationLane from "./OperationLane.svelte";
+  import type {Urgency} from "../monitor-urgency";
 
-  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, otherChanges = [], onQuestion, onPoint, onPause}: {
+  let {name, flow, role = null, read, group, found = [], href, activity, selected, replaying, until, analyzed, readingChanges = false, compared, analysisFailed, lo, hi, height, playing, otherChanges = [], urgency = null, onQuestion, onPoint, onPause}: {
     name: string; flow: string; read: FleetRead; group: FleetGroup; href: string; activity: ChangeActivity | null; selected: boolean;
     /** 이 그래프의 신호에서 찾은 변화 전부(재생 중이면 그 위치까지 판정한 것). 대표 변화 밖의 시기도 그래프에 옅게 표시한다. */
     found?: FleetChange[];
@@ -23,6 +24,8 @@
     replaying: boolean; until: number | null; analyzed: number | null; readingChanges?: boolean; compared: boolean; analysisFailed: boolean;
     lo: number; hi: number; height: number; playing: boolean;
     otherChanges?: {label: string; href: string}[];
+    /** 목록과 같은 판단 줄(교체 권장·기준까지 남은 때). 기준에 다가갈 때만 받는다. */
+    urgency?: Urgency | null;
     onQuestion: (activity: ChangeActivity, point: MonitorChatPoint | null) => void;
     onPoint: (point: MonitorChatPoint | null) => void;
     onPause: () => void} = $props();
@@ -92,7 +95,7 @@
       ? lastJump([{at: prior.x, value: prior.value}, {at: end.x, value: end.value}], lead.up ? "up" : "down") : null;
     const held = jump && now && lead.to - lead.from > 1 && (lead.up ? jump.before > now.reference : jump.before < now.reference);
     return {headline: subject(plotName) + (lead.up ? " 커졌습니다." : " 작아졌습니다."),
-      direction: direction === "수평" ? "가로" : "세로", jump, held};
+      direction, jump, held};
   });
   const lastFocus = $derived(series.find(row => row.key === group.focus)?.points.at(-1));
   const quietStatus = $derived(analysisFailed ? "변화를 확인하지 못했습니다."
@@ -161,17 +164,21 @@
       {#if lead}
         <section class="finding" class:ended={!continuing} aria-label="이 그래프의 특이사항">
           <div class="change-copy">
+            {#if urgency}<span class="urgency" class:replace={urgency.tone === "replace"}>{urgency.text}</span>{/if}
             {#if vibrationChange}
               <span class="change-head"><strong>{vibrationChange.headline}</strong></span>
               {#if vibrationChange.jump}
-                <span>{vibrationChange.direction} 방향의 흔들림은 {vibrationChange.held ? (lead.up ? "커진" : "작아진") + " 상태가 이어졌고, " : ""}{replaying ? "이 시점에" : "마지막 두 측정 사이에"} <b>{measure(vibrationChange.jump.before, group.unit)}에서 {measure(vibrationChange.jump.value, group.unit)}까지</b> 크게 {lead.up ? "늘었습니다." : "줄었습니다."}</span>
+                <span>{vibrationChange.direction} 진동이 {cadenceDuration(group.periodSeconds) ?? (replaying ? "이 시점에" : "마지막 측정에서")} <b>{measure(vibrationChange.jump.before, group.unit)}에서 {measure(vibrationChange.jump.value, group.unit)}까지</b> 크게 {lead.up ? "늘었습니다." : "줄었습니다."}</span>
               {:else if now}
-                <span>{vibrationChange.direction} 방향의 흔들림은 {replaying ? "이 시점에" : "마지막 측정에서"} <b>{measure(now.value, group.unit)}</b>였습니다. 앞부분의 기준값은 {measure(now.reference, group.unit)}입니다.</span>
+                <span>{vibrationChange.direction} 진동은 {replaying ? "이 시점에" : "마지막 측정에서"} <b>{measure(now.value, group.unit)}</b>였습니다. 비교 기간 값은 {measure(now.reference, group.unit)}입니다.</span>
               {:else if shownBefore !== null && shownAfter !== null}
-                <span>{vibrationChange.direction} 방향의 흔들림은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
+                <span>{vibrationChange.direction} 진동은 <b>{measure(shownBefore, group.unit)} → {measure(shownAfter, group.unit)}</b>로 달라졌습니다.</span>
               {/if}
             {:else}
-              <span class="change-head"><strong>{lead.kind === "operation" ? (lead.up ? "부하가 늘었습니다." : "부하가 줄었습니다.") : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + "."}</strong></span>
+              <!-- 끝난 변화는 끝났다고 말한다: 지금도 이어지는 일처럼 읽히지 않게(1306: 9월 27일~10월 7일 부하 감소, 10월 8일부터 원래 운전). -->
+              <span class="change-head"><strong>{continuing ? (lead.kind === "operation" ? (lead.up ? "부하가 늘었습니다." : "부하가 줄었습니다.") : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up) + ".")
+                : (lead.kind === "operation" ? (lead.up ? "부하가 늘었다가, " : "부하가 줄었다가, ") + dayText(lead.to) + "부터 원래 운전으로 돌아왔습니다."
+                  : subject(quantityName(changeName ?? lead.label)) + " " + rise(changeName ?? lead.label, lead.up).replace(/습니다$/u, "다가") + ", " + clockText(lead.to) + "부터 원래 수준으로 돌아왔습니다.")}</strong></span>
               <span class="change-values">
                 {#if lead.kind === "operation"}
                   {#if lead.shares?.[0]}<b>{shareText(lead.shares[0])}</b>{/if}
@@ -266,6 +273,8 @@
 </li>
 
 <style>
+  .urgency{display:inline-block;width:fit-content;margin-bottom:2px;padding:1px 8px;border-radius:999px;background:var(--color-surface);border:1px solid var(--color-failure-ink);color:var(--color-failure-ink);font-size:var(--font-small);font-weight:700}
+  .urgency.replace{background:var(--color-failure-ink);color:#fff}
   .row {
     display:grid; gap:12px; min-width:0; list-style:none; padding:14px 20px;
     background:var(--color-surface); border:1px solid var(--color-border); border-radius:10px;

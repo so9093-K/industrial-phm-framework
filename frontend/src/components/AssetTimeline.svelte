@@ -32,7 +32,7 @@
     ahead?:CriterionReach|null;
     /** 부하 신호(전류): 보이는 구간의 실제 추이를 읽어 그래프 아래에 그린다. 없으면 부하 띠를 그린다. */
     load?:{label:string;unit:string|null;read:(from:number,to:number,signal:AbortSignal)=>Promise<LoadPoint[]>}|null;
-    finding?:{headline:string;detail:string|null;consequence:string|null}|null;
+    finding?:{headline:string;detail:string|null;consequence:string|null;verdict?:string|null}|null;
     actions?:Snippet;context?:Snippet;decisionAction?:Snippet;
     /** 그래프 아래 넓은 자리에 그리는 보조 그림. */
     below?:Snippet;
@@ -146,9 +146,9 @@
 </script>
 {#if focused}
 <section class="timeline" aria-label="특이사항">
-  <header class="headline"><div><h2>{#if finding}{finding.headline}{:else if focused.shares?.length}{focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
+  <header class="headline"><div><h2>{#if finding}{finding.headline}{:else if focused.shares?.length}{ongoing?(focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."):(focused.up?"부하가 늘었다가, ":"부하가 줄었다가, ")+dayText(focused.interval.to)+"부터 원래 운전으로 돌아왔습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
     {#if finding?.detail}<p class="finding-detail">{finding.detail}</p>{/if}
-    {#if finding?.consequence}<p class="finding-detail">{finding.consequence}</p>{/if}
+    {#if finding?.consequence}<p class="finding-detail">{#if finding.verdict}<b class="verdict" title="교체 검토 기준을 넘었거나, 최근 속도로 다음 10회 측정 안에 넘을 때">{finding.verdict}</b>{/if}{finding.consequence}</p>{/if}
     <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
     <div class="head-tools">
@@ -240,13 +240,16 @@
 <style>
   .timeline{display:grid;gap:var(--space-3);min-width:0}
   .dock{position:sticky;top:16px;display:flex;min-width:0;height:540px}.dock :global(.chat){flex:1}
-  .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+  .head-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px;flex:0 0 auto}
+  /* 결론 줄이 길어도 신호 선택·AI 질문·판단 버튼은 제목 오른쪽에 둔다: 글은 왼쪽 칸 안에서 줄을 바꾼다. */
+  .headline>div:first-child{flex:1 1 420px;min-width:0}
   .schematic{position:relative;align-self:center;font-size:var(--font-label);color:var(--color-action)}.schematic summary{cursor:pointer}
   .schematic-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;padding:var(--space-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);color:var(--color-ink)}
   .ai-toggle{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-action);font-size:var(--font-small);font-weight:650}
   .ai-toggle svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
   .ai-toggle[aria-pressed="true"]{background:var(--color-action);border-color:var(--color-action);color:var(--color-action-ink)}
   .headline{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}h2{margin:0;font-size:var(--font-workspace-title);line-height:1.3;text-wrap:pretty}.headline p{margin:4px 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}.headline .finding-detail{font-weight:650;color:var(--color-ink)}
+  .verdict{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--color-failure-ink);color:#fff;font-size:var(--font-label);font-weight:700;vertical-align:1px}
   .signal-choice{display:grid;gap:4px;font-size:var(--font-label);min-width:220px}.signal-choice select{padding:7px}.numbers{margin:0;font-size:var(--font-section);font-weight:650}
   .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}.choices{display:inline-flex;border:1px solid var(--color-control-border);border-radius:var(--radius-control);overflow:hidden}button{cursor:pointer;font:inherit}.choices button{padding:5px 10px;font-size:var(--font-label);border:0;background:var(--color-surface);color:var(--color-ink)}.choices button+button{border-left:1px solid var(--color-border)}.choices button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-action);font-weight:650}
   .episode-choices{flex-wrap:wrap;border:0;gap:4px}.episode-choices button,.episode-choices button+button{border:1px solid var(--color-border);border-radius:6px;text-align:left}

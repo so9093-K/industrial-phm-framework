@@ -2,7 +2,7 @@
   import {acquisitionAt} from "../time-axis";
   import type {EvidenceFocus} from "../change-evidence";
   import {readSpectrum, type Acquisition, type Spectrum, type Spans} from "../spectrum";
-  import {aroundBand, comparisonBand, frequencyLabel, relativePower} from "../frequency-view";
+  import {aroundBand, comparisonBand, relativePower} from "../frequency-view";
   import {measure} from "../chart-axis";
   import FrequencyPlot from "./FrequencyPlot.svelte";
 
@@ -53,6 +53,16 @@
   });
   const averageChannel = $derived(average?.channels.find(row => row.id === input?.channel));
   const changedBand = $derived(averageChannel ? comparisonBand(averageChannel) : null);
+  const bandNote = $derived.by(() => {
+    if (selected !== null || !changedBand) return null;
+    const before = measure(changedBand.a * 100, "%", 3);
+    const after = measure(changedBand.b * 100, "%", 3);
+    if (before === after) return null;
+    return {
+      text: changedBand.b > changedBand.a ? "이 대역의 진동 에너지 비중이 커졌습니다" : "이 대역의 진동 에너지 비중이 줄었습니다",
+      values: before + " → " + after,
+    };
+  });
   const shown = $derived(selected === null ? average : measurement);
   const spectrum = $derived(shown?.channels.find(row => row.id === input?.channel));
   const domain = $derived(shown ? changedBand ? aroundBand(changedBand, shown.samplingRate / 2) : {from: 0, to: shown.samplingRate / 2} : null);
@@ -88,10 +98,7 @@
         {#if selected !== null && onClear}<button type="button" onclick={onClear}>구간 평균 보기</button>{/if}
       </header>
       {#if shown && domain && series.length}
-        {#if selected === null && changedBand}
-          <p class="band-share">{frequencyLabel(changedBand.from)}–{frequencyLabel(changedBand.to)} Hz 대역 에너지 비중 <strong>{measure(changedBand.a * 100, "%", 3)} → {measure(changedBand.b * 100, "%", 3)}</strong></p>
-        {/if}
-        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} height={170}
+        <FrequencyPlot frequencies={shown.frequencies} {series} {domain} band={changedBand} {bandNote} height={170}
           label={"비교 기간 평균과 " + series[1].label + "의 주파수 비교"}/>
         <p class="spectrum-key"><span><i></i>{series[0].label}</span><span><i class="comparison"></i>{series[1].label}</span></p>
       {:else}
@@ -118,7 +125,6 @@
   .spectrum-preview header { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
   .spectrum-preview button { border:0; background:none; padding:0; font:inherit; font-size:var(--font-label); color:var(--color-action); cursor:pointer; }
   .spectrum-preview button:hover { text-decoration:underline; }
-  .band-share { font-size:var(--font-label); }
   .spectrum-key { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:var(--font-label); }
   .spectrum-key span { display:inline-flex; align-items:center; gap:5px; }
   /* 그래프의 선과 같게: 비교 기간은 실선, 변화 구간은 점선(5 3). 12 px 점선은 실선처럼 보여 길게 그린다. */

@@ -89,12 +89,12 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     levels = screen["부하별 측정 비율 (비교 기간 → 변화 구간)"]
     assert levels and all(" → " in share and share.endswith("%") for share in levels.values())
     # '지금은 괜찮아?'에 답할 사실: 지금까지 이어지는 특이사항이 어느 신호인지와 살펴본 신호 수.
-    assert screen["비교 범위를 벗어나 지금까지 이어지는 신호"] == (
+    assert screen["비교 범위를 벗어나 기록 끝까지 이어진 신호"] == (
         f"1개({chosen['label']}), 살펴본 신호 {before['judged']}개 중"
     )
     # 전력 값의 지금 값에는 배수를 붙이지 않는다(1배 근처를 오가는 값이다).
-    assert screen["지금 값(마지막 측정)"] and not any(
-        "배" in line for line in screen["지금 값(마지막 측정)"].values()
+    assert screen["기록의 마지막 측정값"] and not any(
+        "배" in line for line in screen["기록의 마지막 측정값"].values()
     )
     # 재생 시점 뒤의 값은 그래프에도 지금 값에도 없다.
     drawn = screen["그래프(시각, 값)"].values()

@@ -21,6 +21,7 @@
   import {publicSourceInfo} from "../operations-status";
   import {investigationFinding, type EvidenceFocus} from "../change-evidence";
   import {criterionSentence, historyReach, vibrationReach, type CriterionReach} from "../criterion-reach";
+  import {replaceRecommended} from "../monitor-urgency";
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
@@ -427,11 +428,15 @@
   const leadFinding = $derived.by(() => {
     const finding = baseFinding, reach = shownReach, ask = criterionAsk;
     if (!finding || !reach || !ask) return finding;
-    return {...finding, consequence: criterionSentence(reach, ask.name, ask.unit, ask.kind === "vibration" ? "이대로 커지면 " : "이대로 오르면 ")};
+    // 교체 검토 기준을 넘었거나 다음 10회 측정 안에 넘으면 교체를 권장한다(모니터링 목록과 같은 규칙).
+    const verdict = ask.kind === "vibration" && replaceRecommended({kind: "review", reach, periodSeconds: null}) ? "교체 권장" : null;
+    return {...finding, verdict, consequence: criterionSentence(reach, ask.kind === "vibration"
+      ? {name: ask.name, short: "기준", consequence: "설비 손상으로 이어질 수 있습니다", rising: "이대로 커지면 "}
+      : {name: ask.name, short: "정격", consequence: "과부하가 될 수 있습니다", rising: "이대로 오르면 "}, ask.unit)};
   });
   // 공기압축기의 부하가 줄어든 운전 방식 변화(1337: 높은 부하 운전 64% → 15%).
   const lighterLoad = $derived(evidenceFocus?.kind === "history" && evidenceFocus.item.kind === "operation"
-    && evidenceFocus.item.direction === "down" && /공기압축기/u.test(asset.assetId));
+    && evidenceFocus.item.direction === "down" && ongoing && /공기압축기/u.test(asset.assetId));
   const measurementMap = $derived.by((): {kind: "bearing" | "compressor"; signal: string} | null => {
     const chosen = evidenceFocus;
     if (chosen?.kind === "vibration" && publicSourceInfo(chosen.record.sourceId ?? "")?.kind === "xjtu-sy") {

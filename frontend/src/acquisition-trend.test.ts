@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {parseAcquisitionTrend, trendChart} from "./acquisition-trend.ts";
+import {parseAcquisitionTrend, trendChart, vibrationTrendReadout} from "./acquisition-trend.ts";
 
 const body = (points: unknown[]) => ({schema_version: 1, asset_id: "bearing-a", source_id: "bench",
   binding_id: "anomaly-a", feature: "feature.rms", label: "RMS", period_seconds: 60, analyzed: 3,
@@ -25,4 +25,18 @@ test("a trend for another asset, feature or out-of-order acquisitions is refused
   assert.throws(() => parseAcquisitionTrend(body([[1, null]]), "bearing-a", "feature.rms"), /형식/);
   for (const period_seconds of [0, -60, NaN, Infinity])
     assert.throws(() => parseAcquisitionTrend({...body([[1, 0.5]]), period_seconds}, "bearing-a", "feature.rms"), /형식/);
+});
+
+test("a selected point stays separate from the full vibration trend sent to AI", () => {
+  const trend = parseAcquisitionTrend(
+    {...body([[1, 0.6], [2, 0.7], [4, 2], [5, 3.63], [6, 4.34], [7, 7.27]]), unit: "g"},
+    "bearing-a", "feature.rms",
+  );
+  const readout = vibrationTrendReadout(trend, 5, {from: 4, to: 7});
+  assert.equal(readout?.["처음과 마지막 값"], "0.600 g → 7.27 g");
+  assert.equal(readout?.["변화 전 값의 범위"], "0.600 g ~ 0.700 g");
+  assert.equal(readout?.["그래프에서 선택한 점"], "4분 · 3.63 g");
+  assert.equal(readout?.["연속한 측정에서 가장 큰 변화"], "5분 ~ 6분 · 4.34 g → 7.27 g");
+  assert.equal(vibrationTrendReadout({...trend, sampled: true}, 5, null)?.["연속한 측정에서 가장 큰 변화"], undefined);
+  assert.equal(vibrationTrendReadout({...trend, points: trend.points.slice(0, 3)}, 4, null)?.["연속한 측정에서 가장 큰 변화"], "기록 시작 ~ 1분 · 0.600 g → 0.700 g");
 });

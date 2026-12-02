@@ -29,7 +29,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {criterionConsequence,criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachRange,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -52,7 +52,7 @@
       const value = p.conditions[key];
       if (value === null) continue;
       const said = key === "management" ? criterionLabel(suggestionsFor(p), value, p.conditions.direction, name + " " + measure(value, unit)) : name + " " + measure(value, unit);
-      return reachSentence(said, reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline);
+      return reachSentence(said, reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline, "", criterionConsequence(said));
     }
     return null;
   }
@@ -361,13 +361,15 @@
           last:projection.history?.at(-1)?.value??null,start:projection.future[0].estimate,end:projection.future.at(-1)!,unit:projection.unit??names.get(projection.channel)?.unit??null,
           horizon:clock(projection.future.at(-1)!.at),checks:projection.checks??[]})}
       {@const headline=projectionHeadline(projection)}
+      {@const movementSummary=worse?"이 예측으로는 앞으로 높아질지 낮아질지 판단하기 어렵습니다."
+        :!movement?null:movement.direction==="level"
+          ? measure(movement.low,unit)===measure(movement.high,unit)?"예측값은 비슷한 수준을 유지합니다."
+            :"값이 오르내릴 것으로 예상되지만, 한쪽으로 이어지는 변화는 뚜렷하지 않습니다."
+          : "예측 기간 후반의 값이 초반보다 대체로 "+(movement.direction==="up"?"높을":"낮을")+" 것으로 예상됩니다."}
       <section class="result" aria-labelledby="projection-result-title">
         {#if headline}<p class="result-statement">{headline}</p>
-        {:else if movement}
-          <p class="result-statement">{#if worse}이 예측으로는 앞으로 높아질지 낮아질지 판단하기 어렵습니다.
-          {:else if movement.direction==="level"}{measure(movement.low,unit)===measure(movement.high,unit)
-            ? "예측값은 비슷한 수준을 유지합니다." : "값이 오르내릴 것으로 예상되지만, 한쪽으로 이어지는 변화는 뚜렷하지 않습니다."}
-          {:else}예측 기간 후반의 값이 초반보다 대체로 {movement.direction==="up"?"높을":"낮을"} 것으로 예상됩니다.{/if}</p>
+        {:else if movement && movementSummary}
+          <p class="result-statement">{movementSummary}</p>
           <p class="context">{measure(movement.low,unit)===measure(movement.high,unit)
             ? "예측값 약 "+measure(movement.low,unit)
             : "그래프의 예측선 "+measure(movement.low,null)+"~"+measure(movement.high,unit)}</p>
@@ -449,7 +451,7 @@
         </details>
         </TaskDialog>
         {#key projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel}
-          <OutlookBriefingPanel {projection} onEvidenceChanged={()=>{
+          <OutlookBriefingPanel {projection} overview={[headline,movementSummary].filter(Boolean).join(" ") || told?.headline || "앞으로 어느 쪽으로 달라질지 판단하기 어렵습니다."} onEvidenceChanged={()=>{
             requestProjection?.abort();
             projection=null;
             resultState="unverified";
@@ -488,7 +490,7 @@
               {#if value!==null}{@const told=reachSummary(reach,"time",null,clockText,lastAt,reach?.state==="already"?crossedSince(shown,value,projection.conditions.direction):null)}
                 <div><span>{key==="management"?criterionLabel(suggestions,value,projection.conditions.direction,name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))):name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))}{basis}</span><strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
-                  {#if worse&&reach?.state!=="already"}<span class="caveat">예측 오차가 커서 참고로만 봅니다.</span>{/if}
+                  {#if worse&&reach?.state!=="already"}{@const spread=reachRange(projection.scenarios,key)}<span class="caveat">{spread?"계산 방식에 따라 "+spread:"예측 오차가 커서 참고로만 봅니다."}</span>{/if}
                   {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>
               {/if}
             {/each}
