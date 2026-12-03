@@ -19,8 +19,8 @@
   import {DECISION_LABEL} from "../review-writes";
   import {readVibrationFindings, vibrationLinks, type VibrationFindings as VibrationRecord} from "../vibration-findings";
   import {publicSourceInfo} from "../operations-status";
-  import {investigationFinding, type EvidenceFocus} from "../change-evidence";
-  import {criterionSentence, historyReach, vibrationReach, type CriterionReach} from "../criterion-reach";
+  import {investigationFinding, LIGHTER_LOAD, type EvidenceFocus} from "../change-evidence";
+  import {criterionSentence, historyReach, reachJudgement, vibrationReach, type CriterionReach, type ScreenJudgement} from "../criterion-reach";
   import {replaceRecommended} from "../monitor-urgency";
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
@@ -460,6 +460,21 @@
   // 공기압축기의 부하가 줄어든 운전 방식 변화(1337: 높은 부하 운전 64% → 15%).
   const lighterLoad = $derived(evidenceFocus?.kind === "history" && evidenceFocus.item.kind === "operation"
     && evidenceFocus.item.direction === "down" && ongoing && /공기압축기/u.test(asset.assetId));
+  // AI에게 질문과 함께 넘기는 판단: 화면이 보여 준 그대로(기준 도달·교체 권장, 부하가 준 압축기의 의미와 확인할 일).
+  const judgement = $derived.by((): ScreenJudgement | null => {
+    const reach = shownReach, ask = criterionAsk;
+    if (reach && ask) return reachJudgement(reach, {kind: ask.kind === "vibration" ? "review" : "rated", name: ask.name, unit: ask.unit},
+      ask.kind === "vibration" && replaceRecommended({kind: "review", reach, periodSeconds: null}) ? "교체 권장" : null);
+    if (lighterLoad) return {values: {"의미": LIGHTER_LOAD.meaning, "확인할 일": LIGHTER_LOAD.check}, question: "운전 방식을 바꿔야 하나요?"};
+    // 끝난 변화: 화면 제목처럼 끝났다고 말한다(1306: 10월 8일부터 원래 운전).
+    const shown = evidenceFocus;
+    if (shown?.kind === "history" && !ongoing) {
+      const to = Date.parse(shown.item.end), operation = shown.item.kind === "operation";
+      return {values: {"판단": operation ? "변화가 끝나 원래 운전으로 돌아옴" : "변화가 끝나 원래 수준으로 돌아옴",
+        "돌아온 때": (operation ? dayText(to, true) : clockText(to)) + "부터"}, question: "지금도 문제가 있나요?"};
+    }
+    return null;
+  });
   const measurementMap = $derived.by((): {kind: "bearing" | "compressor"; signal: string} | null => {
     const chosen = evidenceFocus;
     if (chosen?.kind === "vibration" && publicSourceInfo(chosen.record.sourceId ?? "")?.kind === "xjtu-sy") {
@@ -519,8 +534,7 @@
 {#snippet below()}
   {#if lighterLoad}
     <!-- 부하가 줄어든 공기압축기: 왜 그것이 판단할 일인지(압축기 일반 특성)를 그래프 아래 자막으로 단다. -->
-    <p class="cause-caption"><b>낮은 부하 운전이 늘었을 때</b>
-      압축기는 부하가 낮을수록 만드는 공기에 비해 전력을 많이 씁니다. 공기 사용량이 줄어든 것이라면, 운전 대수나 운전 방식을 사용량에 맞게 줄일 수 있는지 확인할 때입니다.
+    <p class="cause-caption"><b>{LIGHTER_LOAD.title}</b> {LIGHTER_LOAD.meaning} {LIGHTER_LOAD.check}
       <span>압축기 일반 특성</span></p>
   {/if}
   {#if evidenceFocus?.kind === "vibration"}
@@ -536,7 +550,7 @@
   close: () => void})}
   {#if evidenceFocus && decision}{#key [decision.reviewKey, scope?.until].join(":")}
     {@const reviewKey = decision.reviewKey}
-    <ChangeInvestigation assetId={asset.assetId} focus={evidenceFocus} {scope} {colorOf} {labelOf} onStart={onInvestigate} onClose={close}
+    <ChangeInvestigation assetId={asset.assetId} focus={evidenceFocus} {scope} {judgement} {colorOf} {labelOf} onStart={onInvestigate} onClose={close}
       pointed={selectedAt !== null ? {at: selectedAt, axis: evidenceFocus.kind === "history" ? "time" : "acquisition",
         label: evidenceFocus.kind === "history" ? clockText(selectedAt) : acquisitionAt(selectedAt, vibration?.periodSeconds)} : null}
       onUnpoint={() => selectedAt = null}

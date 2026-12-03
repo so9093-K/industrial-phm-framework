@@ -63,6 +63,13 @@ function towardRating(focus: Extract<EvidenceFocus, {kind: "history"}>): string 
   return "이대로 오르면 정격 전류(약 " + rated + " A)를 넘어 과부하가 될 수 있습니다.";
 }
 
+/** 부하가 줄어든 공기압축기에서 그 변화가 왜 판단할 일인지(압축기 일반 특성). 요약 자막과 AI가 같은 말을 쓴다. */
+export const LIGHTER_LOAD = {
+  title: "낮은 부하 운전이 늘었을 때",
+  meaning: "압축기는 부하가 낮을수록 만드는 공기에 비해 전력을 많이 씁니다.",
+  check: "공기 사용량이 줄어든 것이라면, 운전 대수나 운전 방식을 사용량에 맞게 줄일 수 있는지 확인할 때입니다.",
+};
+
 export type ChangeFollowup = {label: string; href: string};
 
 export function changeFollowup(asset: string, focus: EvidenceFocus, replaying = false): ChangeFollowup | null {

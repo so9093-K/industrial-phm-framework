@@ -33,6 +33,26 @@ function keep(keys: string[], reach: CriterionReach | null): CriterionReach | nu
   return reach;
 }
 
+/** AI에게 질문과 함께 넘기는, 화면이 보여 준 판단. values는 '화면의 판단'으로 가고, question은 첫 추천 질문이다. */
+export type ScreenJudgement = {values: Record<string, string>; question: string};
+
+/** 기준 도달로 읽은 판단: 요약·모니터링이 보여 준 그대로(판단, 견준 기준, 마지막 값, 남은 여유, 닿는 때).
+ * kind: rated는 정격 전류, review는 교체 검토 기준. */
+export function reachJudgement(reach: CriterionReach, limit: {kind: "rated" | "review"; name: string; unit: string | null},
+  verdict: string | null): ScreenJudgement {
+  const values: Record<string, string> = {};
+  if (verdict) values["판단"] = verdict;
+  values["견준 기준"] = limit.name;
+  values["마지막 값"] = measure(reach.lastValue, limit.unit, 3) + " · 기준의 " + Math.round(100 * reach.lastValue / reach.value) + "%";
+  if (reach.when === "이미 넘음") values["기준 도달"] = "이미 넘음";
+  else {
+    values["남은 여유"] = measure(reach.value - reach.lastValue, limit.unit, 2);
+    values["기준 도달"] = (reach.lead || (limit.kind === "review" ? "이대로 커지면 " : "이대로 오르면 ")) + reach.when + " (" + reach.place + ")";
+  }
+  const question = limit.kind === "rated" ? "계속 운전해도 되나요?" : verdict ? "지금 교체해야 하나요?" : "언제 교체를 검토해야 하나요?";
+  return {values, question};
+}
+
 const offsetOf = (reach: {state: string; expected: number | null; earliest: number | null} | null | undefined) =>
   !reach ? null : reach.state === "expected" ? reach.expected : reach.state === "possible" ? reach.earliest : null;
 

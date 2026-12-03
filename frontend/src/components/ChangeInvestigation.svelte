@@ -2,7 +2,8 @@
   import {acquisitionSpan} from "../time-axis";
   import {onDestroy,tick,untrack} from "svelte";
   import type {AnalysisReadout} from "../analysis-readout.svelte";
-  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,STARTERS,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
+  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,startersFor,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
+  import type {ScreenJudgement} from "../criterion-reach";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
   import {changeAnalyses, type EvidenceFocus} from "../change-evidence";
@@ -16,12 +17,14 @@
    * 지난 질문과 답이 위로 쌓이고(이 부분만 스크롤), 입력창은 아래에 고정한다. colorOf·labelOf는
    * 머리줄에 이 특이사항을 그래프와 같은 색·이름으로 보이는 데 쓴다.
    * 질문을 시작하면 재생을 멈춘다(onStart). */
-  let {assetId,focus,scope,onMemo,onStart,onClose,colorOf=()=>null,labelOf=()=>null,pointed=null,onUnpoint,carried=null,view=null,viewTitle=null,readout=null,onComparison}:{assetId:string;focus:EvidenceFocus;scope:PlaybackScope|null;onMemo?:(text:string)=>void;
+  let {assetId,focus,scope,onMemo,onStart,onClose,colorOf=()=>null,labelOf=()=>null,pointed=null,onUnpoint,carried=null,view=null,viewTitle=null,readout=null,judgement=null,onComparison}:{assetId:string;focus:EvidenceFocus;scope:PlaybackScope|null;onMemo?:(text:string)=>void;
     onStart?:()=>void;onClose?:()=>void;colorOf?:(reviewKey:string)=>string|null;labelOf?:(reviewKey:string)=>string|null;
     /** 그래프에서 짚은 측정·시각: 질문과 함께 보낸다. */
     pointed?:Pointed|null;onUnpoint?:()=>void;
     /** 분석 화면으로 이어 온 대화(주소의 chat)와, 지금 물은 분석 화면(compare·spectrum…). */
     carried?:string|null;view?:string|null;viewTitle?:string|null;readout?:AnalysisReadout|null;
+    /** 요약이 보여 준 판단(기준·남은 여유·닿는 때·교체 권장): 질문과 함께 보내고, 첫 추천 질문을 정한다. */
+    judgement?:ScreenJudgement|null;
     onComparison?:(result:LoadComparison,conversation:string)=>void}=$props();
   const change=$derived(focus.kind==="vibration"?focus.change:focus.item);
   const label=$derived(change.label);
@@ -99,7 +102,7 @@
     if(question.trim()===submitted)question="";
     cancel();const pending=new AbortController();write=pending;busy=true;error="";remaining=240;
     try{
-      await askChange(assetId,reviewKey,conversation,submitted,records.find(row => row.status === "complete" && row.answer)?.id ?? null,pending.signal,scope,runComparison,pointed,view,readout);
+      await askChange(assetId,reviewKey,conversation,submitted,records.find(row => row.status === "complete" && row.answer)?.id ?? null,pending.signal,scope,runComparison,pointed,view,readout,judgement);
       if(pending.signal.aborted)return;
       busy=false;await refresh();
     }catch(cause){if(!pending.signal.aborted){
@@ -173,7 +176,7 @@
 
   <footer>
     {#if !thread.length&&!unsent&&writable&&ready}<div class="follow">{#if compareLoad&&!view}<button type="button" onclick={()=>void ask(LOAD_QUESTION,true)}>{LOAD_QUESTION}</button>{/if}
-      {#each view ? [VIEW_QUESTION] : STARTERS as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
+      {#each view ? [VIEW_QUESTION] : startersFor(judgement) as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
     {/if}
     {#if pointed&&writable}<p class="pointed">그래프에서 짚은 곳 · <b>{pointed.label}</b>
       {#if onUnpoint}<button type="button" aria-label="짚은 곳 지우기" onclick={onUnpoint}>×</button>{/if}</p>{/if}

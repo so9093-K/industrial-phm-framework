@@ -259,9 +259,34 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
         assert f"open_{view}" not in asked["_change"]["analyses"]
     with pytest.raises(ValueError, match="analysis view"):
         runtime.prepare_web_explanation(workspace, another | {"question": "?", "view": "signals"})
-    with pytest.raises(ValueError, match="analysis view results"):
+    with pytest.raises(ValueError, match="screen values"):
         runtime.prepare_web_explanation(
             workspace, another | {"question": "?", "view": "signals", "view_snapshot": "[]"}
+        )
+    # 요약·모니터링에서 물으면 화면이 보여 준 판단(기준·남은 여유·닿는 때)이
+    # 특이사항 바로 뒤에 온다.
+    judgement = {"판단": "교체 권장", "견준 기준": "교체 검토 기준 8.15 g", "남은 여유": "0.88 g"}
+    asked = runtime.prepare_web_explanation(
+        workspace,
+        another
+        | {"question": "교체해야 해?", "judgement": json.dumps(judgement, ensure_ascii=False)},
+    )
+    assert list(asked["screen"])[:3] == ["설비", "특이사항", "화면의 판단"]
+    assert asked["screen"]["화면의 판단"] == judgement
+    with pytest.raises(ValueError, match="analysis view"):
+        runtime.prepare_web_explanation(
+            workspace,
+            another
+            | {
+                "question": "?",
+                "view": "compare",
+                "view_snapshot": json.dumps(values, ensure_ascii=False),
+                "judgement": json.dumps(judgement, ensure_ascii=False),
+            },
+        )
+    with pytest.raises(ValueError, match="screen values"):
+        runtime.prepare_web_explanation(
+            workspace, another | {"question": "?", "judgement": json.dumps({"판단": ""})}
         )
 
     selection = {"asset_id": "bearing-a", "finding_id": chosen["review_key"]}
@@ -334,7 +359,8 @@ def test_change_consequence_requires_a_matching_signal_and_continuing_rise() -> 
     }
     action = _current_consequence(record, change)
     assert "실제 정격을 넘는 상태가 지속되면 과부하" in action["조건부 영향"]
-    assert "제품 정보표에서 제조사가 표시한 정격" in action["사용자 확인"]
+    # 화면이 이미 정격과 견준 값과 닿는 때를 보이므로, 정격을 다시 확인하라고 넘기지 않는다.
+    assert "사용자 확인" not in action
     assert "보호 경보" in action["조치 검토"] and "운전 절차" in action["조치 검토"]
     assert "300" not in action["조치 검토"]
     assert not _current_consequence(record, change | {"key": "different-source"})
@@ -371,27 +397,35 @@ def test_conclusion_instruction_uses_the_equipment_consequence_first(
     assert model.requests[0][-1]["content"] == "결론이 뭐야?"
 
 
-def test_action_prompt_leaves_actual_rating_confirmation_to_the_user(
+def test_decision_questions_are_answered_from_the_judgement_on_screen(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = Replies("설비에 붙은 제품 정보표에서 정격 전류를 먼저 확인하세요.")
+    model = Replies("아직 정격의 86%이고, 이대로 오르면 약 1.8일 뒤 정격에 닿습니다.")
     monkeypatch.setattr(local_explanation, "_poster", model)
     change_answer.generate_change_answer(
         {
-            "question": "어떤 조치를 해야 하나요?",
+            "question": "지금 세워야 해?",
             "screen": {
+                "화면의 판단": {
+                    "견준 기준": "정격 전류 약 300 A",
+                    "마지막 값": "259 A · 기준의 86%",
+                    "남은 여유": "41 A",
+                    "기준 도달": "이대로 오르면 약 1.8일 뒤 (2월 5일(금) 18시쯤)",
+                },
                 "변화가 이어질 경우": {
                     "관측": "T상전류의 마지막 실측 259 A · 추정 정격 약 300 A",
-                    "사용자 확인": "설비에 붙은 제품 정보표에서 정격 전류 확인",
                     "조치 검토": "실제 정격 초과가 지속되거나 보호 경보가 발생하면 정지 여부 검토",
-                }
+                },
+                "설비 정보": "잉가솔랜드 · 2017년 · 정격 152 kW · 380 V",
             },
         },
         ExplanationProvider(),
     )
     prompt = model.requests[0][0]["content"]
-    assert "설비에 붙은 제품 정보표에서 제조사가 표시한 정격 전류" in prompt
-    assert "보호 경보 발생 여부는 확인할 조건으로만 말한다" in prompt
+    assert "첫 문장에서 이 판단으로 답한다" in prompt and "약 1.8일 뒤" in prompt
+    assert "보호 경보 발생 여부는 확인할 조건으로만" in prompt
+    # 화면이 보인 정격·닿는 때를 두고 제품 정보표를 다시 확인하라고 넘기지 않는다.
+    assert "제품 정보표" not in prompt and "도달 예상 시점으로 정지 여부를 판단하지" not in prompt
 
 
 def test_ai_chart_sample_keeps_brief_peaks_dips_and_ends_in_order() -> None:

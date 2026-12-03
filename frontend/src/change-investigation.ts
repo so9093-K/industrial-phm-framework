@@ -3,11 +3,16 @@ import type {AnalysisReadout} from "./analysis-readout.svelte.ts";
 import {object,postWrite} from "./writes.ts";
 import {parseProfile,type Periods,type ProfileSeries} from "./comparison.ts";
 import {bandName} from "./record-findings.ts";
+import type {ScreenJudgement} from "./criterion-reach.ts";
 /** AI의 답: 사람에게 말하듯 쓴 몇 문장. */
 export type ChangeAnswer={summary:string};
 /** 추천 질문은 표시된 문장 그대로 전송한다. 사람이 이 특이사항에서 정할 일 순서다: 결론 → 동반 변화 → 점검. */
 export const CHANGE_QUESTION="동반 변화 신호를 알려 주세요.";
 export const STARTERS=["이 변화가 계속되면 어떤 문제가 생길 수 있나요?",CHANGE_QUESTION,"우선 점검 대상을 알려 주세요."];
+/** 화면이 판단을 보여 주면 첫 추천 질문은 그 판단을 묻는다(지금 교체해야 하나요? · 계속 운전해도 되나요?). */
+export function startersFor(judgement:ScreenJudgement|null):string[]{
+  return judgement?[judgement.question,...STARTERS.slice(1)]:STARTERS;
+}
 export const LOAD_QUESTION="같은 전류 범위에서 전압을 비교해 주세요.";
 /** 분석 화면에서 여는 대화의 첫 추천 질문. */
 export const VIEW_QUESTION="이 화면의 결과를 정리해 주세요.";
@@ -80,8 +85,9 @@ function compactReadout(readout:AnalysisReadout):string {
   }
   return JSON.stringify(bounded);
 }
-export async function askChange(asset:string,key:string,conversation:string,question:string,parent:string|null,signal:AbortSignal,scope:PlaybackScope|null=null,compareLoad=false,pointed:Pointed|null=null,view:string|null=null,readout:AnalysisReadout|null=null):Promise<void> {
+/** judgement: 요약·모니터링이 보여 준 판단. 분석 화면(view)에서 물을 때는 그 화면의 결과(readout)를 보낸다. */
+export async function askChange(asset:string,key:string,conversation:string,question:string,parent:string|null,signal:AbortSignal,scope:PlaybackScope|null=null,compareLoad=false,pointed:Pointed|null=null,view:string|null=null,readout:AnalysisReadout|null=null,judgement:ScreenJudgement|null=null):Promise<void> {
   const at=pointed?(pointed.axis==="time"?new Date(pointed.at).toISOString():String(Math.round(pointed.at))):null;
-  const reply=await postWrite("/api/v1/phm/explanations/request",{asset_id:asset,change_id:key,conversation_id:conversation,question,...scopeParams(scope),...(parent?{parent_id:parent}:{}),...(compareLoad?{analysis:"same_load"}:{}),...(at?{at}:{}),...(view?{view}:{}),...(view&&readout?{view_snapshot:compactReadout(readout)}:{})},signal);
+  const reply=await postWrite("/api/v1/phm/explanations/request",{asset_id:asset,change_id:key,conversation_id:conversation,question,...scopeParams(scope),...(parent?{parent_id:parent}:{}),...(compareLoad?{analysis:"same_load"}:{}),...(at?{at}:{}),...(view?{view}:{}),...(view&&readout?{view_snapshot:compactReadout(readout)}:{}),...(!view&&judgement?{judgement:compactReadout(judgement.values)}:{})},signal);
   if(typeof reply.explanation_id!=="string"||reply.status!=="pending"||reply.change_id!==key)throw new Error("질문 접수 결과를 확인하지 못했습니다. 다시 불러오세요.");
 }
