@@ -2,9 +2,12 @@
   import {newChangeConversation} from "../change-investigation";
   import type {ChangeActivity, MonitorActivity, MonitorChatPoint} from "../monitor-activity";
   import MonitorChat, {type MonitorConversation} from "./MonitorChat.svelte";
+  import type {ScreenJudgement} from "../criterion-reach";
 
-  let {activities, chosen, point, reading, focusRequest, writable, onChoose, onCollapse, onUnpoint, onPause}: {
+  let {activities, chosen, point, reading, focusRequest, writable, judgementOf = () => null, onChoose, onCollapse, onUnpoint, onPause}: {
     activities: MonitorActivity[]; chosen: ChangeActivity | null; point: MonitorChatPoint | null; reading: boolean; focusRequest: number; writable: boolean;
+    /** 설비 카드가 보여 준 판단(기준 도달·교체 권장): 질문과 함께 보낸다. */
+    judgementOf?: (assetId: string) => ScreenJudgement | null;
     onChoose: (item: ChangeActivity) => void; onCollapse: () => void; onUnpoint: () => void; onPause: () => void;
   } = $props();
   let expanded = $state(false);
@@ -50,7 +53,7 @@
   <div class="question">
     {#if target && threadKey}
       {#key threadKey}
-        <MonitorChat {target} session={conversation(threadKey)} pointed={point?.point ?? null} {onUnpoint} {onPause} {focusRequest} {writable}/>
+        <MonitorChat {target} judgement={judgementOf(target.assetId)} session={conversation(threadKey)} pointed={point?.point ?? null} {onUnpoint} {onPause} {focusRequest} {writable}/>
       {/key}
     {:else}
       {#if chosen}<a class="inspect" href={chosen.href}>특이사항 상세 →</a>{/if}

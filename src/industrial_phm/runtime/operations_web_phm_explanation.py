@@ -314,6 +314,37 @@ def change_conversation_id(value: str) -> str:
     return value
 
 
+# 화면의 판단보다 앞에 오는 항목: 설비 이름과 그래프에서 짚은 곳.
+_BEFORE_CARD = frozenset({"설비", "그래프에서 짚은 곳"})
+
+
+def _shown_values(text: str) -> dict[str, str]:
+    """Values the person sees on the screen, sent with the question as a short JSON object.
+
+    Args:
+        text: The JSON the browser sent: up to eight label → value pairs.
+
+    Returns:
+        The labels and values.
+
+    Raises:
+        ValueError: The text is too long or not a small object of short strings.
+    """
+    if len(text.encode()) > 1800:
+        raise ValueError("invalid screen values")
+    values = json.loads(text)
+    if (
+        not isinstance(values, dict)
+        or not 1 <= len(values) <= 8
+        or not all(
+            isinstance(value, str) and value and 0 < len(key) <= 100 and len(value) <= 220
+            for key, value in values.items()
+        )
+    ):
+        raise ValueError("invalid screen values")
+    return values
+
+
 def prepare_web_explanation(
     workspace: OperationsWorkspace, payload: dict[str, object]
 ) -> dict[str, object]:
@@ -337,6 +368,7 @@ def prepare_web_explanation(
             "at",
             "view",
             "view_snapshot",
+            "judgement",
         }
     ):
         raise ValueError("unexpected change explanation fields")
@@ -396,19 +428,11 @@ def prepare_web_explanation(
     screen: dict[str, Any]
     view = payload.get("view")
     snapshot = payload.get("view_snapshot")
+    judgement = payload.get("judgement")
     if view is not None:
-        if view not in VIEWS or not isinstance(snapshot, str) or len(snapshot.encode()) > 1800:
+        if view not in VIEWS or not isinstance(snapshot, str) or judgement is not None:
             raise ValueError("invalid analysis view")
-        values = json.loads(snapshot)
-        if (
-            not isinstance(values, dict)
-            or not 1 <= len(values) <= 8
-            or not all(
-                isinstance(value, str) and value and 0 < len(key) <= 100 and len(value) <= 220
-                for key, value in values.items()
-            )
-        ):
-            raise ValueError("invalid analysis view results")
+        values = _shown_values(snapshot)
         name = VIEWS[str(view)]
         context["active_analysis"] = name
         context["answer_view"] = name
@@ -420,6 +444,18 @@ def prepare_web_explanation(
         if snapshot is not None:
             raise ValueError("analysis view is required for results")
         screen = screen_view(workspace, context)
+        if judgement is not None:
+            # 사용자가 보고 있는 판단(기준·남은 여유·닿는 때·교체 권장): 특이사항 바로 뒤에 둔다.
+            shown = _shown_values(str(judgement))
+            screen = {
+                key: value
+                for part in (
+                    {k: v for k, v in screen.items() if k != "특이사항" and k in _BEFORE_CARD},
+                    {"특이사항": screen["특이사항"], "화면의 판단": shown},
+                    {k: v for k, v in screen.items() if k != "특이사항" and k not in _BEFORE_CARD},
+                )
+                for key, value in part.items()
+            }
         context["answer_view"] = "변화 조사"
         if history_change:
             # The overview reads the selected change and other points of the same stored record.

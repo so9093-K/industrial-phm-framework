@@ -12,9 +12,12 @@
   import AssetName from "./AssetName.svelte";
   import ChangeLoadComparison from "./ChangeLoadComparison.svelte";
   import type {MonitorQuestion} from "../monitor-activity";
+  import type {ScreenJudgement} from "../criterion-reach";
 
-  let {target, session, pointed = null, focusRequest, writable, onUnpoint, onPause}: {
+  let {target, session, pointed = null, judgement = null, focusRequest, writable, onUnpoint, onPause}: {
     target: MonitorQuestion; session: MonitorConversation; focusRequest: number; writable: boolean;
+    /** 카드가 보여 준 판단: 질문과 함께 보내고, 추천 질문을 그 판단을 묻는 말로 바꾼다. */
+    judgement?: ScreenJudgement | null;
     /** 그래프에서 짚은 곳: 질문과 함께 보낸다. 지우면 기록 전체에 대해 묻는다. */
     pointed?: Pointed | null; onUnpoint?: () => void;
     onPause: () => void;
@@ -95,7 +98,7 @@
     cancel(); busy = true; error = ""; remaining = 240;
     // A sent question belongs to its conversation even if another change is selected during acceptance.
     const done = askChange(assetId, reviewKey, conversation, submitted, records.find(row => row.status === "complete" && row.answer)?.id ?? null,
-      new AbortController().signal, scope, runComparison, pointed).then(() => { session.submitted = true; }, cause => {
+      new AbortController().signal, scope, runComparison, pointed, null, null, judgement).then(() => { session.submitted = true; }, cause => {
       if (cause instanceof OutcomeUnknown) session.submitted = true;
       throw cause;
     });
@@ -157,7 +160,7 @@
   {#if !thread.length && !waiting && writable}
     <div class="replies">
       {#if compareLoad}<button type="button" onclick={() => void ask(LOAD_QUESTION,true)}>{LOAD_QUESTION}</button>
-      {:else}<button type="button" onclick={() => void ask(CHANGE_QUESTION)}>{CHANGE_QUESTION}</button>{/if}
+      {:else}{#each judgement ? [judgement.question, CHANGE_QUESTION] : [CHANGE_QUESTION] as text (text)}<button type="button" onclick={() => void ask(text)}>{text}</button>{/each}{/if}
     </div>
   {:else if latest?.status === "complete" && latest.comparison?.status !== "ready" && !latest.analysis && followup && !waiting}
     <a class="followup" href={withConversation(followup.href, conversation)} onclick={onPause}>{followup.label} →</a>
