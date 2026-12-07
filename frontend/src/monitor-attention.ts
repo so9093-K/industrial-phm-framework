@@ -1,4 +1,4 @@
-import {clockText, dateTimeRange} from "./date-format.ts";
+import {clockText} from "./date-format.ts";
 /** What needs a look on each asset right now: a model over its threshold, a stored signal that
  * ends far from its own baseline, an input the model refused or has not reached, a model that
  * cannot run, or a collection that stopped receiving. An optional person-review status
@@ -52,10 +52,6 @@ export function attentionComplete(phm: PhmMonitor, sources: Awaited<ReturnType<t
 
 const STATES:readonly ModelState[]=["processed","pending","rejected","waiting","unavailable","unjudged"];
 const PRIORITY:Record<NoteKind,number>={threshold:0,departure:0,refusal:1,unavailable:1,crossing:2,receipt:2,pending:3};
-/** Unclassified checks share waiting's count-based sorting tier; no severity is inferred. */
-export function notePriority(note:Note|undefined):number {
-  return note ? PRIORITY[note.kind] : PRIORITY.pending;
-}
 
 function invalid():never{throw new Error("모델 처리 상태의 형식이 올바르지 않습니다.");}
 function text(raw:unknown):string|null{return typeof raw==="string"&&raw?raw:null;}
@@ -136,54 +132,8 @@ function namer(list:MonitoredModel[]):(model:MonitoredModel)=>string{
   };
 }
 
-/** A position belongs to one stream; time windows with the same end may cover different inputs. */
-function sameInput(a:MonitoredModel,b:MonitoredModel):boolean{
-  if(!a.sourceId||a.assetId!==b.assetId||a.sourceId!==b.sourceId||a.pointId!==b.pointId
-    ||a.stepKind!==b.stepKind||a.analyzed!.position!==b.analyzed!.position)return false;
-  if(a.stepKind==="acquisition-snapshot")return true;
-  return (["eventStart","eventEnd"] as const).every(key=>{
-    const first=Date.parse(a.analyzed![key]??""),second=Date.parse(b.analyzed![key]??"");
-    return Number.isFinite(first)&&first===second;
-  });
-}
-
-function analyzedPlace(model:MonitoredModel):string{
-  const result=model.analyzed!;
-  if(model.stepKind==="acquisition-snapshot")return result.position+"번째 측정";
-  const start=Date.parse(result.eventStart??""),end=Date.parse(result.eventEnd??"");
-  if(!Number.isFinite(start)||!Number.isFinite(end))return windowLabel(result.position);
-  return dateTimeRange(start, end);
-}
-
-/** Summarize a shared input only when its stream and measured interval match. */
-export function modelFact(list:MonitoredModel[], compact=false):string|null{
-  const name=namer(list);
-  const judged=list.filter(model=>model.state==="processed"&&model.analyzed?.exceeds!=null);
-  if(!judged.length)return null;
-  if(judged.length>1&&!judged.every(model=>sameInput(judged[0],model)))
-    return compact ? "모델마다 분석한 측정이 다름" : "모델별 마지막 분석 · "+judged.map(model=>name(model)+" · "+analyzedPlace(model)+": 모델 기준선 "+(model.analyzed!.exceeds?"초과":"이하")).join(" / ");
-  const over=judged.filter(model=>model.analyzed!.exceeds).map(name),under=judged.filter(model=>!model.analyzed!.exceeds).map(name);
-  if(compact)return "마지막 분석 · "+(over.length?"모델 기준선 초과 결과 있음":"모델 기준선 이하");
-  const place="마지막 분석 · "+analyzedPlace(judged[0]);
-  if(!over.length)return place+" 모델 기준선 이하 · "+under.join(", ");
-  return place+" 모델 기준선 초과 · "+over.join(", ")+(under.length?" (모델 기준선 이하 · "+under.join(", ")+")":"");
-}
-
-/** 모델 결과 밖의 확인 항목을 '항목 · 사실' 한 줄로. 이상 판정 기준을 초과한 결과는 modelFact가 말하므로 null. */
-export function noteFact(note:Note):string|null{
-  switch(note.kind){
-    case "refusal":return "모델 · "+note.label;
-    case "unavailable":return "모델 · 실행할 수 없음";
-    case "pending":return "모델 · 새 입력 분석 대기";
-    case "receipt":return "수신 · "+note.label;
-    case "departure":return "기록 끝 · "+note.label;
-    default:return null;
-  }
-}
-
 /** 관측 현황 표가 행마다 쓰는 확인 사실: 설비별 확인 항목과 적용 모델, 그리고 읽은 정도. */
 export type AssetChecks={notes:Record<string,Note[]>;models:Record<string,MonitoredModel[]>;state:AttentionState};
-export const UNCHECKED:AssetChecks={notes:{},models:{},state:"loading"};
 export function assetChecks(models:MonitoredModel[],groups:AssetAttention[],state:AttentionState):AssetChecks{
   const byAsset:Record<string,MonitoredModel[]>={};
   for(const model of models)(byAsset[model.assetId]??=[]).push(model);

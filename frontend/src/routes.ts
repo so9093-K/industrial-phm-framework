@@ -130,15 +130,6 @@ export function tabSelectionUrl(href: string, currentHref: string): string {
   return next.pathname + next.search + next.hash;
 }
 
-/** Never reuse any old-asset query parameter, including parameters added by future
- * workflows. This is safer than maintaining an incomplete delete list. */
-export function assetUrl(currentHref: string, assetId: string): string {
-  if (!assetId) throw new Error("설비 식별자가 필요합니다.");
-  const route = parseRoute(new URL(currentHref).search);
-  const page = route.page === "monitor" ? "assets" : route.page;
-  return routeUrl({...route, page, assetId, data: null});
-}
-
 /** Workflow links inside an asset (e.g. from a signal to its outlook). */
 export function assetTabUrl(
   assetId: string, tab: Tab, method: Method | null = null,

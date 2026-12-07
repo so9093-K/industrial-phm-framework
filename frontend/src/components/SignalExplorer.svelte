@@ -13,7 +13,7 @@
   import XAxis from "./XAxis.svelte";
   import StatusNotice from "./StatusNotice.svelte";
   import {assetTabUrl, systemUrl} from "../routes";
-  import {num, propertyLabel} from "../format";
+  import {propertyLabel} from "../format";
   import {
     groupHistory, latestUnit, phaseSiblings, readChannels, recordEnd, readTrends, signalChart, signalName, valueRange, RANGE_PRESETS,
     type ChannelList, type ChartFrame, type HistoryGroup, type HistoryTrend, type RangePreset, type SignalChart, type TimeAnchor,

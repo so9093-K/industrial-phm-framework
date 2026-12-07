@@ -276,10 +276,10 @@ def test_acquisitions_report_margins_in_acquisitions_with_the_anomaly_model(
         assert evidence["recent"] == {"results": 10, "exceeding": 1}
         assert extended["data_version"] != original_version
         # A model for another source must never be attached to this signal's outlook.
-        from industrial_phm.runtime.operations_web_outlook import anomaly_evidence
+        from industrial_phm.runtime.operations_web_outlook import anomaly_models
 
         assert (
-            anomaly_evidence(
+            anomaly_models(
                 workspace,
                 "bearing-a",
                 source_id="unrelated",
@@ -287,7 +287,7 @@ def test_acquisitions_report_margins_in_acquisitions_with_the_anomaly_model(
                 kind="acquisition",
                 feature="feature.Horizontal_vibration_signals.rms",
             )
-            is None
+            == []
         )
         # Even models on the same source are unrelated if the selected feature
         # is not one of their declared model inputs.

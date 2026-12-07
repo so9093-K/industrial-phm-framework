@@ -359,27 +359,6 @@ def condition_outlook(
     return body
 
 
-def anomaly_evidence(
-    workspace: OperationsWorkspace,
-    asset_id: str,
-    *,
-    source_id: str,
-    measurement_point_id: str | None,
-    kind: str,
-    feature: str,
-) -> dict[str, Any] | None:
-    """The model with the most results on the selected signal's source and input axis."""
-    models = anomaly_models(
-        workspace,
-        asset_id,
-        source_id=source_id,
-        measurement_point_id=measurement_point_id,
-        kind=kind,
-        feature=feature,
-    )
-    return models[0] if models else None
-
-
 def anomaly_models(
     workspace: OperationsWorkspace,
     asset_id: str,

@@ -11,7 +11,6 @@
   import StatusNotice from "./StatusNotice.svelte";
   import ObservationWorkspace from "./ObservationWorkspace.svelte";
   import type {Sources} from "../operations-status";
-  import AssetName from "./AssetName.svelte";
   import InvestigationContext from "./InvestigationContext.svelte";
   import AnalysisChat from "./AnalysisChat.svelte";
   import {analysisView as viewOf, changeRef} from "../analysis-chat";
@@ -35,11 +34,10 @@
   type Props = {
     asset: Asset;
     sources?:Sources|null;sourceState?:"loading"|"ready"|"failed";cycle?:number;
-    assets: Asset[];
     route: Route;
     observed: (at: string | null) => string;
   };
-  let {asset, assets, route, observed,sources=null,sourceState="loading",cycle=0}: Props = $props();
+  let {asset, route, observed,sources=null,sourceState="loading",cycle=0}: Props = $props();
   let data: AssetData | null = $state(null);
   let dataState: "loading" | "ready" | "failed" = $state("loading");
   let capabilities: Capabilities | null = $state(null);

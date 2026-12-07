@@ -141,7 +141,7 @@
         && (pct(weekend.from) + pct(weekend.to)) / 2 / 100 * plotWidth - 16 > limitLabelEnd}
         <span class="weekend-label" style:left={(pct(weekend.from) + pct(weekend.to)) / 2 + "%"}>주말</span>{/if}{/each}{/if}
       <!-- 구간 전반·후반 변화량은 띠 위쪽에 적는다. 기준 도달 표시가 위쪽에 있으면 겹치지 않게 띠 아래쪽에 적는다. -->
-      {#if paced}{#each paced as half, i (half.from)}
+      {#if paced}{#each paced as half (half.from)}
         <span class="half-label" class:low={ahead !== null && y(ahead.to.value) < 48} style:left={(pct(half.from) + pct(half.to)) / 2 + "%"}>
           {(half.change > 0 ? "+" : "") + measure(half.change, group.unit, 3)}</span>{/each}{/if}
       {#each last as item (item.row.key)}

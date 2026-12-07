@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {parseOverview, sparkline} from "./asset-overview.ts";
+import {parseOverview} from "./asset-overview.ts";
 import {findingLinks} from "./record-findings.ts";
 
 const row = {schema_version: 1, asset_id: "공기압축기 1306", kind: "history", finding_count: 3, judged: 25, copied: 9,
@@ -51,12 +51,6 @@ test("the first-screen change keeps its own record, plot gaps and investigation 
   assert.equal(query.get("monitor_point"),"motor");
   assert.equal(query.get("monitor_channel"),"voltage");
   assert.equal(parseOverview(row,row.asset_id).historyInterval,null);
-});
-
-test("a miniature trace breaks at gaps and never invents continuity for older responses",()=>{
-  const points=[{x:0,value:0,join:false},{x:1,value:1,join:true},{x:9,value:9,join:false},{x:10,value:10,join:true}];
-  assert.equal(sparkline(points,120,28),"M0.0 26.0 L12.0 23.6 M108.0 4.4 L120.0 2.0");
-  assert.equal(sparkline(points.map(({join:_ignored,...point})=>point),120,28).includes("L"),false);
 });
 
 test("a vibration change keeps its own feature trace independently of the main signal",()=>{

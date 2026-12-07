@@ -18,8 +18,6 @@
   import type {ReviewLimit} from "../vibration-findings";
   import {onMount} from "svelte";
   import {measure} from "../chart-axis";
-  import ValueAxis from "./ValueAxis.svelte";
-  import XAxis from "./XAxis.svelte";
   import {acquisitionAt, acquisitionCount, elapsedText, measurementScale} from "../time-axis";
   import StatusNotice from "./StatusNotice.svelte";
   import {reachText} from "../reach";

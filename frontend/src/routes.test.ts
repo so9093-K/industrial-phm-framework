@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  assetTabUrl, assetUrl, parseRoute, reviewFocus, routeUrl, tabSelectionUrl, summarySelectionUrl, systemSection, systemUrl, PAGES, PAGE_INFO, TABS, TAB_INFO,
+  assetTabUrl, parseRoute, reviewFocus, routeUrl, tabSelectionUrl, summarySelectionUrl, systemSection, systemUrl, PAGES, PAGE_INFO, TABS, TAB_INFO,
 } from "./routes.ts";
 
 test("analysis entered from monitoring retains the selected phenomenon after refresh",()=>{
@@ -131,18 +131,6 @@ test("pages and asset tabs are user tasks; unknown values are not invented", () 
   assert.equal(parseRoute("?page=assets&tab=change&method=spectrum&data=history").data, null);
   assert.equal(parseRoute("?page=assets&tab=change&method=electrical&data=vibration").data, null);
   assert.equal(parseRoute("?page=assets&tab=outlook&data=vibration").data, "vibration");
-});
-
-test("changing assets removes all old evidence and conditions while keeping the task", () => {
-  const original = "http://localhost:2718/web/?page=assets&tab=outlook&data=history" +
-    "&monitor_asset=motor-a&monitor_channel=R&projection_direction=lower&projection_management=7" +
-    "&measurement_version=old&capture_id=unrelated&future_param=old";
-  const changed = new URL(assetUrl(original, "motor-b"), "http://localhost");
-  assert.deepEqual([...changed.searchParams.entries()],
-    [["page", "assets"], ["tab", "outlook"], ["monitor_asset", "motor-b"]]);
-  assert.equal(new URL(assetUrl("http://l/web/", "a"), "http://l").searchParams.get("page"),
-    "assets");
-  assert.throws(() => assetUrl(original, ""), /설비 식별자/);
 });
 
 test("links inside an asset carry only the asset, the task and a chosen signal", () => {
