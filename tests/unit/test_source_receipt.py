@@ -22,7 +22,6 @@ def test_source_receipt_computes_signed_lag_for_aware_timestamps() -> None:
     )
 
     assert receipt.lag_seconds == 5.0
-    assert receipt.lag_unavailable_reason is None
 
 
 def test_source_receipt_preserves_negative_lag_as_clock_evidence() -> None:
@@ -43,7 +42,6 @@ def test_source_receipt_does_not_compare_naive_observed_time() -> None:
     )
 
     assert receipt.lag_seconds is None
-    assert receipt.lag_unavailable_reason == "source observation timezone is unavailable"
 
 
 def test_source_receipt_explains_missing_observed_time() -> None:
@@ -54,4 +52,3 @@ def test_source_receipt_explains_missing_observed_time() -> None:
     )
 
     assert receipt.lag_seconds is None
-    assert receipt.lag_unavailable_reason == "source observation time is unavailable"

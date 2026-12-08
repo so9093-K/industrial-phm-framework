@@ -380,7 +380,6 @@ def test_bounded_live_acquisition_soak_survives_restart_and_writer_failure(
 
     spool_surface = spool.telemetry_snapshot(sampled_at=BASE + timedelta(seconds=600))
     assert spool_surface.pending_event_count == 0
-    assert spool_surface.oldest_pending_age_seconds is None
 
     lifecycle = SourceLifecycleRecord(
         source_id="source-a",

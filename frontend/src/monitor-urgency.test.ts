@@ -11,7 +11,7 @@ const change = (from: number, to: number, kind?: "operation"): FleetChange =>
   ({key: "c", channel: "전류평균", label: "전류평균", from, to, up: false, before: 100, after: 60, ...(kind ? {kind} : {})});
 const name = (item: FleetChange) => item.kind === "operation" ? "부하 감소" : "전류 하락";
 // 서버가 쓴 판단에서 카드가 읽는 것만.
-const reach = (part: Partial<CriterionReach>): CriterionReach => ({at: 0, value: 0, last: 0, lastValue: 0, place: "", when: "", offset: 0,
+const reach = (part: Partial<CriterionReach>): CriterionReach => ({at: 0, value: 0, last: 0, lastValue: 0, share: 0, place: "", when: "", offset: 0,
   kind: "rated", verdict: null, sentence: "", status: "", brief: "", judgement: {values: {}, question: ""}, ...part});
 
 test("a limit within reach comes first, then a change still going on, then one that ended", () => {

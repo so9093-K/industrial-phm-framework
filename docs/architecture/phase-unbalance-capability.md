@@ -112,8 +112,7 @@ JSON 결과 파일 경로는 SQLite store가 열지 않고 거부하므로 새 `
 - Live runner: `industrial-phm operations run-window-analysis`가 collection service와 별도 process로 finalized
   window를 한 번씩 분석합니다. 분석 여부의 기준은 결과 저장소이고(같은 window·capability·algorithm version·analysis policy digest 결과는
   한 번만 기록, 동시 writer의 결과 저장은 파일 lock으로 직렬화), 분석할 수 없는 window(의미가 묶인 3상 channel 없음 등)는
-  policy-scoped ledger에 사유와 함께 남겨 같은 policy로 매 주기 다시 계산하지 않습니다. 재시작해도 같은 identity 결과를 중복 기록하지 않습니다(loopback OPC UA
-  E2E: `tests/contract/test_live_window_analysis_stack.py`).
+  policy-scoped ledger에 사유와 함께 남겨 같은 policy로 매 주기 다시 계산하지 않습니다. 재시작해도 같은 identity 결과를 중복 기록하지 않습니다.
 - 시간 정렬([ADR-0009](../adr/0009-temporal-alignment-policy.md)): 세 상을 한 sample로 묶는 방법은
   `PhaseUnbalanceConfig.alignment`의 versioned 정책이 정합니다(`application/alignment.py`, protocol 무관).
   - `strict-v1`(기본): 세 상이 같은 timestamp에 관측된 시각만. 기존 결과·분석 identity와 동일합니다.

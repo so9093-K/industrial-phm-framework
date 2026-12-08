@@ -99,17 +99,6 @@ class ChannelIdentity:
             component_id=self.component_id,
         )
 
-    @property
-    def measurement_point(self) -> MeasurementPointIdentity | None:
-        """Return the optional measurement-point identity."""
-        if self.measurement_point_id is None:
-            return None
-        return MeasurementPointIdentity(
-            asset_id=self.asset_id,
-            measurement_point_id=self.measurement_point_id,
-            component_id=self.component_id,
-        )
-
 
 def _validate_identifier(value: str, field_name: str) -> None:
     if not isinstance(value, str) or not value.strip():

@@ -14,13 +14,15 @@ import json
 import os
 import re
 import secrets
+import socket
+import sys
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock
-from typing import cast
+from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 from industrial_phm.application import (
@@ -783,3 +785,12 @@ class _LocalWebServer(ThreadingHTTPServer):
     # left a page without some of its scripts; the default backlog is only 5.
     request_queue_size = 128
     daemon_threads = True
+
+    def handle_error(
+        self, request: socket.socket | tuple[bytes, socket.socket], client_address: Any
+    ) -> None:
+        # 브라우저가 응답을 다 받기 전에 페이지를 옮기면 연결이 끊긴다. 오류가 아니라서 운영 로그에
+        # 추적을 남기지 않는다(그대로 두면 화면을 옮길 때마다 'Exception occurred'가 쌓였다).
+        if isinstance(sys.exc_info()[1], BrokenPipeError | ConnectionResetError):
+            return
+        super().handle_error(request, client_address)

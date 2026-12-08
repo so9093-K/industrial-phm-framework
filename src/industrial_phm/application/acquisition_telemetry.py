@@ -200,15 +200,6 @@ class AcquisitionFlowTelemetry:
             if self.last_received_at is None or self.last_ingested_at is None:
                 raise ValueError("non-empty flow telemetry requires received/ingested timing")
 
-    def average_event_rate_hz(self, *, as_of: datetime) -> float | None:
-        _validate_aware_datetime(as_of, "as_of")
-        if as_of < self.worker_started_at:
-            raise ValueError("as_of must not be before worker_started_at")
-        elapsed = (as_of - self.worker_started_at).total_seconds()
-        if elapsed <= 0:
-            return None
-        return self.accepted_event_count / elapsed
-
 
 @dataclass(frozen=True, slots=True)
 class AcquisitionHistoryTelemetry:
@@ -405,12 +396,6 @@ class AcquisitionSpoolTelemetrySnapshot:
                 raise ValueError("active_batch_event_count must not exceed pending_event_count")
             if self.active_batch_payload_bytes > self.payload_bytes:
                 raise ValueError("active_batch_payload_bytes must not exceed payload_bytes")
-
-    @property
-    def oldest_pending_age_seconds(self) -> float | None:
-        if self.oldest_accepted_at is None:
-            return None
-        return (self.sampled_at - self.oldest_accepted_at).total_seconds()
 
 
 @dataclass(frozen=True, slots=True)

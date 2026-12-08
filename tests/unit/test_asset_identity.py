@@ -36,7 +36,6 @@ def test_asset_identity_contract_preserves_explicit_hierarchy_without_inference(
     assert point.component == component
     assert channel.asset == asset
     assert channel.component == component
-    assert channel.measurement_point == point
 
 
 @pytest.mark.parametrize(
