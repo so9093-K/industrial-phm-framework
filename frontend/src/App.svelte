@@ -97,9 +97,6 @@
       part?.scrollIntoView({block: "start"});
     }
   }
-  function assetHref(assetId: string): string {
-    return routeUrl({page: "assets", assetId, tab: "summary", method: null, data: null});
-  }
   function pageHref(page: Route["page"]): string {
     return routeUrl({page, assetId: page === "assets" ? route.assetId : "", tab: "summary", method: null, data: null});
   }
@@ -291,7 +288,7 @@
       {:else}
         <AssetList assets={snapshot.assets} href={monitorHref} selected={selected?.assetId??""}/>
         {#if selected}
-          {#key selected.assetId}<AssetWorkspace asset={selected} assets={snapshot.assets} {route} {observed} sources={sourceStatus} {sourceState} cycle={observationCycle}/>{/key}
+          {#key selected.assetId}<AssetWorkspace asset={selected} {route} {observed} sources={sourceStatus} {sourceState} cycle={observationCycle}/>{/key}
         {:else if route.assetId}<StatusNotice kind="uncertain" title="선택한 설비가 이번 목록에 없습니다" message="전체 설비로 돌아가 다른 기록을 선택하세요."/>{/if}
       {/if}
       <div class="monitor-footer">

@@ -265,13 +265,6 @@ export function sharesAt(operation: Pick<Operation, "timeline" | "bucketSeconds"
 }
 /** Shares as a percentage people read; a band held for under half a percent reads as 0%. */
 export const percent = (share: number) => Math.round(share * 100) + "%";
-/** How the equipment mostly ran in a change, beside the share the same state had in the first 30%. */
-export function shiftText(operation: Operation, shift: NonNullable<FoundInterval["operation"]>): string {
-  if (!shift.interval) return "";
-  const band = shift.interval.indexOf(Math.max(...shift.interval));
-  return "이 구간은 " + bandName(operation, band) + " " + percent(shift.interval[band])
-    + (shift.baseline ? " · 처음 30%에는 " + percent(shift.baseline[band]) : "");
-}
 /** 부하별 비율이 초기에서 변화 구간으로 움직인 양, 많이 움직인 수준부터. */
 export function shareChanges(operation: LevelNames, shift: Pick<NonNullable<FoundInterval["operation"]>, "interval" | "baseline">): {name: string; before: number; after: number}[] {
   const before = shift.baseline, after = shift.interval;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {investigationHref, judgmentsOf, latestEpisode, parseGroup, pointInBucket, positionAt, readFleetChanges, sharedSpan, visibleSeries, type FleetGroup} from "./fleet-observation.ts";
+import {investigationHref, judgmentsOf, latestEpisode, parseGroup, pointInBucket, positionAt, readFleetChanges, sharedSpan, visibleSeries} from "./fleet-observation.ts";
 
 const hour = 3600_000;
 const phases = parseGroup({label: "상전압", unit: "V", axis: "time", focus: "r", bucket_seconds: 3600, period_seconds: null,

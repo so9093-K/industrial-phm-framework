@@ -99,13 +99,6 @@ export function priorityIntervals(intervals: Interval[]): {label: string; interv
 }
 export type ThresholdExceedance = TrendPoint & {score: number; threshold: number; exceeds: true};
 
-/** The first stored exceedance in the displayed measurements, including isolated ones that
- * do not meet the model's sustained-interval rule. Never interpolate between measurements. */
-export function firstExceedance(points: TrendPoint[]): ThresholdExceedance | null {
-  return points.find((point): point is ThresholdExceedance =>
-    point.score !== null && point.threshold !== null && point.exceeds === true) ?? null;
-}
-
 /** What a person reads first about a model's crossings. A run still going on comes first, then
  * a latest crossing that is not part of a run, then "below now" after earlier crossings. Earlier
  * runs and one-off crossings are counted, and the first crossing is kept for reference, so a
@@ -319,30 +312,6 @@ export function trendSummary(trend:ScoreTrend):{analyzed:number;skipped:number;u
     else{analyzed++;if(point.exceeds)exceeded++;}
   }
   return {analyzed,skipped,unjudged,exceeded,open:trend.intervals.filter(item=>item.open).length};
-}
-
-export type RatioLine={points:{position:number;ratio:number;score:number}[];exceeded:number;analyzed:number;
-  latest:{position:number;ratio:number}|null;sustainedFrom:number|null;firstExceedance:ThresholdExceedance|null;
-  story:ExceedanceStory};
-/** Each score divided by the threshold stored with it, so models with different score scales share
- * one axis where 1 is "this model's own threshold". A step without a positive threshold is left out. */
-export function thresholdRatios(trend:ScoreTrend):RatioLine{
-  const points=trend.points.flatMap(point=>point.score!==null&&point.threshold!==null&&point.threshold>0
-    ?[{position:point.pointer.position,ratio:point.score/point.threshold,score:point.score}]:[]);
-  const {analyzed,exceeded}=trendSummary(trend);
-  const open=trend.intervals.find(item=>item.open);
-  const last=points.at(-1);
-  return {points,analyzed,exceeded,latest:last?{position:last.position,ratio:last.ratio}:null,sustainedFrom:open?.start??null,
-    firstExceedance:firstExceedance(trend.points.filter(point=>point.threshold!==null&&point.threshold>0)),
-    story:exceedanceStory(trend)};
-}
-
-/** The models drawn on one graph: the first `limit` in list order, with the chosen model always
- * among them, in the last slot when it is further down the list. */
-export function overlayModels<T extends {bindingId:string}>(bindings:T[],selected:string,limit:number):T[]{
-  const first=bindings.slice(0,limit);
-  const chosen=bindings.find(item=>item.bindingId===selected);
-  return !chosen||first.some(item=>item.bindingId===selected)?first:[...first.slice(0,limit-1),chosen];
 }
 
 /** The last analyzed measurement before the over-threshold interval that holds `position`,

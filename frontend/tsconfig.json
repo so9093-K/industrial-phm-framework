@@ -13,6 +13,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "strict": true,
+    "noUnusedLocals": true,
     "types": ["node", "svelte", "vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.svelte"]

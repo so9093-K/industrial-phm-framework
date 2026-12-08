@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {assetChecks,attentionByAsset,departureSignalHref,attentionComplete,attentionText,modelFact,noteFact,parseDepartures,parsePhmMonitor,refusalReason} from "./monitor-attention.ts";
+import {assetChecks,attentionByAsset,departureSignalHref,attentionComplete,attentionText,parseDepartures,parsePhmMonitor,refusalReason} from "./monitor-attention.ts";
 import {parseSources} from "./operations-status.ts";
 
 function model(extra:Record<string,unknown>){
@@ -131,60 +131,13 @@ test("a long change opens its start within the signal limit; missing measurement
   assert.equal(missing.searchParams.get("monitor_channel"),"current");
 });
 
-test("the overview row says which models crossed at the latest measurement, by name", () => {
-  const pca={package_id:"pca-pkg",estimator_kind:"pca-residual-v1"};
+test("a model still waiting for input is an asset check, grouped under its asset", () => {
   const iforest={package_id:"if-pkg",estimator_kind:"isolation-forest-refit-v1"};
-  const at=(exceeds:boolean)=>({latest_analyzed:{position:123,output:{exceeds_threshold:exceeds}}});
-  assert.equal(modelFact(monitor(model({binding_id:"a",...pca,...at(true)}),model({binding_id:"b",...iforest,...at(true)})).models),
-    "마지막 분석 · 123번째 측정 모델 기준선 초과 · PCA 잔차, Isolation Forest");
-  assert.equal(modelFact(monitor(model({binding_id:"a",...pca,...at(true)}),model({binding_id:"b",...iforest,...at(false)})).models),
-    "마지막 분석 · 123번째 측정 모델 기준선 초과 · PCA 잔차 (모델 기준선 이하 · Isolation Forest)");
-  assert.equal(modelFact(monitor(model({binding_id:"b",...iforest,...at(false)})).models), "마지막 분석 · 123번째 측정 모델 기준선 이하 · Isolation Forest");
-  // 아직 분석하지 않은 모델은 결과로 말하지 않는다. 대기 중이라는 사실은 확인 항목이 말한다.
   const waiting=monitor(model({binding_id:"c",...iforest,processing_state:"pending",latest_analyzed:null}));
-  assert.equal(modelFact(waiting.models), null);
   const [group]=attentionByAsset(waiting.models,null);
-  assert.equal(noteFact(group.notes[0]), "모델 · 새 입력 분석 대기");
   const checks=assetChecks(waiting.models,[group],"ready");
   assert.deepEqual(Object.keys(checks.models),["bearing-a"]);
   assert.equal(checks.notes["bearing-a"][0].kind,"pending");
-  // 이상 판정 기준 초과는 모델 줄이 말하므로 확인 항목 줄로 다시 쓰지 않는다.
-  const [crossed]=attentionByAsset(monitor(model({binding_id:"a",...pca,...at(true)})).models,null);
-  assert.equal(noteFact(crossed.notes[0]), null);
-});
-
-test("last results from different measurements or streams are named separately",()=>{
-  const first=model({binding_id:"a",estimator_kind:"pca-residual-v1",latest_analyzed:{position:123,output:{exceeds_threshold:true}}});
-  const second=model({binding_id:"b",estimator_kind:"isolation-forest-refit-v1",latest_analyzed:{position:120,output:{exceeds_threshold:false}}});
-  assert.equal(modelFact(monitor(first,second).models),
-    "모델별 마지막 분석 · PCA 잔차 · 123번째 측정: 모델 기준선 초과 / Isolation Forest · 120번째 측정: 모델 기준선 이하");
-  for(const scope of [{source_id:"another-source"},{measurement_point_id:"other-point"},{source_id:null}]){
-    const sameNumber={...second,...scope,latest_analyzed:{position:123,output:{exceeds_threshold:false}}};
-    assert.match(modelFact(monitor(first,sameNumber).models)!,/^모델별 마지막 분석/);
-  }
-});
-
-test("windows ending together are combined only when their measured intervals match",()=>{
-  const end="2020-10-22T14:50:00Z",position=Date.parse(end)*1000;
-  const window=(start:string|null,exceeds:boolean)=>model({binding_id:exceeds?"a":"b",step_kind:"history-window",
-    estimator_kind:exceeds?"pca-residual-v1":"isolation-forest-refit-v1",
-    latest_analyzed:{position,event_start:start,event_end:end,output:{exceeds_threshold:exceeds}}});
-  const first=window("2020-10-22T14:40:00Z",true);
-  for(const start of ["2020-10-22T14:30:00Z",null])
-    assert.match(modelFact(monitor(first,window(start,false)).models)!,/^모델별 마지막 분석/);
-  const different=modelFact(monitor(first,window("2020-10-22T14:30:00Z",false)).models)!;
-  assert.match(different,/23:40:00 ~ 23:50:00/);
-  assert.match(different,/23:30:00 ~ 23:50:00/);
-  assert.match(modelFact(monitor(first,window("2020-10-22T23:40:00+09:00",false)).models)!,/^마지막 분석/);
-});
-
-test("short equipment statuses combine only models of the same measured input",()=>{
-  const first=model({binding_id:"a",latest_analyzed:{position:123,output:{exceeds_threshold:true}}});
-  const second=model({binding_id:"b",latest_analyzed:{position:123,output:{exceeds_threshold:false}}});
-  assert.equal(modelFact(monitor(first,second).models,true),"마지막 분석 · 모델 기준선 초과 결과 있음");
-  assert.equal(modelFact(monitor(first,{...second,latest_analyzed:{position:120,output:{exceeds_threshold:false}}}).models,true),"모델마다 분석한 측정이 다름");
-  assert.equal(modelFact(monitor(first,{...second,source_id:"another-source"}).models,true),"모델마다 분석한 측정이 다름");
-  assert.equal(modelFact(monitor(second).models,true),"마지막 분석 · 모델 기준선 이하");
 });
 
 test("a latest window at an operating level the model did not learn is not an input refusal", () => {

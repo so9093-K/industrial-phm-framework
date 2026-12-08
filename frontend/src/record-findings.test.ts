@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, nameplateText, parseRecordFindings, ratedLine, sharesText, shiftText, unjudgedText, type CheckedSignal, relationCompanion} from "./record-findings.ts";
+import {bandName, bandRange, focusChange, copiedGroups, findingLinks, relatedSignalHref, findingText, nameplateText, parseRecordFindings, ratedLine, sharesText, unjudgedText, type CheckedSignal, relationCompanion} from "./record-findings.ts";
 
 const body = () => ({
   schema_version: 1, asset_id: "comp", meaning: "departures-from-the-first-30-percent-not-fault-diagnosis",
@@ -134,7 +134,6 @@ test("how the equipment ran is read per current level and attached to the change
   assert.deepEqual([0, 1, 2, 3].map(band => bandName(read, band)), ["정지", "약 11 A 운전", "약 31 A 운전", "약 62 A 운전"]);
   assert.deepEqual([0, 1, 3].map(band => bandRange(read, band)), ["1 A 미만", "1~26 A", "46 A 이상"]);
   assert.equal(sharesText(read, found.intervals[0].operation!.interval), "약 31 A 운전 87% · 약 11 A 운전 12% · 약 62 A 운전 1%");
-  assert.equal(shiftText(read, found.intervals[0].operation!), "이 구간은 약 31 A 운전 87% · 처음 30%에는 24%");
   assert.equal(read.timeline[1].counts[2], 50);
   // Shares must name every band, and a change may only point at an operation that was sent.
   assert.throws(() => parseRecordFindings({...root, operation: [{...operation, shares: {...operation.shares, record: [0.5, 0.5]}}]}, "comp"));

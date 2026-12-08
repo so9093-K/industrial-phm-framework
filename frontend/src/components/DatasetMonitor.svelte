@@ -10,7 +10,7 @@
   import {monitorUrgency, replaceRecommended, type ReachFact, type Urgency} from "../monitor-urgency";
   import {quantityName} from "../change-story";
   import {clockText, dayText, yearText} from "../date-format";
-  import {elapsedText, measurementScale} from "../time-axis";
+  import {elapsedText} from "../time-axis";
   import {readPublicDatasets, type PublicDatasets} from "../public-datasets";
   import AssetName from "./AssetName.svelte";
   import MonitorRow from "./MonitorRow.svelte";

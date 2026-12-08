@@ -42,8 +42,3 @@ export function scoreRaisers(raw: unknown | unknown[], limit = 3): Raiser[] {
   return [...totals.entries()].sort((a, b) => b[1].sum - a[1].sum).slice(0, limit)
     .map(([signal, item]) => ({signal, share: Math.round(100 * item.sum / whole), feature: item.feature}));
 }
-
-/** "R상역률 52% · R상전압 21%", or "" when the model gives no parts. */
-export function raisersText(raisers: Raiser[], name: (signal: string) => string = (signal) => signal): string {
-  return raisers.map((item) => name(item.signal) + " " + item.share + "%").join(" · ");
-}

@@ -4,7 +4,6 @@ import {scopeParams, type PlaybackScope} from "./record-playback.ts";
  * said as observed: which feature, from which acquisition to which, against which values. */
 import {assetTabUrl} from "./routes.ts";
 import {object} from "./writes.ts";
-import {lastJump} from "./change-story.ts";
 import {measure} from "./chart-axis.ts";
 
 export type VibrationChange = {
@@ -135,21 +134,4 @@ export function vibrationLinks(assetId: string, change: VibrationChange): {signa
   outlook.searchParams.set("acq_forecast_feature",change.feature);
   return {signal: signal.pathname + signal.search, compare: compare.pathname + compare.search,
     spectrum:spectrum.pathname+spectrum.search,outlook:outlook.pathname+outlook.search};
-}
-
-/** 진동 변화의 결론 모양과 그래프 표시: 변화가 시작된 측정, 그리고 기록 끝까지 이어졌으면 마지막 측정의 급변.
- * 결론 문장과 그래프가 같은 두 지점을 가리키게 한다. `last`는 기록의 마지막 측정 번호다. */
-export function vibrationShape(change: VibrationChange, last: number | null): {
-  span: string; now: boolean; jump: boolean; atEnd: boolean; marks: {at: number; value: number; label: string}[];
-} {
-  const atEnd = last !== null && change.to === last && change.trace.at(-1)?.at === last;
-  const jump = atEnd ? lastJump(change.trace, change.direction) : null;
-  const onset = change.trace.find(point => point.at >= change.from);
-  const value = (number: number) => number.toLocaleString("ko-KR", {maximumSignificantDigits: 3}) + (change.unit ? " " + change.unit : "");
-  return {
-    atEnd, jump: jump !== null, now: atEnd && jump === null,
-    span: jump ? change.from + "번째 측정부터" : atEnd ? change.from + "번째 측정부터 마지막 측정까지" : change.from + "~" + change.to + "번째 측정 동안",
-    marks: [...(onset ? [{at: change.from, value: onset.value, label: change.from + "번째부터"}] : []),
-      ...(jump ? [{at: jump.at, value: jump.value, label: jump.at + "번째 " + value(jump.value)}] : [])],
-  };
 }

@@ -20,8 +20,6 @@
   import {defaultSignal} from "../summary-defaults";
   import {onMount} from "svelte";
   import {measure} from "../chart-axis";
-  import ValueAxis from "./ValueAxis.svelte";
-  import XAxis from "./XAxis.svelte";
   import {groupHistory,MAX_TREND_WINDOW_MS,readSignalNames,readTrend,signalName,trendRange,type SignalNames} from "../history";
   import StatusNotice from "./StatusNotice.svelte";
   import {reachText} from "../reach";

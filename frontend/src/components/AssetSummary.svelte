@@ -31,7 +31,7 @@
   import {assetTabUrl, summarySelectionUrl} from "../routes";
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
-  import {changeValue, copiedGroups, findingLinks, findingText, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
+  import {changeValue, copiedGroups, findingLinks, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
   import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
@@ -170,7 +170,6 @@
     pickedKey=key;
     selectedAt=null;
   }
-  const vibrationPlace = (at: number) => measurementLabel(at, vibration?.periodSeconds);
   // 이 데이터로 할 수 있는 분석: 판단할 변화가 없을 때의 다음 질문이라 그때는 본문에, 변화가 있으면 데이터 묶음 안에 둔다.
   let showOptions = $state(false);
   const settled = $derived.by(() => {

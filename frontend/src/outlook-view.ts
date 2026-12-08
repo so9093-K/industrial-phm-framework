@@ -77,12 +77,6 @@ export function nearestAt(history: OutlookPoint[], future: OutlookFuture[], at: 
 }
 
 export type LimitSuggestion = {label: string; value: number; direction: "upper" | "lower"; source: string};
-/** Extend the measured change per acquisition to an example limit. */
-export function measuredPaceReach(last: number, rate: number, limit: number, direction: LimitSuggestion["direction"]): Reach | null {
-  if (direction === "upper" ? last >= limit || rate <= 0 : last <= limit || rate >= 0) return null;
-  const expected = Math.ceil((limit - last) / rate - 1e-6);
-  return Number.isSafeInteger(expected) && expected > 0 ? {state: "expected", expected, earliest: null, latest: null} : null;
-}
 const round3 = (n: number) => Number(n.toPrecision(3));
 /** 기준을 비워 둔 사람에게 한 번에 고를 수 있는 기준. 처음 범위(이 기록의 처음 30%가 흔들린 폭)의 끝과,
  * 220 V 계통 전압이면 공급 전압 허용 범위(표준전압 220 V ± 13 V)를 낸다. 값은 화면에서 고쳐 쓸 수 있다.

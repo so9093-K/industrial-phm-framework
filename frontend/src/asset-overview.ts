@@ -97,29 +97,8 @@ export async function readOverview(assetId: string, signal: AbortSignal): Promis
   return parseOverview(await response.json() as unknown, assetId);
 }
 
-/** The kind of equipment an asset name says, without its number: "공기압축기 1306" → "공기압축기". */
-export function equipmentKind(name: string): string {
-  if (/^Bearing\d+_\d+$/.test(name)) return "베어링";
-  return name.replace(/[\s_-]*\d[\w.-]*$/, "").trim() || name;
-}
-
 /** Shared continuity rule: without explicit support, leave separate measurements separate. */
 export function tracePath(points: {x: number; y: number; join?: boolean}[]): string {
   return points.map((point, index) => (index && point.join === true ? "L" : "M")
     + point.x.toFixed(1) + " " + point.y.toFixed(1)).join(" ");
-}
-
-export function sparklinePoints(trace: {x: number; value: number; join?: boolean}[], width: number, height: number) {
-  const xs = trace.map(point => point.x), values = trace.map(point => point.value);
-  const [x0, x1] = [Math.min(...xs), Math.max(...xs)], [low, high] = [Math.min(...values), Math.max(...values)];
-  return trace.map(point => ({
-    x: (point.x - x0) / Math.max(x1 - x0, 1e-9) * width,
-    y: height - 2 - (point.value - low) / Math.max(high - low, 1e-9) * (height - 4),
-    join: point.join,
-  }));
-}
-
-/** A path through the trace's points scaled into a width × height box. */
-export function sparkline(trace: {x: number; value: number; join?: boolean}[], width: number, height: number): string {
-  return trace.length < 2 ? "" : tracePath(sparklinePoints(trace,width,height));
 }

@@ -4,7 +4,7 @@
   import {onMount} from "svelte";
   import {movePosition} from "../plot-selection";
   import {num} from "../format";
-  import {measure, tickLabel, yTicks} from "../chart-axis";
+  import {tickLabel, yTicks} from "../chart-axis";
   import {isTimeWindow, type ModelBinding, type StepPointer} from "../model-evidence";
   import {changeScores, drawTrend, initialScore, scoreMedian, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
   import type {ChangeRef} from "../analysis-chat";

@@ -1,6 +1,6 @@
 /** Human review writes shared by every review subject: one status policy, one note rule
  * and one way to tell a refused write from one whose outcome is unknown. */
-import {postWrite,WriteRejected,OutcomeUnknown,WriteForbidden} from "./writes.ts";
+import {postWrite,WriteRejected,WriteForbidden} from "./writes.ts";
 export {object,OutcomeUnknown,WriteForbidden} from "./writes.ts";
 
 export type ReviewStatus="open"|"acknowledged"|"closed";
