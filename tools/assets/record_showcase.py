@@ -3,7 +3,8 @@
 Each clip follows one decision on the stored records 베어링 1-1 and 공기압축기 5650: the monitor
 puts the equipment first, the summary says how much margin is left, the AI is asked, and the
 judgement is kept. Frames come from the browser's own screencast, so text stays sharp. Waiting
-(page loads, the AI's answer) is kept on screen but played faster.
+(page loads, the AI's answer) is kept on screen but played faster, and the AI's answer is
+enlarged long enough to read: it is the result the clip is about.
 
 The flow clips ask the AI and add a review memo, so point this at a copy of a workspace that
 already holds both records, never at a workspace in use. Run from the repository root:
@@ -32,6 +33,8 @@ VIEWPORT = {"width": 1440, "height": 900}
 WIDTH, FPS = 1080, 10
 # 기다리는 동안(화면 읽기·AI 답)은 보여 주되 이 길이로 줄여 재생한다.
 WAIT_SECONDS = 1.6
+# 확대할 때 들어가고 나오는 시간, 그리고 확대한 칸의 최소 폭(화면 폭 1440의 절반 = 2배 확대).
+ZOOM_EASE, ZOOM_MIN_WIDTH = 0.6, 720
 
 # 누른 곳이 보이도록 화면에 커서를 그린다(화면 녹화에는 마우스가 찍히지 않는다).
 CURSOR = """
@@ -58,6 +61,10 @@ class Clip:
     name: str
     frames: list[tuple[float, bytes]] = field(default_factory=list)
     waits: list[tuple[float, float]] = field(default_factory=list)
+    # (시작, 끝, (x, y, 폭, 높이)): 이 동안 화면의 이 칸을 키워 보인다.
+    zooms: list[tuple[float, float, tuple[float, float, float, float]]] = field(
+        default_factory=list
+    )
     end: float = 0.0
 
 
@@ -75,6 +82,31 @@ class Recorder:
         start = time.monotonic()
         await ready.wait_for(timeout=timeout * 1000)
         self.clip.waits.append((start, time.monotonic()))
+
+    async def focus(self, targets: list[Any], seconds: float) -> None:
+        """Enlarge the screen area holding the targets for a while (16:10, at least 2x)."""
+        boxes = [box for box in [await target.bounding_box() for target in targets] if box]
+        assert boxes, "nothing to enlarge"
+        left = min(box["x"] for box in boxes) - 24
+        top = min(box["y"] for box in boxes) - 24
+        right = max(box["x"] + box["width"] for box in boxes) + 24
+        bottom = max(box["y"] + box["height"] for box in boxes) + 24
+        ratio = VIEWPORT["width"] / VIEWPORT["height"]
+        width = max(right - left, (bottom - top) * ratio, ZOOM_MIN_WIDTH)
+        width = min(width, VIEWPORT["width"])
+        height = width / ratio
+        x = min(max((left + right) / 2 - width / 2, 0), VIEWPORT["width"] - width)
+        y = min(max((top + bottom) / 2 - height / 2, 0), VIEWPORT["height"] - height)
+        start = time.monotonic()
+        await asyncio.sleep(seconds)
+        self.clip.zooms.append((start, time.monotonic(), (x, y, width, height)))
+
+    async def answer(self, area: Any, seconds: float = 8.0) -> str:
+        """Let the AI's latest answer be read: enlarge the question and its answer together."""
+        await self.hold(1.0)
+        question, reply = area.locator(".me").last, area.locator(".ai").last
+        await self.focus([question, reply], seconds)
+        return await reply.inner_text()
 
     async def click(self, target: Any) -> None:
         """Move the cursor to the target, then click it."""
@@ -129,7 +161,7 @@ async def flow(r: Recorder, base: str) -> None:
     await r.hold(1.2)
     await r.click(dock.locator(".follow button").first)
     await r.wait(dock.get_by_role("button", name="판단 메모로").first)
-    await r.hold(5.0)
+    print("flow · AI:", await r.answer(dock))
     await r.click(dock.get_by_role("button", name="판단 메모로").last)
     dialog = page.locator("dialog[open]")
     await r.wait(dialog)
@@ -173,34 +205,58 @@ async def compressor(r: Recorder, base: str) -> None:
     await r.hold(1.2)
     await r.click(dock.locator(".follow button").first)
     await r.wait(dock.get_by_role("button", name="판단 메모로").first)
-    await r.hold(5.0)
+    print("compressor · AI:", await r.answer(dock, 9.0))
+    await r.hold(1.0)
 
 
 SCENES = {"flow": flow, "bearing": bearing, "compressor": compressor}
 
 
 def encode(clip: Clip, ffmpeg: str, target: Path) -> None:
-    """Write the frames as a GIF, playing each wait in WAIT_SECONDS."""
+    """Write the frames as a GIF: waits play in WAIT_SECONDS, zoom spans are enlarged."""
+    from io import BytesIO
 
-    def stretch(at: float, until: float) -> float:
-        # 이 프레임이 화면에 있던 시간. 기다림 안에 있으면 그 기다림의 비율만큼 줄인다.
+    from PIL import Image
+
+    def rate(at: float) -> float:
+        # GIF 1초에 흐르는 화면 시간: 기다림 안에서는 그 기다림을 WAIT_SECONDS로 줄인다.
         for start, end in clip.waits:
             if start <= at < end and end - start > WAIT_SECONDS:
-                return (until - at) * WAIT_SECONDS / (end - start)
-        return until - at
+                return (end - start) / WAIT_SECONDS
+        return 1.0
 
+    def crop(at: float) -> tuple[float, float, float, float] | None:
+        # 확대 칸으로 들어갈 때와 나올 때는 전체 화면과 그 칸 사이를 ZOOM_EASE 동안 잇는다.
+        whole = (0.0, 0.0, float(VIEWPORT["width"]), float(VIEWPORT["height"]))
+        for start, end, box in clip.zooms:
+            if start <= at < end:
+                share = min(1.0, (at - start) / ZOOM_EASE, (end - at) / ZOOM_EASE)
+                share = share * share * (3 - 2 * share)
+                return tuple(a + (b - a) * share for a, b in zip(whole, box, strict=True))
+        return None
+
+    times = [at for at, _ in clip.frames]
+    decoded: dict[int, Any] = {}
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        lines = []
-        for index, (at, data) in enumerate(clip.frames):
-            until = clip.frames[index + 1][0] if index + 1 < len(clip.frames) else clip.end
-            path = work / f"{index:05d}.png"
-            path.write_bytes(data)
-            lines += [f"file '{path}'", f"duration {max(stretch(at, until), 0.001):.4f}"]
-        lines.append(f"file '{work / f'{len(clip.frames) - 1:05d}.png'}'")
-        (work / "frames.txt").write_text("\n".join(lines))
+        index, at, count = 0, times[0], 0
+        while at < clip.end:
+            while index + 1 < len(times) and times[index + 1] <= at:
+                index += 1
+            if index not in decoded:
+                decoded.clear()
+                decoded[index] = Image.open(BytesIO(clip.frames[index][1])).convert("RGB")
+            image = decoded[index]
+            if (box := crop(at)) is not None:
+                x, y, w, h = box
+                image = image.crop((round(x), round(y), round(x + w), round(y + h))).resize(
+                    (VIEWPORT["width"], VIEWPORT["height"]), Image.Resampling.LANCZOS
+                )
+            image.save(work / f"{count:05d}.png")
+            count += 1
+            at += rate(at) / FPS
         graph = (
-            f"fps={FPS},scale={WIDTH}:-1:flags=lanczos,split[a][b];"
+            f"scale={WIDTH}:-1:flags=lanczos,split[a][b];"
             "[a]palettegen=stats_mode=full:max_colors=128[p];"
             "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
         )
@@ -210,12 +266,10 @@ def encode(clip: Clip, ffmpeg: str, target: Path) -> None:
                 "-loglevel",
                 "error",
                 "-y",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
+                "-framerate",
+                str(FPS),
                 "-i",
-                str(work / "frames.txt"),
+                str(work / "%05d.png"),
                 "-filter_complex",
                 graph,
                 "-loop",
