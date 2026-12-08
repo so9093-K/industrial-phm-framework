@@ -1,0 +1,319 @@
+"""Record the README's walkthrough GIFs (assets/showcase/*.gif) from a running Operations stack.
+
+Each clip follows one decision on the stored records 베어링 1-1 and 공기압축기 5650: the monitor
+puts the equipment first, the summary says how much margin is left, the AI is asked, and the
+judgement is kept. Frames come from the browser's own screencast, so text stays sharp. Waiting
+(page loads, the AI's answer) is kept on screen but played faster, and the AI's answer is
+enlarged long enough to read: it is the result the clip is about.
+
+The flow clips ask the AI and add a review memo, so point this at a copy of a workspace that
+already holds both records, never at a workspace in use. Run from the repository root:
+    uv run --no-sync --with imageio-ffmpeg python -m tools.assets.record_showcase \
+        --base http://127.0.0.1:2878
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import shutil
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[2]
+TARGET = ROOT / "assets" / "showcase"
+VIEWPORT = {"width": 1440, "height": 900}
+# GitHub README 본문 폭에서 글자가 읽히는 크기와 파일 크기의 균형.
+WIDTH, FPS = 1080, 10
+# 기다리는 동안(화면 읽기·AI 답)은 보여 주되 이 길이로 줄여 재생한다.
+WAIT_SECONDS = 1.6
+# 확대할 때 들어가고 나오는 시간, 그리고 확대한 칸의 최소 폭(화면 폭 1440의 절반 = 2배 확대).
+ZOOM_EASE, ZOOM_MIN_WIDTH = 0.6, 720
+
+# 누른 곳이 보이도록 화면에 커서를 그린다(화면 녹화에는 마우스가 찍히지 않는다).
+CURSOR = """
+addEventListener('DOMContentLoaded', () => {
+  const dot = document.createElement('div');
+  dot.style.cssText = 'position:fixed;z-index:99999;width:22px;height:22px;margin:-11px 0 0 -11px;'
+    + 'border-radius:50%;background:rgb(30 96 140 / .28);border:2px solid rgb(30 96 140 / .85);'
+    + 'pointer-events:none;left:-40px;top:-40px;transition:transform .12s';
+  document.body.appendChild(dot);
+  addEventListener('mousemove', e => {
+    dot.style.left = e.clientX + 'px';
+    dot.style.top = e.clientY + 'px';
+  }, true);
+  addEventListener('mousedown', () => dot.style.transform = 'scale(.7)', true);
+  addEventListener('mouseup', () => dot.style.transform = '', true);
+});
+"""
+
+
+@dataclass
+class Clip:
+    """Frames of one clip and the wall-clock spans to play faster."""
+
+    name: str
+    frames: list[tuple[float, bytes]] = field(default_factory=list)
+    waits: list[tuple[float, float]] = field(default_factory=list)
+    # (시작, 끝, (x, y, 폭, 높이)): 이 동안 화면의 이 칸을 키워 보인다.
+    zooms: list[tuple[float, float, tuple[float, float, float, float]]] = field(
+        default_factory=list
+    )
+    end: float = 0.0
+
+
+class Recorder:
+    """Drive one page and keep its screencast frames."""
+
+    def __init__(self, page: Any, cdp: Any, clip: Clip) -> None:
+        self.page, self.cdp, self.clip = page, cdp, clip
+
+    async def hold(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
+    async def wait(self, ready: Any, timeout: float = 180) -> None:
+        """Wait for something on screen; the waiting is played faster in the GIF."""
+        start = time.monotonic()
+        await ready.wait_for(timeout=timeout * 1000)
+        self.clip.waits.append((start, time.monotonic()))
+
+    async def focus(self, targets: list[Any], seconds: float) -> None:
+        """Enlarge the screen area holding the targets for a while (16:10, at least 2x)."""
+        boxes = [box for box in [await target.bounding_box() for target in targets] if box]
+        assert boxes, "nothing to enlarge"
+        left = min(box["x"] for box in boxes) - 24
+        top = min(box["y"] for box in boxes) - 24
+        right = max(box["x"] + box["width"] for box in boxes) + 24
+        bottom = max(box["y"] + box["height"] for box in boxes) + 24
+        ratio = VIEWPORT["width"] / VIEWPORT["height"]
+        width = max(right - left, (bottom - top) * ratio, ZOOM_MIN_WIDTH)
+        width = min(width, VIEWPORT["width"])
+        height = width / ratio
+        x = min(max((left + right) / 2 - width / 2, 0), VIEWPORT["width"] - width)
+        y = min(max((top + bottom) / 2 - height / 2, 0), VIEWPORT["height"] - height)
+        start = time.monotonic()
+        await asyncio.sleep(seconds)
+        self.clip.zooms.append((start, time.monotonic(), (x, y, width, height)))
+
+    async def answer(self, area: Any, seconds: float = 8.0) -> str:
+        """Let the AI's latest answer be read: enlarge the question and its answer together."""
+        await self.hold(1.0)
+        question, reply = area.locator(".me").last, area.locator(".ai").last
+        await self.focus([question, reply], seconds)
+        return await reply.inner_text()
+
+    async def click(self, target: Any) -> None:
+        """Move the cursor to the target, then click it."""
+        await target.scroll_into_view_if_needed()
+        box = await target.bounding_box()
+        assert box is not None, "target is not visible"
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        await self.page.mouse.move(x, y, steps=18)
+        await asyncio.sleep(0.35)
+        await self.page.mouse.down()
+        await asyncio.sleep(0.08)
+        await self.page.mouse.up()
+
+
+async def record(browser: Any, name: str, scene: Any, base: str) -> Clip:
+    """Run one scene and return its frames."""
+    context = await browser.new_context(viewport=VIEWPORT, device_scale_factor=1, locale="ko-KR")
+    await context.add_init_script(CURSOR)
+    page = await context.new_page()
+    cdp = await context.new_cdp_session(page)
+    clip = Clip(name)
+
+    async def frame(event: dict[str, Any]) -> None:
+        clip.frames.append((time.monotonic(), base64.b64decode(event["data"])))
+        await cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+
+    cdp.on("Page.screencastFrame", lambda event: asyncio.ensure_future(frame(event)))
+    await cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
+    await scene(Recorder(page, cdp, clip), base)
+    clip.end = time.monotonic()
+    await cdp.send("Page.stopScreencast")
+    await context.close()
+    return clip
+
+
+def summary_url(base: str, asset: str) -> str:
+    return f"{base}/web/?page=assets&monitor_asset={quote(asset)}"
+
+
+async def flow(r: Recorder, base: str) -> None:
+    """베어링 1-1: notice it first, see the margin, ask the AI, keep the judgement."""
+    page = r.page
+    await page.goto(f"{base}/web/")
+    await r.wait(page.locator(".asset-roster button").first)
+    await r.wait(page.get_by_text("교체 권장").first)
+    await r.hold(3.2)
+    await r.click(page.locator("a.investigate").first)
+    await r.wait(page.get_by_text("남았습니다").first)
+    await r.hold(3.8)
+    await r.click(page.locator("button.ai-toggle"))
+    dock = page.locator("aside.dock")
+    await r.hold(1.2)
+    await r.click(dock.locator(".follow button").first)
+    await r.wait(dock.get_by_role("button", name="판단 메모로").first)
+    print("flow · AI:", await r.answer(dock))
+    await r.click(dock.get_by_role("button", name="판단 메모로").last)
+    dialog = page.locator("dialog[open]")
+    await r.wait(dialog)
+    await r.hold(2.6)
+    await r.click(dialog.get_by_role("button", name="메모 추가"))
+    await r.hold(2.0)
+    await r.click(dialog.get_by_role("button", name="닫기"))
+    await r.hold(0.6)
+    await r.click(page.get_by_role("link", name="정비 검토"))
+    await r.wait(page.get_by_text("검토 기록").first)
+    await r.hold(4.0)
+
+
+async def bearing(r: Recorder, base: str) -> None:
+    """베어링 1-1: where the vibration comes from, then when it reaches the criterion."""
+    page = r.page
+    await page.goto(summary_url(base, "Bearing1_1"))
+    await r.wait(page.get_by_text("남았습니다").first)
+    await r.hold(1.5)
+    await r.click(page.get_by_role("link", name="변화 구간의 주파수 비교").first)
+    await r.wait(page.get_by_text("이 대역이 커지는 까닭").first)
+    await r.hold(4.5)
+    await r.click(page.locator("nav.analysis-tabs a", has_text="전망"))
+    await r.wait(page.get_by_text("기준 도달").first)
+    await r.hold(4.5)
+
+
+async def compressor(r: Recorder, base: str) -> None:
+    """공기압축기 5650: how close to the rating, and whether to keep running."""
+    page = r.page
+    await page.goto(f"{base}/web/")
+    await r.wait(page.get_by_text("정격의 86%").first)
+    await r.hold(1.2)
+    await r.click(page.locator(".asset-roster button", has_text="5650"))
+    await r.hold(2.8)
+    await r.click(page.locator("a.investigate").first)
+    await r.wait(page.get_by_text("남았습니다").first)
+    await r.hold(3.6)
+    await r.click(page.locator("button.ai-toggle"))
+    dock = page.locator("aside.dock")
+    await r.hold(1.2)
+    await r.click(dock.locator(".follow button").first)
+    await r.wait(dock.get_by_role("button", name="판단 메모로").first)
+    print("compressor · AI:", await r.answer(dock, 9.0))
+    await r.hold(1.0)
+
+
+SCENES = {"flow": flow, "bearing": bearing, "compressor": compressor}
+
+
+def encode(clip: Clip, ffmpeg: str, target: Path) -> None:
+    """Write the frames as a GIF: waits play in WAIT_SECONDS, zoom spans are enlarged."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    def rate(at: float) -> float:
+        # GIF 1초에 흐르는 화면 시간: 기다림 안에서는 그 기다림을 WAIT_SECONDS로 줄인다.
+        for start, end in clip.waits:
+            if start <= at < end and end - start > WAIT_SECONDS:
+                return (end - start) / WAIT_SECONDS
+        return 1.0
+
+    def crop(at: float) -> tuple[float, float, float, float] | None:
+        # 확대 칸으로 들어갈 때와 나올 때는 전체 화면과 그 칸 사이를 ZOOM_EASE 동안 잇는다.
+        whole = (0.0, 0.0, float(VIEWPORT["width"]), float(VIEWPORT["height"]))
+        for start, end, box in clip.zooms:
+            if start <= at < end:
+                share = min(1.0, (at - start) / ZOOM_EASE, (end - at) / ZOOM_EASE)
+                share = share * share * (3 - 2 * share)
+                return tuple(a + (b - a) * share for a, b in zip(whole, box, strict=True))
+        return None
+
+    times = [at for at, _ in clip.frames]
+    decoded: dict[int, Any] = {}
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        index, at, count = 0, times[0], 0
+        while at < clip.end:
+            while index + 1 < len(times) and times[index + 1] <= at:
+                index += 1
+            if index not in decoded:
+                decoded.clear()
+                decoded[index] = Image.open(BytesIO(clip.frames[index][1])).convert("RGB")
+            image = decoded[index]
+            if (box := crop(at)) is not None:
+                x, y, w, h = box
+                image = image.crop((round(x), round(y), round(x + w), round(y + h))).resize(
+                    (VIEWPORT["width"], VIEWPORT["height"]), Image.Resampling.LANCZOS
+                )
+            image.save(work / f"{count:05d}.png")
+            count += 1
+            at += rate(at) / FPS
+        graph = (
+            f"scale={WIDTH}:-1:flags=lanczos,split[a][b];"
+            "[a]palettegen=stats_mode=full:max_colors=128[p];"
+            "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
+        )
+        subprocess.run(
+            [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-y",
+                "-framerate",
+                str(FPS),
+                "-i",
+                str(work / "%05d.png"),
+                "-filter_complex",
+                graph,
+                "-loop",
+                "0",
+                str(target),
+            ],
+            check=True,
+        )
+
+
+def find_ffmpeg() -> str:
+    try:
+        import imageio_ffmpeg
+
+        return str(imageio_ffmpeg.get_ffmpeg_exe())
+    except ImportError:
+        found = shutil.which("ffmpeg")
+        if not found:
+            message = "ffmpeg가 필요합니다: uv run --with imageio-ffmpeg 로 실행하세요."
+            raise SystemExit(message) from None
+        return found
+
+
+async def main(base: str, names: list[str]) -> None:
+    from playwright.async_api import async_playwright
+
+    ffmpeg = find_ffmpeg()
+    TARGET.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as runtime:
+        browser = await runtime.chromium.launch()
+        for name in names:
+            clip = await record(browser, name, SCENES[name], base)
+            target = TARGET / f"{name}.gif"
+            encode(clip, ffmpeg, target)
+            print(
+                f"{target.relative_to(ROOT)} · {len(clip.frames)} frames · "
+                f"{target.stat().st_size / 1e6:.1f} MB"
+            )
+        await browser.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base", default="http://127.0.0.1:2878", help="Operations 주소")
+    parser.add_argument("clips", nargs="*", default=list(SCENES), choices=list(SCENES))
+    arguments = parser.parse_args()
+    asyncio.run(main(arguments.base.rstrip("/"), arguments.clips))
