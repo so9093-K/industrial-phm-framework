@@ -166,7 +166,12 @@ async def flow(r: Recorder, base: str) -> None:
     dialog = page.locator("dialog[open]")
     await r.wait(dialog)
     await r.hold(2.6)
-    await r.click(dialog.get_by_role("button", name="메모 추가"))
+    # 처음 남기는 판단이면 판단을 골라 저장하고, 이미 판단이 있으면 메모만 덧붙인다.
+    if await dialog.get_by_role("button", name="메모 추가").count():
+        await r.click(dialog.get_by_role("button", name="메모 추가"))
+    else:
+        await r.click(dialog.get_by_text("추가 점검 필요", exact=True))
+        await r.click(dialog.get_by_role("button", name="판단 저장"))
     await r.hold(2.0)
     await r.click(dialog.get_by_role("button", name="닫기"))
     await r.hold(0.6)

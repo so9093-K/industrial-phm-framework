@@ -11,6 +11,10 @@ uv sync --locked --extra operations --extra aihub
 uv run --no-sync industrial-phm demo aihub-boiler
 ```
 
+이 명령은 Operations를 컨테이너 없이 직접 실행하므로 Linux에서만 동작합니다. macOS에서는
+`supervised Web commands require Linux peer credentials`로 멈춥니다. macOS의 `make up`(컨테이너)에서 웹의 OPC UA
+연결은 컨테이너 안의 `127.0.0.1`만 받으므로, 맥에서 띄운 OPC UA 서버에는 연결되지 않습니다.
+
 원본 위치나 실행 옵션은 `industrial-phm demo aihub-boiler --help`를 확인합니다. 이 명령은 실제 기록을 재생하는 진입점입니다. **현장 수집·현장 고장 판정이 검증됐다는 뜻은 아닙니다.**
 
 ## 기존 작업공간에서 별도 OPC UA 서버 실행

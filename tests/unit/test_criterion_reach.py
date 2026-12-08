@@ -116,7 +116,7 @@ def test_the_bearing_judgement_recommends_replacement_within_ten_measurements() 
         "견준 기준": "교체 검토 기준 8.15 g",
         "마지막 값": "7.27 g · 기준의 89%",
         "남은 여유": "0.88 g",
-        "기준 도달": "최근 10분 속도가 이어지면 약 3분 뒤 (2시간 5분쯤)",
+        "기준을 넘는 때": "최근 10분 속도가 이어지면 약 3분 뒤 (2시간 5분쯤)",
     }
     assert judged["question"] == "지금 교체해야 하나요?"
     # 열한 번째 측정에서 닿으면 아직 교체를 권하지 않고, 언제 검토할지를 묻는다.
@@ -137,7 +137,7 @@ def test_the_compressor_judgement_reads_the_rated_current_on_the_clock() -> None
     )
     assert judged["reading"]["spread"] == "약 1.6~2.7일"
     assert judged["status"] == "정격의 86% · 약 1.8일 뒤 도달"
-    assert judged["values"]["기준 도달"] == "이대로 오르면 약 1.8일 뒤 (2월 5일(금) 18시쯤)"
+    assert judged["values"]["기준을 넘는 때"] == "이대로 오르면 약 1.8일 뒤 (2월 5일(금) 18시쯤)"
     assert (judged["verdict"], judged["question"]) == (None, "계속 운전해도 되나요?")
 
 
@@ -152,7 +152,7 @@ def test_a_passed_criterion_says_so_and_an_unreached_one_gives_no_judgement() ->
     assert judged["values"] == {
         "견준 기준": "정격 전류 약 300 A",
         "마지막 값": "310 A · 기준의 103%",
-        "기준 도달": "이미 넘음",
+        "기준을 넘는 때": "이미 넘음",
     }
     assert judged["status"] == "정격을 넘음"
     beyond = _compressor(scenarios=[{"id": "current", "limits": {"management": _reach("beyond")}}])
