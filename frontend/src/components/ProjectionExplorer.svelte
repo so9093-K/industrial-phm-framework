@@ -27,7 +27,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {criterionConsequence,criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachRange,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
+  import {criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -44,13 +44,14 @@
   let options: Options | null = $state(null);
   let projection: Projection | null = $state(null);
   function projectionHeadline(p: Projection): string | null {
+    // 정격 전류에 닿는 때는 요약 화면과 같은 서버 문장으로 말한다.
+    if (p.judgement) return p.judgement;
     const unit = p.unit ?? names.get(p.channel)?.unit ?? null;
-    const current = p.scenarios.find(item => item.id === "current") ?? p.scenarios[0];
     for (const [key, name] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
       const value = p.conditions[key];
       if (value === null) continue;
       const said = key === "management" ? criterionLabel(suggestionsFor(p), value, p.conditions.direction, name + " " + measure(value, unit)) : name + " " + measure(value, unit);
-      return reachSentence(said, reachSummary(current?.[key], "time", null, clockText, Date.parse(p.record.last), null).headline, "", criterionConsequence(said));
+      return reachSentence(said, p.readings[key]);
     }
     return null;
   }
@@ -349,7 +350,6 @@
     {:else if projection}
       {@const limited=projection.conditions.management!==null||projection.conditions.end!==null}
       {@const chart=projection.future.length>0}
-      {@const current=projection.scenarios.find(item=>item.id==="current")??projection.scenarios[0]}
       {@const worse=worseThanPersistence(projection.checks?.[0])}
       {@const movement=forecastMovement(projection.future.map(row=>row.estimate))}
       {@const unit=projection.unit??names.get(projection.channel)?.unit??null}
@@ -383,7 +383,7 @@
             last={Date.parse(projection.record.last)} {baseline} change={investigatedChange(location.search,"history",projection.recordKey)}
             limits={{management:projection.conditions.management,end:projection.conditions.end}} direction={projection.conditions.direction}
             managementName={projection.conditions.management===null?"관리 기준":criterionLabel(suggestions,projection.conditions.management,projection.conditions.direction,"관리 기준").replace(/ (약 )?[\d.,]+ ?[A-Za-z%]*$/u,"")}
-            reach={{management:reachAt(current?.management,Date.parse(projection.record.last),"time"),end:reachAt(current?.end,Date.parse(projection.record.last),"time")}}
+            reach={{management:reachAt(projection.readings.management,Date.parse(projection.record.last)),end:reachAt(projection.readings.end,Date.parse(projection.record.last))}}
             unit={projection.unit??names.get(projection.channel)?.unit??null} scale={{kind:"clock"}} place={clockText} unreliable={worse}/>
         {/if}
         {#if projection.evolution}<SignalEvolution data={projection.evolution} unit={projection.unit}/>{/if}
@@ -475,20 +475,18 @@
       <h3 class="inspector-title">기준 도달</h3>
 
       {#if projection}
-        {@const current=projection.scenarios.find(item=>item.id==="current")??projection.scenarios[0]}
-        {@const basis=current&&current.id!=="current"?" · "+label(current.id)+" 기준":""}
         {@const limited=projection.conditions.management!==null||projection.conditions.end!==null}
         {@const worse=worseThanPersistence(projection.checks?.[0])}
         {#if criteriaPending}<p class="criteria-pending" role="status">입력한 기준은 아직 적용하지 않았습니다.</p>{/if}
         {#if limited}
-          {@const lastAt=Date.parse(projection.record.last)}
           {@const shown=(projection.history??[]).map(row=>({x:Date.parse(row.at),value:row.value}))}
           <div class="tiles">
-            {#each [["management","관리 기준",projection.conditions.management,current?.management],["end","종료 기준",projection.conditions.end,current?.end]] as const as [key,name,value,reach] (key)}
-              {#if value!==null}{@const told=reachSummary(reach,"time",null,clockText,lastAt,reach?.state==="already"?crossedSince(shown,value,projection.conditions.direction):null)}
+            {#each [["management","관리 기준",projection.conditions.management,projection.readings.management],["end","종료 기준",projection.conditions.end,projection.readings.end]] as const as [key,name,value,reading] (key)}
+              {#if value!==null}{@const told=reachSummary(reading,clockText,reading?.state==="already"?crossedSince(shown,value,projection.conditions.direction):null)}
+                {@const basis=reading&&reading.scenario!=="current"?" · "+label(reading.scenario)+" 기준":""}
                 <div><span>{key==="management"?criterionLabel(suggestions,value,projection.conditions.direction,name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))):name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))}{basis}</span><strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
-                  {#if worse&&reach?.state!=="already"}{@const spread=reachRange(projection.scenarios,key)}<span class="caveat">{spread?"계산 방식에 따라 "+spread:"예측 오차가 커서 참고로만 봅니다."}</span>{/if}
+                  {#if worse&&reading?.state!=="already"}<span class="caveat">{reading?.spread?"계산 방식에 따라 "+reading.spread:"예측 오차가 커서 참고로만 봅니다."}</span>{/if}
                   {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>
               {/if}
             {/each}

@@ -1,115 +1,82 @@
-/** 요약 화면이 판단에 쓰는 한 가지: 지금 속도로 기준(정격 전류·교체 검토 기준)에 언제 닿는가.
- * 전망 화면과 같은 요청·같은 읽기로 계산해, 두 화면이 같은 시점을 말한다. */
-import {loadOptions, loadPaired, suggestedHorizon, type Horizon} from "./projections.ts";
-import {loadAcquisitionOptions, loadAcquisitionPair} from "./acquisition-outlook.ts";
-import {worseThanPersistence} from "./forecast-fit.ts";
-import {reachReading, reachSummary} from "./outlook-view.ts";
-import {acquisitionAt, acquisitionCount} from "./time-axis.ts";
-import {clockText, dayText, KST_OFFSET_MS} from "./date-format.ts";
-import {measure} from "./chart-axis.ts";
-
-/** at: 닿는 때(시계열은 ms, 진동은 측정 순번). when: '약 1.8일 뒤'. lead: '최근 10분 속도가 이어지면 ' 같은 조건. place: 닿는 때를 부르는 말. */
-export type CriterionReach = {at: number; value: number; last: number; lastValue: number; when: string; lead: string; place: string};
-
-/** 판단을 가르는 한 줄: 언제 기준을 넘고, 넘으면 무엇이 될 수 있으며, 지금 얼마나 남았는가.
- * '이대로 오르면 약 1.8일 뒤인 2월 5일(금) 18시쯤 정격 전류 약 300 A를 넘어 과부하가 될 수 있습니다. 지금 정격까지 41 A 남았습니다.' */
-export function criterionSentence(reach: CriterionReach, said: {name: string; short: string; consequence: string; rising: string},
-  unit: string | null): string {
-  if (reach.when === "이미 넘음") return "이미 " + said.name + "를 넘었습니다. " + said.consequence + ".";
-  return (reach.lead || said.rising) + reach.when + "인 " + reach.place + " " + said.name + "를 넘어 " + said.consequence + ". 지금 "
-    + said.short + "까지 " + measure(reach.value - reach.lastValue, unit, 2) + " 남았습니다.";
-}
-
-/** 이미 계산한 도달 시점: 모니터링 목록·요약·전망이 같은 기준을 잇달아 물을 때 다시 계산하지 않는다.
- * 화면을 옮기면 그래프가 한 번에 그려진다(늦게 도착한 도달 시점에 가로축이 다시 늘어나지 않는다). */
-const kept = new Map<string, {at: number; reach: CriterionReach | null}>();
-const KEEP_MS = 60_000;
-function keptReach(key: string): {reach: CriterionReach | null} | null {
-  const row = kept.get(key);
-  return row && Date.now() - row.at < KEEP_MS ? row : null;
-}
-function keep(keys: string[], reach: CriterionReach | null): CriterionReach | null {
-  for (const key of keys) kept.set(key, {at: Date.now(), reach});
-  return reach;
-}
+/** 기준(정격 전류·교체 검토 기준)에 언제 닿고 그것이 무슨 뜻인가. 서버 전망이 한 번 계산하고 말로 옮긴 것을
+ * 요약·모니터링·AI가 그대로 읽어, 같은 기록을 화면마다 다른 때·다른 말로 말하지 않는다. */
+import {currentPlayback, scopedUrl} from "./record-playback.ts";
 
 /** AI에게 질문과 함께 넘기는, 화면이 보여 준 판단. values는 '화면의 판단'으로 가고, question은 첫 추천 질문이다. */
 export type ScreenJudgement = {values: Record<string, string>; question: string};
 
-/** 기준 도달로 읽은 판단: 요약·모니터링이 보여 준 그대로(판단, 견준 기준, 마지막 값, 남은 여유, 닿는 때).
- * kind: rated는 정격 전류, review는 교체 검토 기준. */
-export function reachJudgement(reach: CriterionReach, limit: {kind: "rated" | "review"; name: string; unit: string | null},
-  verdict: string | null): ScreenJudgement {
+/** rated: 정격 전류. review: 진동 크기의 교체 검토 기준. */
+export type CriterionKind = "rated" | "review";
+/** 무엇을 어떤 기준과 견주는가. record는 시계열 기록의 출처(없으면 서버가 고르는 기본 기록). */
+export type CriterionAsk = {kind: CriterionKind; series: string; record: string | null; limit: number};
+
+/** 그래프는 at·value·last·lastValue·place로 도달 점선을 긋고(시계열은 ms, 진동은 측정 순번),
+ * 문장·카드·AI는 서버가 쓴 말(sentence·status·brief·judgement)을 그대로 쓴다. */
+export type CriterionReach = {
+  at: number; value: number; last: number; lastValue: number; place: string; when: string;
+  /** 닿기까지: 시계열은 초, 진동은 측정 횟수. */
+  offset: number;
+  kind: CriterionKind; verdict: string | null; sentence: string; status: string; brief: string;
+  judgement: ScreenJudgement;
+};
+
+const text = (value: unknown, max = 600): string => {
+  if (typeof value !== "string" || value.length > max) throw new Error("기준 도달 판단의 형식이 올바르지 않습니다.");
+  return value;
+};
+const finite = (value: unknown): number => {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("기준 도달 판단의 수치가 올바르지 않습니다.");
+  return value;
+};
+const record = (value: unknown): Record<string, unknown> => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("기준 도달 판단의 형식이 올바르지 않습니다.");
+  return value as Record<string, unknown>;
+};
+/** 시계열의 시각은 ISO 문자열, 진동의 측정 위치는 순번이다. */
+const coordinate = (value: unknown): number => typeof value === "string" ? finite(Date.parse(value)) : finite(value);
+
+/** 서버 전망의 judgement를 화면이 쓰는 모양으로. 기준에 닿지 않으면(judgement가 null) null. */
+export function parseCriterionReach(raw: unknown): CriterionReach | null {
+  const outlook = record(raw);
+  if (outlook.judgement === null || outlook.judgement === undefined) return null;
+  const judged = record(outlook.judgement), told = record(judged.reading), shown = record(judged.values);
+  const kind = judged.kind;
+  if (kind !== "rated" && kind !== "review") throw new Error("기준 도달 판단의 기준 종류가 올바르지 않습니다.");
   const values: Record<string, string> = {};
-  if (verdict) values["판단"] = verdict;
-  values["견준 기준"] = limit.name;
-  values["마지막 값"] = measure(reach.lastValue, limit.unit, 3) + " · 기준의 " + Math.round(100 * reach.lastValue / reach.value) + "%";
-  if (reach.when === "이미 넘음") values["기준 도달"] = "이미 넘음";
-  else {
-    values["남은 여유"] = measure(reach.value - reach.lastValue, limit.unit, 2);
-    values["기준 도달"] = (reach.lead || (limit.kind === "review" ? "이대로 커지면 " : "이대로 오르면 ")) + reach.when + " (" + reach.place + ")";
+  for (const [key, value] of Object.entries(shown)) values[text(key, 40)] = text(value, 200);
+  return {
+    at: coordinate(told.at), value: finite(judged.value), last: coordinate(record(outlook.record).last), lastValue: finite(judged.last),
+    place: told.place === null ? "" : text(told.place, 80), when: text(told.when, 80), offset: finite(told.offset), kind,
+    verdict: judged.verdict === null ? null : text(judged.verdict, 40),
+    sentence: text(judged.sentence), status: text(judged.status, 200), brief: text(judged.brief, 200),
+    judgement: {values, question: text(judged.question, 200)},
+  };
+}
+
+/** 이미 받은 판단: 모니터링 목록·요약이 같은 기준을 잇달아 물을 때 다시 묻지 않는다.
+ * 화면을 옮기면 그래프가 한 번에 그려진다(늦게 도착한 도달 시점에 가로축이 다시 늘어나지 않는다). */
+const kept = new Map<string, {at: number; reach: CriterionReach | null}>();
+const KEEP_MS = 60_000;
+
+/** 지금 속도로 기준에 언제 닿는가. 서버가 예측을 하나 골라(예측이 최근 측정을 따라가지 못하면 최근 속도) 읽는다. */
+export async function criterionReach(assetId: string, ask: CriterionAsk, signal: AbortSignal): Promise<CriterionReach | null> {
+  const key = [assetId, ask.kind, ask.series, ask.record ?? "", ask.limit].join("\u0000");
+  const known = kept.get(key);
+  if (known && Date.now() - known.at < KEEP_MS) return known.reach;
+  const query = new URLSearchParams({asset_id: assetId, kind: ask.kind === "rated" ? "history" : "acquisition", series: ask.series,
+    direction: "upper", management_limit: String(ask.limit), criterion: ask.kind, ...(ask.record ? {record_key: ask.record} : {})});
+  const response = await fetch(scopedUrl("/api/v1/outlook?" + query, currentPlayback()), {signal, cache: "no-store", credentials: "same-origin"});
+  // 전망할 수 없는 기록(측정이 적음 등)은 도달 시점이 없는 것이지 실패가 아니다.
+  if (response.status === 404 || response.status === 422) {
+    await response.body?.cancel().catch(() => {});
+    kept.set(key, {at: Date.now(), reach: null});
+    return null;
   }
-  const question = limit.kind === "rated" ? "계속 운전해도 되나요?" : verdict ? "지금 교체해야 하나요?" : "언제 교체를 검토해야 하나요?";
-  return {values, question};
-}
-
-const offsetOf = (reach: {state: string; expected: number | null; earliest: number | null} | null | undefined) =>
-  !reach ? null : reach.state === "expected" ? reach.expected : reach.state === "possible" ? reach.earliest : null;
-
-/** 시계열 신호(공기압축기 전류)가 기준에 닿는 때. 전망 화면처럼 기본 설정 예측(current)으로 읽는다. */
-export async function historyReach(assetId: string, channel: string, recordKey: string | null, limit: number,
-  signal: AbortSignal): Promise<CriterionReach | null> {
-  const asked = ["h", assetId, channel, recordKey ?? "", limit].join("\u0000");
-  const known = keptReach(asked);
-  if (known) return known.reach;
-  const options = await loadOptions(assetId, signal, {channel, trainingPoints: null, ...(recordKey ? {recordKey} : {}), focus: null});
-  const resolved = ["h", assetId, channel, options.recordKey ?? "", limit].join("\u0000");
-  const same = keptReach(resolved);
-  if (same) return keep([asked], same.reach);
-  return keep([asked, resolved], await historyReachOf(assetId, channel, limit, options, signal));
-}
-
-async function historyReachOf(assetId: string, channel: string, limit: number, options: Awaited<ReturnType<typeof loadOptions>>,
-  signal: AbortSignal): Promise<CriterionReach | null> {
-  const record = options.records?.find(row => row.key === options.recordKey);
-  const length = record ? (Date.parse(record.record.to) - Date.parse(record.record.from)) / 1000 : null;
-  const horizon = suggestedHorizon(options.horizons, length)
-    ?? (["1h", "24h", "7d", "30d"] as Horizon[]).find(key => options.horizons[key] === null);
-  if (!horizon) return null;
-  const projection = await loadPaired(assetId, channel, horizon, {direction: "upper", management: limit, end: null}, signal, undefined, options.recordKey);
-  const current = projection.scenarios.find(item => item.id === "current") ?? projection.scenarios[0];
-  const offset = offsetOf(current?.management);
-  const last = Date.parse(projection.record.last), lastValue = projection.history?.at(-1)?.value;
-  if (offset === null || !Number.isFinite(offset) || lastValue === undefined) return null;
-  const at = last + offset * 1000;
-  return {at, value: limit, last, lastValue, when: reachSummary(current?.management, "time", null, clockText, last, null).headline,
-    lead: "", place: dayText(at, true) + " " + new Date(at + KST_OFFSET_MS).getUTCHours() + "시쯤"};
-}
-
-/** 진동 특징(베어링 RMS)이 기준에 닿는 때. 전망 화면처럼 예측이 단순 지속보다 못하면 최근 속도로 읽는다. */
-export async function vibrationReach(assetId: string, feature: string, limit: number,
-  signal: AbortSignal): Promise<CriterionReach | null> {
-  const asked = ["v", assetId, feature, limit].join("\u0000");
-  const known = keptReach(asked);
-  if (known) return known.reach;
-  return keep([asked], await vibrationReachOf(assetId, feature, limit, signal));
-}
-
-async function vibrationReachOf(assetId: string, feature: string, limit: number,
-  signal: AbortSignal): Promise<CriterionReach | null> {
-  const options = await loadAcquisitionOptions(assetId, signal);
-  const own = options?.features.find(item => item.id === feature && item.countForecast);
-  if (!options || !own) return null;
-  const count = Math.min(30, Math.max(1, Math.floor(own.validPoints / 2)));
-  const projection = await loadAcquisitionPair(options, feature, count, null, {direction: "upper", management: limit, end: null}, signal);
-  const reading = reachReading(projection.scenarios, "management", worseThanPersistence(projection.checks?.[0]));
-  const offset = offsetOf(reading?.management);
-  const lastValue = projection.history.at(-1)?.value;
-  if (offset === null || !Number.isFinite(offset) || lastValue === undefined) return null;
-  const period = projection.timeBasis === "ordinal" ? null : projection.effectivePeriod;
-  const last = projection.record.last, at = last + offset;
-  const lead = reading?.id === "linear" && projection.evolution ? "최근 " + acquisitionCount(projection.evolution.ratePoints, period) + " 속도가 이어지면 " : "";
-  return {at, value: limit, last, lastValue, lead,
-    when: reachSummary(reading?.management, "acquisition", period, x => acquisitionAt(Math.round(x), period), last, null).headline,
-    place: acquisitionAt(Math.round(at), period).replace(/^기록 시작 후 /, "") + "쯤"};
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("기준 도달 시점을 계산하지 못했습니다.");
+  }
+  const reach = parseCriterionReach(await response.json());
+  kept.set(key, {at: Date.now(), reach});
+  return reach;
 }

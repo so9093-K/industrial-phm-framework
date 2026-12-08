@@ -2,7 +2,7 @@ import {currentPlayback, scopedUrl} from "./record-playback.ts";
 import {parseForecastFit,type ForecastFit} from "./forecast-fit.ts";
 import {settingsQuery,verifySettings,backtests,type Backtest,type ForecastSettings} from "./forecast-settings.ts";
 /** Two server-owned acquisition projections, never an invented observation clock. */
-import {parseOutlookSettings,type Conditions,type OutlookSettings,type Horizon,type Reach,type Scenario} from "./projections.ts";
+import {parseOutlookSettings,parseReadings,type Conditions,type OutlookSettings,type Horizon,type Reach,type Readings,type Scenario} from "./projections.ts";
 import {parseSignalEvolution,type SignalEvolution} from "./signal-evolution.ts";
 
 export type TimeBasis="recorded"|"assumed"|"ordinal";
@@ -26,6 +26,9 @@ export type AcquisitionProjection={
   /** The outlook's own check over its reach search; `checks` belong to the drawn forecast. */
   reachChecks?:Backtest[];
   evolution?:SignalEvolution|null;
+  readings:Readings;
+  /** 교체 검토 기준에 닿는 때와 그 뜻(요약 화면과 같은 문장). 닿지 않으면 null. */
+  judgement:string|null;
 };
 export class AcquisitionOutlookUnavailable extends Error {}
 export class AcquisitionVersionMismatch extends Error {}
@@ -218,7 +221,7 @@ export function parseAcquisitionPair(
     timeBasis:basis,recordedPeriod:recorded,assumedPeriod:assumed,effectivePeriod:effective,
     horizonCount:forecastCount,searchCount,searchUntil,outlookSettings,
     conditions,record:{first,last,points},forecast:future,history,fitted,fit:parseForecastFit(forecast),scenarios,
-    unit:typeof forecast.unit==="string"&&forecast.unit.trim()?forecast.unit:null,evolution:parseSignalEvolution(outlookRaw)};
+    unit:typeof forecast.unit==="string"&&forecast.unit.trim()?forecast.unit:null,evolution:parseSignalEvolution(outlookRaw),...parseReadings(outlook)};
 }
 
 async function json(url:string,signal:AbortSignal):Promise<unknown>{
@@ -254,6 +257,7 @@ export async function loadAcquisitionPair(
   if(conditions.management!==null)limit.management_limit=String(conditions.management);
   if(conditions.end!==null)limit.end_limit=String(conditions.end);
   if(assumedPeriod!==null)limit.assumed_period_seconds=String(assumedPeriod);
+  if(conditions.criterion)limit.criterion=conditions.criterion;
   const [forecast,outlook]=await Promise.all([
     json("/api/v1/forecast?"+new URLSearchParams({
       ...base,...(assumedPeriod!==null?{assumed_period_seconds:String(assumedPeriod)}:{}),

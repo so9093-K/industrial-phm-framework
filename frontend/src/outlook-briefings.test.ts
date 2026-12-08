@@ -9,7 +9,7 @@ const projection:Projection={
   measurementVersion:"measured-1",dataVersion:version,
   sourceId:"source-1",pointId:"point-1",unit:"A",
   record:{first:"2026-10-15T00:00:00Z",last:"2026-10-16T00:00:00Z",points:22},
-  future:[],scenarios:[],conditions:{direction:"upper",management:12,end:null},
+  future:[],scenarios:[],conditions:{direction:"upper",management:12,end:null},readings:{management:null,end:null},judgement:null,
   outlookSettings:{changepointPriorScale:0.05,changepointRange:0.9,trainingPoints:null,seasonality:"auto"},
 };
 const serverOutlook=()=>({
@@ -89,7 +89,7 @@ const acquired:AcquisitionProjection={
   recordedPeriod:60,assumedPeriod:null,effectivePeriod:60,
   horizonCount:5,searchCount:31,searchUntil:95,
   record:{first:1,last:64,points:64},
-  conditions:{direction:"upper",management:2.4,end:null},
+  conditions:{direction:"upper",management:2.4,end:null},readings:{management:null,end:null},judgement:null,
   forecast:[{ordinal:65,estimate:2.1,lower:1.9,upper:2.3}],history:[],unit:null,scenarios:[],
   outlookSettings:{changepointPriorScale:0.05,changepointRange:0.9,
     trainingPoints:null,seasonality:"off"},

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {apartHeadline, criterionConsequence, criterionLabel, crossedSince, defaultLimit, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachRange, reachSentence, reachSummary, reachReading} from "./outlook-view.ts";
+import {apartHeadline, criterionLabel, crossedSince, defaultLimit, investigatedChange, limitSuggestions, nearestAt, outlookScale, outlookWindow, reachAt, reachSentence, reachSummary} from "./outlook-view.ts";
+import type {Reading} from "./projections.ts";
+
+// 서버가 고른 읽기(때와 조건은 서버가 쓴 말 그대로).
+const told = (state: string, at: number | null, when = "", lead = ""): Reading => ({scenario: "current", state, at, when, place: null, lead, spread: null});
 
 const history = Array.from({length: 100}, (_, i) => ({x: i + 1, value: 1 + i / 100}));
 const future = Array.from({length: 10}, (_, i) => ({x: 101 + i, estimate: 2, lower: 1.8, upper: 2.2}));
@@ -19,11 +23,12 @@ test("a limit far beyond the measured values is named, not drawn", () => {
   assert.equal(near.low, .9);
 });
 
-test("a reach sits where the forecast meets the limit, or at the earliest possible point", () => {
-  assert.deepEqual(reachAt({state: "expected", expected: 3600, earliest: 1800, latest: 7200}, 1000, "time"), {x: 1000 + 3_600_000, sure: true});
-  assert.deepEqual(reachAt({state: "possible", expected: null, earliest: 5, latest: 9}, 123, "acquisition"), {x: 128, sure: false});
-  assert.deepEqual(reachAt({state: "already", expected: null, earliest: null, latest: null}, 123, "acquisition"), {x: 123, sure: true, already: true});
-  assert.equal(reachAt({state: "beyond", expected: null, earliest: null, latest: null}, 123, "acquisition"), null);
+test("a reach sits where the server's reading meets the limit, or at the last measurement once passed", () => {
+  assert.deepEqual(reachAt(told("expected", 1000 + 3_600_000), 1000), {x: 1000 + 3_600_000, sure: true});
+  assert.deepEqual(reachAt(told("possible", 128), 123), {x: 128, sure: false});
+  assert.deepEqual(reachAt(told("already", 123), 123), {x: 123, sure: true, already: true});
+  assert.equal(reachAt(told("beyond", null), 123), null);
+  assert.equal(reachAt(null, 123), null);
 });
 
 test("only the investigated change of this very signal is carried over", () => {
@@ -65,31 +70,15 @@ test("an exceeded limit is told from the measurements: since when it has stayed 
   assert.equal(crossedSince(points, .61, "lower"), null);
 });
 
-test("the margin reads as one short headline and one line of where it comes from", () => {
+test("the margin reads as the server's headline and one line of where it reaches", () => {
   const place = (x: number) => x + "번째";
-  assert.deepEqual(reachSummary({state: "already", expected: null, earliest: null, latest: null}, "acquisition", 60, place, 123, 73),
-    {headline: "이미 넘음", detail: "73번째부터 이어서 넘음"});
-  assert.deepEqual(reachSummary({state: "possible", expected: null, earliest: 10.6 * 86400, latest: null}, "time", null, x => String(x), 0, null),
-    {headline: "빠르면 약 10.6일 뒤", detail: "예측 범위에서만 닿음 · " + 10.6 * 86400 * 1000});
-  assert.deepEqual(reachSummary({state: "expected", expected: 5, earliest: 3, latest: 9}, "acquisition", null, place, 123, null),
-    {headline: "추가 측정 5회 뒤", detail: "예측선 도달 · 128번째"});
-  assert.equal(reachSummary({state: "expected", expected: 30, earliest: 3, latest: 9}, "acquisition", 60, place, 123, null).headline, "약 30분 뒤");
-  assert.equal(reachSummary({state: "beyond", expected: null, earliest: null, latest: null}, "time", null, place, 0, null).headline, "계산한 범위 안에서 닿지 않음");
-  assert.equal(reachSummary({state: "expected", expected: 19, earliest: null, latest: null}, "acquisition", 60, place, 123, null, "최근 10회 속도 유지 시 도달").detail,
-    "최근 10회 속도 유지 시 도달 · 142번째");
-});
-
-test("a weak forecast can use the recent measured pace", () => {
-  const reach = (state: string, expected: number | null = null, earliest: number | null = null) => ({state, expected, earliest, latest: null});
-  // 베어링: 추세 예측은 계산한 범위 안에서 닿지 않지만, 마지막 10회 속도로는 19회 뒤 관리 기준에 닿는다.
-  const failing = [{id: "current", management: reach("beyond"), end: null}, {id: "recent", management: reach("expected", 3), end: null},
-    {id: "linear", management: reach("expected", 19), end: null}];
-  assert.equal(reachReading(failing, "management", true)?.id, "linear");
-  assert.equal(reachReading(failing, "management", false)?.id, "current");
-  // 예측이 먼저 닿거나 둘 다 이미 넘었으면 추세 예측으로 답한다. 그래프에 없는 다른 계산 방식은 고르지 않는다.
-  assert.equal(reachReading([{id: "current", management: reach("possible", null, 8), end: null}, {id: "linear", management: reach("expected", 19), end: null}], "management", true)?.id, "current");
-  assert.equal(reachReading([{id: "current", management: reach("already"), end: null}, {id: "linear", management: reach("already"), end: null}], "management", true)?.id, "current");
-  assert.equal(reachReading([{id: "linear", management: reach("expected", 19), end: null}], "end", true)?.id, "linear");
+  assert.deepEqual(reachSummary(told("already", 123, "이미 넘음"), place, 73), {headline: "이미 넘음", detail: "73번째부터 이어서 넘음"});
+  assert.deepEqual(reachSummary(told("already", 123, "이미 넘음"), place, null), {headline: "이미 넘음", detail: "마지막 측정이 기준 밖"});
+  assert.deepEqual(reachSummary(told("possible", 133, "빠르면 약 10분 뒤"), place, null), {headline: "빠르면 약 10분 뒤", detail: "예측 범위에서만 닿음 · 133번째"});
+  assert.deepEqual(reachSummary(told("expected", 128, "추가 측정 5회 뒤"), place, null), {headline: "추가 측정 5회 뒤", detail: "예측선 도달 · 128번째"});
+  assert.deepEqual(reachSummary(told("beyond", null, "계산한 범위 안에서 닿지 않음"), place, null), {headline: "계산한 범위 안에서 닿지 않음", detail: ""});
+  assert.equal(reachSummary(told("expected", 142, "약 19분 뒤"), place, null, "기준 도달").detail, "기준 도달 · 142번째");
+  assert.deepEqual(reachSummary(null, place, null), {headline: "계산 안 됨", detail: ""});
 });
 
 test("a forecast that cannot follow says what the latest measurements did first", () => {
@@ -118,14 +107,11 @@ test("a current outlook starts from the rated current and a voltage outlook from
   assert.equal(defaultLimit(limitSuggestions("g", {median: 0.7, low: 0.6, high: 0.8}, "수평 진동", 3), "upper"), null);
 });
 
-test("an outlook headline says what passing a known limit can mean, and a spread of readings is a range", () => {
-  // 공기압축기 5650: 요약 화면과 같은 말로 잇는다.
-  const target = "정격 전류 약 300 A";
-  assert.equal(reachSentence(target, "약 1.8일 뒤", "", criterionConsequence(target)), "약 1.8일 뒤 정격 전류 약 300 A를 넘어 과부하가 될 수 있습니다.");
-  assert.equal(reachSentence("관리 기준 280 A", "약 1.8일 뒤", "", criterionConsequence("관리 기준 280 A")), "약 1.8일 뒤 관리 기준 280 A에 닿습니다.");
-  const reach = (expected: number) => ({state: "expected", expected, earliest: null, latest: null});
-  // 계산 방식별 1.63일 · 1.76일 · 1.84일 · 2.75일.
-  const scenarios = [141028, 151910, 159031, 237360].map((seconds, i) => ({id: String(i), management: reach(seconds), end: null}));
-  assert.equal(reachRange(scenarios, "management"), "약 1.6~2.7일");
-  assert.equal(reachRange(scenarios.slice(0, 1), "management"), null);
+test("an outlook headline names the limit the person chose with the server's reading", () => {
+  assert.equal(reachSentence("관리 기준 280 A", told("expected", 1, "약 1.8일 뒤")), "약 1.8일 뒤 관리 기준 280 A에 닿습니다.");
+  // 예측이 최근 측정을 따라가지 못해 서버가 최근 속도로 읽었다.
+  assert.equal(reachSentence("관리 기준 2.4 g", told("expected", 1, "약 19분 뒤", "최근 10분 속도가 이어지면 ")),
+    "최근 10분 속도가 이어지면 약 19분 뒤 관리 기준 2.4 g에 닿습니다.");
+  assert.equal(reachSentence("관리 기준 280 A", told("already", 1, "이미 넘음")), "이미 관리 기준 280 A에 닿았습니다.");
+  assert.equal(reachSentence("관리 기준 280 A", told("beyond", null, "계산한 범위 안에서 닿지 않음")), "예측 범위 안에서는 관리 기준 280 A에 닿지 않습니다.");
 });

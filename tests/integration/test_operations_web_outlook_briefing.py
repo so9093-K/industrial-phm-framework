@@ -71,7 +71,10 @@ def test_a_briefing_recomputes_the_outlook_and_is_read_by_its_selection(
         assert answer["evidence"]["rate"]["text"].startswith("최근 측정 1회당 +0.067")
         # The facts the model saw were computed by the supervisor, not sent by the browser.
         sent = json.loads(model.requests[0][1]["content"])
-        assert sent["facts"]["management"].startswith("관리 상한 2.4까지: 현재 설정")
+        # 화면이 읽는 도달을 먼저 주고, 읽는 방법별 여유를 잇는다.
+        management = sent["facts"]["management"]
+        assert management.startswith("관리 상한 2.4까지: 화면이 읽는 도달 약 4분 뒤")
+        assert "읽는 방법별: 현재 설정" in management
         assert "owner" not in record and str(tmp_path) not in json.dumps(body)
         # The supervisor must recheck the exact acquisition source, binding,
         # measurement version and time basis before accepting AI-generated facts.

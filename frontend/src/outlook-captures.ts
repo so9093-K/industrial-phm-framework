@@ -243,6 +243,7 @@ export function capturePayload(projection:BriefingProjection):Record<string,stri
     payload.management_limit=String(projection.conditions.management);
   if(projection.conditions.end!==null)payload.end_limit=String(projection.conditions.end);
   if(!acquisition&&projection.recordKey)payload.record_key=projection.recordKey;
+  if(projection.conditions.criterion)payload.criterion=projection.conditions.criterion;
   if(acquisition){
     payload.binding_id=projection.bindingId;
     payload.time_basis=projection.timeBasis;

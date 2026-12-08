@@ -13,6 +13,8 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from industrial_phm.application.criterion_reach import reach_sentence
+
 KST = timezone(timedelta(hours=9))
 READING = {
     "current": "현재 설정",
@@ -268,8 +270,22 @@ def outlook_sentences(outlook: dict[str, Any]) -> list[str]:
             continue
         label = condition_name(outlook, name)
         every = [scenario["limits"][name] for scenario in outlook["scenarios"]]
+        # 화면이 읽는 도달을 먼저 말한다. 저장 기록이 화면과 다른 때를 말하지 않게 한다.
+        told = (outlook.get("reading") or {}).get(name)
+        spread = (
+            f" 계산 방식에 따라 {told['spread']}."
+            if told and told["spread"] and told["state"] != "already"
+            else ""
+        )
+        judged = outlook.get("judgement") if name == "management" else None
+        if judged:
+            sentences.append(judged["sentence"] + spread)
+            continue
         if every[0]["state"] == "already":
             sentences.append("마지막 측정이 이미 " + label + "에 도달했습니다.")
+            continue
+        if told and told["state"] in {"expected", "possible"} and told["at"] is not None:
+            sentences.append(reach_sentence(label, told) + spread)
             continue
         reached = [item["expected"] for item in every if item["state"] == "expected"]
         if not reached:
@@ -593,10 +609,21 @@ def outlook_facts(outlook: dict[str, Any]) -> dict[str, str]:
         ]
         reached = sum(scenario["limits"][name]["state"] == "expected" for scenario in scenarios)
         possible = sum(scenario["limits"][name]["state"] == "possible" for scenario in scenarios)
+        told = (outlook.get("reading") or {}).get(name)
+        shown = (
+            "화면이 읽는 도달 "
+            + told["lead"]
+            + told["when"]
+            + (f" ({told['place']})" if told["place"] else "")
+            + " · 읽는 방법별: "
+            if told and told["state"] in {"expected", "possible"} and told["at"] is not None
+            else ""
+        )
         facts[name] = (
             ("잔여수명 · " if name == "end" else "")
             + condition_name(outlook, name)
             + "까지: "
+            + shown
             + "; ".join(cells)
             + f" ({len(scenarios)}가지 중 {reached}가지에서 도달 예상)"
             + (f" · {possible}가지에서 예측 범위만 도달 가능" if possible else "")

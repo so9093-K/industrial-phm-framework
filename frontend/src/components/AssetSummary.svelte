@@ -20,8 +20,7 @@
   import {readVibrationFindings, vibrationLinks, type VibrationFindings as VibrationRecord} from "../vibration-findings";
   import {publicSourceInfo} from "../operations-status";
   import {investigationFinding, LIGHTER_LOAD, type EvidenceFocus} from "../change-evidence";
-  import {criterionSentence, historyReach, reachJudgement, vibrationReach, type CriterionReach, type ScreenJudgement} from "../criterion-reach";
-  import {replaceRecommended} from "../monitor-urgency";
+  import {criterionReach, type CriterionAsk, type CriterionReach, type ScreenJudgement} from "../criterion-reach";
   import SourceIdentity from "./SourceIdentity.svelte";
   import {onMount,tick,untrack} from "svelte";
   import {flowLabel, type Asset} from "../monitor";
@@ -398,17 +397,16 @@
   });
   // 판단을 가르는 것: 지금 속도로 기준(정격 전류·교체 검토 기준)에 언제 닿고, 얼마나 남았는가. 전망 화면과 같은 계산이다.
   // 재생 중에는 기록 전체로 계산하는 전망과 맞지 않아 묻지 않는다.
-  const criterionAsk = $derived.by(() => {
+  const criterionAsk = $derived.by((): (CriterionAsk & {key: string}) | null => {
     const shown = evidenceFocus;
     if (!shown || scope || !baseFinding?.consequence) return null;
     if (shown.kind === "vibration") {
       const limit = shown.change.reviewLimit;
-      return limit ? {key: "v:" + shown.change.feature + ":" + limit.value, kind: "vibration" as const, series: shown.change.feature, record: null,
-        limit: Number(limit.value.toPrecision(3)), unit: shown.change.unit, name: "교체 검토 기준 " + measure(Number(limit.value.toPrecision(3)), shown.change.unit)} : null;
+      return limit ? {key: "v:" + shown.change.feature + ":" + limit.value, kind: "review", series: shown.change.feature, record: null, limit: limit.value} : null;
     }
     const rated = shown.record.nameplate?.ratedCurrentA;
-    return rated ? {key: "h:" + shown.item.channel + ":" + (shown.item.context?.key ?? "") + ":" + rated, kind: "history" as const, series: shown.item.channel,
-      record: shown.item.context?.key ?? null, limit: rated, unit: "A", name: "정격 전류 약 " + rated + " A"} : null;
+    return rated ? {key: "h:" + shown.item.channel + ":" + (shown.item.context?.key ?? "") + ":" + rated, kind: "rated", series: shown.item.channel,
+      record: shown.item.context?.key ?? null, limit: rated} : null;
   });
   let criterion = $state.raw<{key: string; reach: CriterionReach} | null>(null);
   let asked = "";
@@ -419,9 +417,7 @@
     asked = ask.key; criterion = null;
     const request = new AbortController();
     let done = false;
-    const read = ask.kind === "vibration" ? vibrationReach(assetId, ask.series, ask.limit, request.signal)
-      : historyReach(assetId, ask.series, ask.record, ask.limit, request.signal);
-    void read.then(reach => { done = true; if (!request.signal.aborted) { reachSettled = ask.key; if (reach) criterion = {key: ask.key, reach}; } })
+    void criterionReach(assetId, ask, request.signal).then(reach => { done = true; if (!request.signal.aborted) { reachSettled = ask.key; if (reach) criterion = {key: ask.key, reach}; } })
       .catch(() => { done = true; if (!request.signal.aborted) reachSettled = ask.key; });
     return () => { if (!done) { request.abort(); asked = ""; } };
   });
@@ -450,20 +446,14 @@
   const leadFinding = $derived.by(() => {
     const finding = baseFinding, reach = shownReach, ask = criterionAsk;
     if (!finding || !reach || !ask) return finding;
-    // 교체 검토 기준을 넘었거나 다음 10회 측정 안에 넘으면 교체를 권장한다(모니터링 목록과 같은 규칙).
-    const verdict = ask.kind === "vibration" && replaceRecommended({kind: "review", reach, periodSeconds: null}) ? "교체 권장" : null;
-    return {...finding, verdict, consequence: criterionSentence(reach, ask.kind === "vibration"
-      ? {name: ask.name, short: "기준", consequence: "설비 손상으로 이어질 수 있습니다", rising: "이대로 커지면 "}
-      : {name: ask.name, short: "정격", consequence: "과부하가 될 수 있습니다", rising: "이대로 오르면 "}, ask.unit)};
+    return {...finding, verdict: reach.verdict, consequence: reach.sentence};
   });
   // 공기압축기의 부하가 줄어든 운전 방식 변화(1337: 높은 부하 운전 64% → 15%).
   const lighterLoad = $derived(evidenceFocus?.kind === "history" && evidenceFocus.item.kind === "operation"
     && evidenceFocus.item.direction === "down" && ongoing && /공기압축기/u.test(asset.assetId));
   // AI에게 질문과 함께 넘기는 판단: 화면이 보여 준 그대로(기준 도달·교체 권장, 부하가 준 압축기의 의미와 확인할 일).
   const judgement = $derived.by((): ScreenJudgement | null => {
-    const reach = shownReach, ask = criterionAsk;
-    if (reach && ask) return reachJudgement(reach, {kind: ask.kind === "vibration" ? "review" : "rated", name: ask.name, unit: ask.unit},
-      ask.kind === "vibration" && replaceRecommended({kind: "review", reach, periodSeconds: null}) ? "교체 권장" : null);
+    if (shownReach) return shownReach.judgement;
     if (lighterLoad) return {values: {"의미": LIGHTER_LOAD.meaning, "확인할 일": LIGHTER_LOAD.check}, question: "운전 방식을 바꿔야 하나요?"};
     // 끝난 변화: 화면 제목처럼 끝났다고 말한다(1306: 10월 8일부터 원래 운전).
     const shown = evidenceFocus;
