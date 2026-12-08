@@ -10,10 +10,16 @@ export type Horizon = "1h" | "24h" | "7d" | "30d";
 export type Direction = "upper" | "lower";
 export type Conditions = {
   direction: Direction; management: number | null; end: number | null;
+  /** 관리 기준이 정격 전류(rated)나 교체 검토 기준(review)이면, 서버가 넘었을 때의 뜻까지 한 문장으로 준다. */
+  criterion?: "rated" | "review" | null;
 };
 export type Options = { assetId: string; channels: string[]; horizons: Record<Horizon, string | null>; recordKey?:string; records?:RecordContext[] };
 export type Reach = {state: string; expected: number | null; earliest: number | null; latest: number | null};
 export type Scenario = {id: string; management: Reach | null; end: Reach | null};
+/** 서버가 고른 하나의 읽기: 요약·모니터링·전망·저장 기록·AI가 같은 때를 말한다.
+ * at은 닿는 곳(시계열은 ms, 진동은 측정 순번), when은 '약 1.8일 뒤', spread는 계산 방식 사이의 폭. */
+export type Reading = {scenario: string; state: string; at: number | null; when: string; place: string | null; lead: string; spread: string | null};
+export type Readings = {management: Reading | null; end: Reading | null};
 export type OutlookSettings = {
   changepointPriorScale:number;changepointRange:number;
   trainingPoints:number|null;seasonality:"auto"|"off";
@@ -33,6 +39,9 @@ export type Projection = {
   reachChecks?: Backtest[]; scenarios: Scenario[]; conditions: Conditions; outlookSettings?: OutlookSettings | null;
   /** 공개 데이터 설비의 정격(전류 전망은 정격 전류를 기본 기준으로 삼는다). */
   nameplate?: Nameplate | null;
+  readings: Readings;
+  /** 정격 전류·교체 검토 기준에 닿는 때와 그 뜻(요약 화면과 같은 문장). 닿지 않으면 null. */
+  judgement: string | null;
 };
 export class ProjectionUnavailable extends Error {}
 export class MeasurementVersionMismatch extends Error {}
@@ -115,6 +124,27 @@ function parseReach(raw: unknown): Reach | null {
   return {state:str(obj.state), expected:numberOrNull(obj.expected),
     earliest:numberOrNull(obj.earliest), latest:numberOrNull(obj.latest)};
 }
+const readingText = (raw: unknown, max = 120): string => {
+  if (typeof raw !== "string" || raw.length > max) throw new Error("기준 도달 읽기의 형식이 올바르지 않습니다.");
+  return raw;
+};
+function parseReading(raw: unknown): Reading | null {
+  if (raw === null || raw === undefined) return null;
+  const item = object(raw);
+  if (!item) throw new Error("기준 도달 읽기의 형식이 올바르지 않습니다.");
+  const at = item.at === null ? null : typeof item.at === "string" ? Date.parse(item.at) : numberOrNull(item.at);
+  if (at !== null && !Number.isFinite(at)) throw new Error("기준 도달 시점이 올바르지 않습니다.");
+  return {scenario: readingText(item.scenario, 40), state: readingText(item.state, 40), at, when: readingText(item.when),
+    place: item.place === null ? null : readingText(item.place), lead: readingText(item.lead),
+    spread: item.spread === null ? null : readingText(item.spread)};
+}
+/** 서버 전망의 reading(관리 기준·종료 기준마다 하나)과 judgement 문장. */
+export function parseReadings(outlook: Record<string, unknown>): {readings: Readings; judgement: string | null} {
+  const readings = object(outlook.reading), judged = outlook.judgement === null || outlook.judgement === undefined ? null : object(outlook.judgement);
+  if (!readings) throw new Error("기준 도달 읽기가 빠져 있습니다.");
+  return {readings: {management: parseReading(readings.management), end: parseReading(readings.end)},
+    judgement: judged ? readingText(judged.sentence, 600) : null};
+}
 export function parsePairedProjection(
   forecastValue: unknown, outlookValue: unknown,
   assetId: string, channel: string, horizon: Horizon, conditions: Conditions,
@@ -174,7 +204,7 @@ export function parsePairedProjection(
     pointId:fp === null ? null : str(fp), unit:typeof forecast.unit === "string" ? forecast.unit : null,
     record: {first:date(record.first),last:date(record.last),points:count(record.points)},
     future, history, fitted, fit:parseForecastFit(forecast), scenarios, conditions, outlookSettings:parseOutlookSettings(outlook.settings),evolution:parseSignalEvolution(outlookValue),
-    nameplate:parseNameplate(outlook.nameplate)};
+    nameplate:parseNameplate(outlook.nameplate), ...parseReadings(outlook)};
 }
 
 export const HORIZON_LABEL: Record<Horizon, string> = {"1h":"1시간","24h":"24시간","7d":"7일","30d":"30일"};
@@ -256,6 +286,7 @@ export async function loadPaired(
   const limits: Record<string,string> = {};
   if (conditions.management !== null) limits.management_limit=String(conditions.management);
   if (conditions.end !== null) limits.end_limit=String(conditions.end);
+  if (conditions.criterion) limits.criterion=conditions.criterion;
   const [forecast,outlook] = await Promise.all([
     json("/api/v1/forecast?" + new URLSearchParams({...args,horizon,...(settings?{backtest:settings.backtest}:{})}),signal),
     json("/api/v1/outlook?" + new URLSearchParams({...args,...direction,...limits}),signal),

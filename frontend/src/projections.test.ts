@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {loadOptions, loadPaired, steadyRange, parseOptions, parsePairedProjection, spreadRows, MeasurementVersionMismatch,
+import {loadOptions, loadPaired, steadyRange, parseOptions, parsePairedProjection, parseReadings, spreadRows, MeasurementVersionMismatch,
   type Conditions} from "./projections.ts";
 const conditions:Conditions={direction:"upper",management:12,end:16};
 const forecast=()=>({
@@ -20,6 +20,20 @@ const outlook=()=>({
     management:{state:"expected",expected:3600,earliest:3200,latest:3900},
     end:{state:"not-reached",expected:null,earliest:null,latest:null},
   }}],
+  reading:{
+    management:{scenario:"current",state:"expected",offset:3600,at:"2026-10-16T01:00:00+00:00",when:"약 1.0시간 뒤",place:"10월 16일(금) 10시쯤",lead:"",spread:null},
+    end:{scenario:"current",state:"not-reached",offset:null,at:null,when:"계산한 범위 안에서 닿지 않음",place:null,lead:"",spread:null},
+  },
+  judgement:null,
+});
+test("the reach every screen draws is the server's one reading, placed on the clock",()=>{
+  const parsed=parseReadings(outlook());
+  assert.deepEqual(parsed.readings.management,{scenario:"current",state:"expected",at:Date.parse("2026-10-16T01:00:00Z"),when:"약 1.0시간 뒤",
+    place:"10월 16일(금) 10시쯤",lead:"",spread:null});
+  assert.equal(parsed.readings.end?.at,null);
+  assert.equal(parsed.judgement,null);
+  assert.equal(parseReadings({...outlook(),judgement:{sentence:"이대로 오르면 약 1.0시간 뒤인 10월 16일(금) 10시쯤 정격 전류 약 12 A를 넘어 과부하가 될 수 있습니다."}}).judgement?.startsWith("이대로 오르면"),true);
+  assert.throws(()=>parseReadings({...outlook(),reading:undefined}));
 });
 test("forecast options are scoped to the selected asset and supported horizon",()=>{
   const src={schema_version:1,asset_id:"a",history:{series:[{key:"R"}],

@@ -19,6 +19,7 @@ from itertools import pairwise
 from typing import Any
 
 from industrial_phm.application.acquisition_snapshot import SqliteAcquisitionSnapshotRepository
+from industrial_phm.application.criterion_reach import rounded
 from industrial_phm.application.exploratory_anomaly import interval_comparison, record_changes
 from industrial_phm.application.phm_analysis import SqlitePhmAnalysisStore
 from industrial_phm.application.phm_signal_comparison import (
@@ -284,4 +285,9 @@ def _review_limit(
     if not before or max(before) <= 0:
         return None
     highest = max(before)
-    return {"value": _REVIEW_MULTIPLE * highest, "multiple": _REVIEW_MULTIPLE, "highest": highest}
+    # 화면·AI·전망이 같은 값(8.15 g)을 말하도록 세 자리로 한 번만 어림한다.
+    return {
+        "value": rounded(_REVIEW_MULTIPLE * highest),
+        "multiple": _REVIEW_MULTIPLE,
+        "highest": highest,
+    }

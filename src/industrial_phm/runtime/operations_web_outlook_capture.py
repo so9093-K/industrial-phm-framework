@@ -58,6 +58,7 @@ _SELECTION = frozenset(
         "training_points",
         "seasonality",
         "assumed_period_seconds",
+        "criterion",
     }
 )
 _VERSIONS = frozenset({"measurement_version", "data_version"})
@@ -393,6 +394,9 @@ def capture_outlook(root: Path, payload: dict[str, object]) -> dict[str, object]
     }
     if outlook.get("record_key"):
         identity["record_key"] = outlook["record_key"]
+    # 정격 전류·교체 검토 기준으로 저장한 전망은 같은 기준값이라도 판단을 함께 담아 따로 남긴다.
+    if params.get("criterion"):
+        identity["criterion"] = params["criterion"]
     if outlook["kind"] == "acquisition":
         identity["binding_id"] = outlook["binding_id"]
     snapshot = {

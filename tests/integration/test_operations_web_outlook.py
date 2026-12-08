@@ -92,6 +92,17 @@ def test_stored_history_reports_its_change_and_margin_to_both_conditions(tmp_pat
         assert body["conditions"] == {"direction": "upper", "management": 16.0, "end": 18.0}
         # 공개 데이터 설비가 아니면 정격이 없다: 화면은 사람이 기준을 고른다.
         assert body["nameplate"] is None
+        # 모든 화면이 읽는 하나의 도달: 그 읽기와 저장 기록의 문장이 같은 때를 말한다.
+        told = body["reading"]["management"]
+        assert told["scenario"] in {"current", "linear"} and told["when"].endswith(" 뒤")
+        assert body["judgement"] is None
+        assert any(told["when"] in sentence for sentence in body["sentences"])
+        # 정격이 없는 설비, 진동이 아닌 신호에는 그 기준의 판단을 만들지 않는다.
+        for criterion in ("rated", "review", "other"):
+            rejected, _ = get(
+                "/api/v1/outlook", **query, management_limit="16", criterion=criterion
+            )
+            assert rejected == 400
         assert body["meaning"] == "remaining-margin-to-user-conditions-not-a-diagnosis"
         assert str(tmp_path) not in json.dumps(body)
 

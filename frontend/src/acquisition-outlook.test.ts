@@ -35,6 +35,11 @@ const outlook=()=>({
     management:{state:"expected",expected:4,earliest:null,latest:null},
     end:{state:"possible",expected:null,earliest:13,latest:null},
   }}],
+  reading:{
+    management:{scenario:"linear",state:"expected",offset:4,at:68,when:"약 4분 뒤",place:"1시간 7분쯤",lead:"최근 10분 속도가 이어지면 ",spread:null},
+    end:{scenario:"linear",state:"possible",offset:13,at:77,when:"빠르면 약 13분 뒤",place:"1시간 16분쯤",lead:"최근 10분 속도가 이어지면 ",spread:null},
+  },
+  judgement:null,
 });
 const conditions={direction:"upper" as const,management:2.4,end:3};
 function paired(f:unknown=forecast(),o:unknown=outlook(),opts:unknown=options()){

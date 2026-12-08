@@ -89,8 +89,9 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     for row in changes:
         limit = row["review_limit"]
         if row in rising:
-            assert limit["multiple"] == 10 and limit["value"] == pytest.approx(
-                10 * limit["highest"]
+            # 화면·AI·전망이 같은 값을 말하도록 서버가 세 자리로 한 번 어림한다(8.94 g).
+            assert limit["multiple"] == 10 and limit["value"] == float(
+                f"{10 * limit['highest']:.3g}"
             )
             assert limit["highest"] > 0
         else:

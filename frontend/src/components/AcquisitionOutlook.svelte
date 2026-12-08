@@ -25,7 +25,7 @@
   import {assetTabUrl} from "../routes";
   import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
   import OutlookChart from "./OutlookChart.svelte";
-  import {apartHeadline,criterionConsequence,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,reachReading} from "../outlook-view";
+  import {apartHeadline,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
   let reviewSelection: string | null = $state(null);
   import {
@@ -54,8 +54,7 @@
   let direction:Direction=$state(params.get("acq_direction")==="lower"?"lower":"upper");
   // 진동 특이사항이 주는 교체 검토 기준(예시): 처음 열 때 관리 기준으로 적용해, 언제 그 크기에 닿는지가 전망의 첫 문장이 되게 한다.
   let review:{feature:string;limit:ReviewLimit}|null=$state(null);
-  const reviewValue=(limit:ReviewLimit)=>Number(limit.value.toPrecision(3));
-  const isReview=(value:number|null,toward:Direction)=>toward==="upper"&&value!==null&&review!==null&&review.feature===featureId&&value===reviewValue(review.limit);
+  const isReview=(value:number|null,toward:Direction)=>toward==="upper"&&value!==null&&review!==null&&review.feature===featureId&&value===review.limit.value;
   const appliedCriteria = $derived.by(() => {
     const current: AcquisitionProjection | null = outlook;
     return current !== null && (current.conditions.management !== null || current.conditions.end !== null);
@@ -116,7 +115,7 @@
       const own=found?.intervals.find(item=>item.feature===featureId&&item.reviewLimit);
       review=own?.reviewLimit?{feature:own.feature,limit:own.reviewLimit}:null;
       if(review&&!params.has("acq_management")&&!params.has("acq_end")&&!managementText.trim()){
-        direction="upper";managementText=String(reviewValue(review.limit));
+        direction="upper";managementText=String(review.limit.value);
       }
       listState="ready";remember();await calculate();
     }catch(cause:unknown){
@@ -132,8 +131,9 @@
       if(!options||!selectedFeature())throw new Error("전망을 계산할 진동 특징을 먼저 선택하세요.");
       const count=Number(countText);
       const assumed=floatOrNull(assumedText);
-      const conditions:Conditions={direction,management:floatOrNull(managementText),
-        end:floatOrNull(endText)};
+      const management=floatOrNull(managementText);
+      // 교체 검토 기준이면 서버가 그 뜻(교체 권장·넘으면 무엇이 될 수 있는지)까지 요약 화면과 같은 말로 준다.
+      const conditions:Conditions={direction,management,end:floatOrNull(endText),criterion:isReview(management,direction)?"review":null};
       remember();
       const data=await loadAcquisitionPair(options,featureId,count,assumed,conditions,request.signal,customSettings?settings:undefined,timeHorizon);
       if(request.signal.aborted)return;
@@ -158,23 +158,19 @@
     if(!shown)return [];
     const own=review&&review.feature===shown.featureId?review.limit:null;
     const others=limitSuggestions(shown.unit,baseline,options?.features.find(item=>item.id===shown.featureId)?.label??"",shown.history.at(-1)?.value??null,!own);
-    return own?[{label:"교체 검토 기준 "+measure(reviewValue(own),shown.unit),value:reviewValue(own),direction:"upper" as Direction,
+    return own?[{label:"교체 검토 기준 "+measure(own.value,shown.unit),value:own.value,direction:"upper" as Direction,
       source:"비교 기간 최대 "+measure(own.highest,shown.unit)+"의 "+own.multiple+"배 · 예시 기준"},...others]:others;});
   function suggest(value:number,toward:Direction){direction=toward;managementText=String(value);remember();void calculate();}
   const formatOffset=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
   const paceLabel=(record:AcquisitionProjection)=>"최근 "+acquisitionCount(record.evolution?.ratePoints??0,periodOf(record))+" 속도 유지";
-  /** 전망 화면의 현상 한 문장. 오른쪽 '기준 도달' 칸과 같은 계산이다. */
-  function outlookHeadline(o:AcquisitionProjection,period:number|null,worse:boolean):string|null{
-    const at=(x:number)=>place(x,period);
-    const pace=o.evolution?"최근 "+acquisitionCount(o.evolution.ratePoints,period)+" 속도가 이어지면 ":"";
+  /** 전망 화면의 현상 한 문장. 오른쪽 '기준 도달' 칸과 같은 서버 읽기다. 교체 검토 기준은 요약 화면과 같은 문장이다. */
+  function outlookHeadline(o:AcquisitionProjection):string|null{
+    if(o.judgement)return o.judgement;
     for(const [key,label] of [["management","관리 기준"],["end","종료 기준"]] as const){
       const value=o.conditions[key];
       if(value===null)continue;
       const name=key==="management"&&isReview(value,o.conditions.direction)?"교체 검토 기준":label;
-      const reading=reachReading(o.scenarios,key,worse);
-      const when=reachSummary(reading?.[key],"acquisition",period,at,o.record.last,null).headline;
-      const lead=reading?.id==="linear"?pace:"";
-      return reachSentence(name+" "+measure(value,o.unit),when,lead,criterionConsequence(name));
+      return reachSentence(name+" "+measure(value,o.unit),o.readings[key]);
     }
     return null;
   }
@@ -247,13 +243,12 @@
       {@const chart=outlook.forecast.length>0}
       {@const period=outlook.timeBasis==="ordinal"?null:outlook.effectivePeriod}
       {@const worse=worseThanPersistence(outlook.checks?.[0])}
-      {@const ahead={management:reachReading(outlook.scenarios,"management",worse),end:reachReading(outlook.scenarios,"end",worse)}}
       {@const apart=forecastApart(outlook.fit??null,outlook.forecast[0],outlook.checks??[])}
       {@const told=outlookMessage({axis:"acquisition",period,unit:outlook.unit,conditions:outlook.conditions,
         scenarios:outlook.scenarios,checks:outlook.reachChecks??[]},
         [{label:"다음 측정이 기준에 다가가는지 특징 추이에서 보기",href:featureTrendHref(outlook.assetId,outlook.featureId)}]) ?? forecastMessage({last:outlook.history.at(-1)?.value??null,start:outlook.forecast[0].estimate,end:outlook.forecast.at(-1)!,unit:outlook.unit,
           horizon:place(outlook.forecast.at(-1)!.ordinal,period),checks:outlook.checks??[]})}
-      {@const headline=outlookHeadline(outlook,period,worse)}
+      {@const headline=outlookHeadline(outlook)}
       {@const reviewBasis=isReview(outlook.conditions.management,outlook.conditions.direction)
         ? measure(outlook.conditions.management!,outlook.unit)+"은 교체 검토를 위한 예시 기준입니다." : ""}
       {@const apartReason=apart?apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
@@ -281,8 +276,8 @@
             last={outlook.record.last} {baseline} change={investigatedChange(location.search,"vibration",outlook.featureId)}
             limits={{management:outlook.conditions.management,end:outlook.conditions.end}} direction={outlook.conditions.direction}
             managementName={isReview(outlook.conditions.management,outlook.conditions.direction)?"교체 검토 기준":"관리 기준"}
-            reach={{management:reachAt(ahead.management?.management,outlook.record.last,"acquisition"),end:reachAt(ahead.end?.end,outlook.record.last,"acquisition")}}
-            pace={outlook.evolution&&(apart||ahead.management?.id==="linear"||ahead.end?.id==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
+            reach={{management:reachAt(outlook.readings.management,outlook.record.last),end:reachAt(outlook.readings.end,outlook.record.last)}}
+            pace={outlook.evolution&&(apart||outlook.readings.management?.scenario==="linear"||outlook.readings.end?.scenario==="linear")?{rate:outlook.evolution.rate,label:paceLabel(outlook)}:null}
             drawForecast={!apart}
             unit={outlook.unit} scale={measurementScale(period)} place={at=>place(at,period)} unreliable={worse}/>
         {/if}
@@ -377,14 +372,14 @@
             {#each [["management","관리 기준",outlook.conditions.management],["end","종료 기준",outlook.conditions.end]] as const as [key,label,value] (key)}
               {#if value!==null}
                 {@const name=key==="management"&&isReview(value,outlook.conditions.direction)?"교체 검토 기준":label}
-                {@const reading=reachReading(outlook.scenarios,key,worse)}{@const reach=reading?.[key]}{@const paced=reading?.id==="linear"}
-                {@const basis=reading&&!paced&&reading.id!=="current"?" · "+scenarioLabel(reading.id)+" 기준":""}
-                {@const told=reachSummary(reach,"acquisition",period,at=>place(at,period),outlook.record.last,reach?.state==="already"?crossedSince(shown,value,outlook.conditions.direction):null,paced?"기준 도달":undefined)}
+                {@const reading=outlook.readings[key]}{@const paced=reading?.scenario==="linear"}
+                {@const basis=reading&&!paced&&reading.scenario!=="current"?" · "+scenarioLabel(reading.scenario)+" 기준":""}
+                {@const told=reachSummary(reading,at=>place(at,period),reading?.state==="already"?crossedSince(shown,value,outlook.conditions.direction):null,paced?"기준 도달":undefined)}
                 <div><span>{name} {measure(value, outlook.unit)}{basis}</span>
                   {#if paced}<span class="pace-basis">{paceLabel(outlook)} 시</span>{/if}
                   <strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
-                  {#if worse&&!paced&&reach?.state!=="already"}<span class="caveat">예측 오차가 커서 참고로만 봅니다.</span>{/if}
+                  {#if worse&&!paced&&reading?.state!=="already"}<span class="caveat">예측 오차가 커서 참고로만 봅니다.</span>{/if}
                   {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>
               {/if}
             {/each}

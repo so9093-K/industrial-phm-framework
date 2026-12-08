@@ -5,9 +5,8 @@
   import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, groupChanges, untilAt,
     type FleetChange, type FleetGroup, type FleetRead, type MonitorDataset} from "../fleet-observation";
   import {ongoing} from "../fleet-observation";
-  import {historyReach, reachJudgement, vibrationReach, type ScreenJudgement} from "../criterion-reach";
-  import {measure} from "../chart-axis";
-  import {monitorUrgency, replaceRecommended, type ReachFact, type Urgency} from "../monitor-urgency";
+  import {criterionReach, type ScreenJudgement} from "../criterion-reach";
+  import {monitorUrgency, type ReachFact, type Urgency} from "../monitor-urgency";
   import {quantityName} from "../change-story";
   import {clockText, dayText, yearText} from "../date-format";
   import {elapsedText} from "../time-axis";
@@ -157,11 +156,11 @@
     const lead = changes.get(assetId)?.change;
     if (!card || !read || !group || !lead || !lead.up || replay(card) || !ongoing(group, [lead])) return null;
     if (group.axis === "acquisition" && lead.reviewLimit)
-      return {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "review" as const, series: lead.channel,
-        limit: Number(lead.reviewLimit.value.toPrecision(3)), period: group.periodSeconds};
+      return {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "review" as const, series: lead.channel, record: null,
+        limit: lead.reviewLimit.value, period: group.periodSeconds};
     const rated = read.nameplate?.ratedCurrentA;
     return group.axis === "time" && group.unit === "A" && rated && lead.kind !== "operation"
-      ? {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "rated" as const, series: lead.channel, limit: rated, period: null} : null;
+      ? {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "rated" as const, series: lead.channel, record: null, limit: rated, period: null} : null;
   }
   $effect(() => {
     for (const asset of members) {
@@ -169,12 +168,11 @@
       if (!ask || untrack(() => facts[asset.assetId]?.key) === ask.key) continue;
       facts[asset.assetId] = {key: ask.key, fact: null, done: false, waited: false};
       const request = new AbortController();
-      const read = ask.kind === "review" ? vibrationReach(asset.assetId, ask.series, ask.limit, request.signal)
-        : historyReach(asset.assetId, ask.series, null, ask.limit, request.signal);
+      const read = criterionReach(asset.assetId, ask, request.signal);
       setTimeout(() => { if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId].waited = true; }, 2000);
       void read.then(reach => {
         if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId] = {...facts[asset.assetId], done: true,
-          fact: reach ? {kind: ask.kind, reach, periodSeconds: ask.period} : null};
+          fact: reach ? {reach, periodSeconds: ask.period} : null};
       }).catch(() => { if (facts[asset.assetId]?.key === ask.key) facts[asset.assetId].done = true; });
     }
   });
@@ -185,9 +183,7 @@
     const urgency = urgencies.get(assetId);
     // 이어지는 변화가 없는 설비는 카드의 한 줄 그대로(이어지는 변화 없음 · 정격의 49%).
     if (!fact) return urgency?.tone === "calm" ? {values: {"판단": urgency.text}, question: "지금도 문제가 있나요?"} : null;
-    const unit = cards[assetId]?.read?.group?.unit ?? null;
-    const name = fact.kind === "rated" ? "정격 전류 약 " + fact.reach.value + " A" : "교체 검토 기준 " + measure(fact.reach.value, unit);
-    return reachJudgement(fact.reach, {kind: fact.kind, name, unit}, replaceRecommended(fact) ? "교체 권장" : null);
+    return fact.reach.judgement;
   }
   /** 그 설비의 기준 도달 시점을 아직 기다리는 중인지(답이 오지 않았고 2초가 지나지 않음). */
   function awaitingReach(assetId: string): boolean {

@@ -19,6 +19,12 @@ from urllib.parse import parse_qs
 import numpy as np
 
 from industrial_phm.application.condition_outlook import degradation, linear_reach
+from industrial_phm.application.criterion_reach import (
+    CriterionKind,
+    criterion_applies,
+    judgement,
+    reading,
+)
 from industrial_phm.application.forecast import (
     DEFAULT_CHANGEPOINT_PRIOR_SCALE,
     DEFAULT_CHANGEPOINT_RANGE,
@@ -101,12 +107,14 @@ def outlook_arguments(params: dict[str, str]) -> dict[str, Any]:
         _finite(params["assumed_period_seconds"]) if params.get("assumed_period_seconds") else None
     )
     seasonality = params.get("seasonality", "auto")
+    criterion = params.get("criterion") or None
     if (
         not 0.001 <= prior <= 0.5
         or not 0.5 <= change_range <= 0.95
         or (training is not None and not 20 <= training <= 1000)
         or (assumed is not None and (kind != "acquisition" or not 1 <= assumed <= 86400))
         or seasonality not in {"auto", "off"}
+        or criterion not in {None, "rated", "review"}
     ):
         raise ValueError("forecast setting out of range")
     return {
@@ -121,6 +129,7 @@ def outlook_arguments(params: dict[str, str]) -> dict[str, Any]:
         "seasonal": seasonality != "off",
         "assumed_period_seconds": assumed,
         "record_selector": record_selection(params),
+        "criterion": criterion,
     }
 
 
@@ -161,8 +170,14 @@ def condition_outlook(
     seasonal: bool = True,
     assumed_period_seconds: float | None = None,
     record_selector: dict[str, str] | None = None,
+    criterion: CriterionKind | None = None,
 ) -> dict[str, Any]:
-    """Degradation indicator, remaining margin under four readings, and the evidence used."""
+    """Degradation indicator, remaining margin under four readings, and the evidence used.
+
+    ``criterion`` names the management level as a vibration's replacement-review level (or the
+    rated current, which is also recognised without it); the outlook then also says what
+    reaching it means.
+    """
     if kind == "history":
         times, values, meta = history_points(workspace, asset_id, series, record_selector)
         meta.pop("available_records", None)
@@ -353,6 +368,15 @@ def condition_outlook(
         "check": check,
         "meaning": "remaining-margin-to-user-conditions-not-a-diagnosis",
     }
+    if criterion is not None and not criterion_applies(body, criterion):
+        raise ValueError("criterion does not apply to this signal and level")
+    # 전류의 관리 기준이 설비 정격 전류와 같으면 묻지 않아도 정격 전류로 읽는다. 교체 검토 기준은
+    # 고른 변화의 비교 기간에서 나와 서버가 따로 알 수 없으므로 화면이 알려 준다.
+    if criterion is None and criterion_applies(body, "rated"):
+        criterion = "rated"
+    # 요약·모니터링·전망 화면·저장 기록·AI가 읽는 하나의 기준 도달.
+    body["reading"] = {name: reading(body, name) for name in ("management", "end")}
+    body["judgement"] = judgement(body, criterion) if criterion is not None else None
     # The screen's sentences and the facts an AI briefing may use, worded once.
     body["sentences"] = outlook_sentences(body)
     body["facts"] = outlook_facts(body)
