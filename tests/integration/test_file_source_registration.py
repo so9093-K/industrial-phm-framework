@@ -207,7 +207,6 @@ def test_receive_registered_snapshot_keeps_lag_unavailable_for_naive_source_time
     )
 
     assert received.receipt.lag_seconds is None
-    assert received.receipt.lag_unavailable_reason == "source observation timezone is unavailable"
 
 
 def test_load_registered_history_preserves_timeline_and_latest_segment(

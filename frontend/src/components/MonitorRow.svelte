@@ -88,7 +88,11 @@
     const plate = read.nameplate, last = lead && lead.kind !== "operation" ? series.find(row => row.key === lead.key)?.points.at(-1) : undefined;
     // 정격과의 거리는 전류가 오를 때의 일이다. 줄어든 변화에 붙이면 평소로 돌아온 마지막 값을 정격과 견주게 된다.
     if (!plate?.ratedCurrentA || group.unit !== "A" || !last || !lead?.up) return null;
-    return "마지막 값 " + measure(last.value, "A", 3) + " · 정격 전류 약 " + plate.ratedCurrentA + " A의 " + Math.round(100 * last.value / plate.ratedCurrentA) + "%";
+    // 정격 도달 판단이 있으면 배지와 같은 서버의 마지막 값·비율을 쓴다(그래프 구간 평균은 화면마다 폭이 달라
+    // 공기압축기 5650이 한 카드에서 '정격의 86%'와 '83%'를 함께 보였다).
+    const judged = reach?.kind === "rated" ? reach : null;
+    return "마지막 값 " + measure(judged?.lastValue ?? last.value, "A", 3) + " · 정격 전류 약 " + plate.ratedCurrentA + " A의 "
+      + (judged?.share ?? Math.round(100 * last.value / plate.ratedCurrentA)) + "%";
   });
   const shownAfter = $derived(now?.value ?? lead?.after ?? null);
   const vibrationChange = $derived.by(() => {

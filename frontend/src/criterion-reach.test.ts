@@ -21,7 +21,7 @@ const bearing = {
 test("the screen draws and says the server's judgement as it was sent", () => {
   const reach = parseCriterionReach(bearing)!;
   // 그래프는 마지막 측정(123)에서 닿는 곳(126)까지 점선을 긋는다.
-  assert.deepEqual([reach.last, reach.lastValue, reach.at, reach.value, reach.place], [123, 7.268, 126, 8.15, "2시간 5분쯤"]);
+  assert.deepEqual([reach.last, reach.lastValue, reach.share, reach.at, reach.value, reach.place], [123, 7.268, 89, 126, 8.15, "2시간 5분쯤"]);
   assert.equal(reach.verdict, "교체 권장");
   assert.equal(reach.sentence, bearing.judgement.sentence);
   assert.deepEqual(reach.judgement, {values: bearing.judgement.values, question: "지금 교체해야 하나요?"});

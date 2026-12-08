@@ -14,6 +14,8 @@ export type CriterionAsk = {kind: CriterionKind; series: string; record: string 
  * 문장·카드·AI는 서버가 쓴 말(sentence·status·brief·judgement)을 그대로 쓴다. */
 export type CriterionReach = {
   at: number; value: number; last: number; lastValue: number; place: string; when: string;
+  /** 마지막 값이 기준의 몇 %인지(서버가 반올림한 값). 카드·요약이 같은 수를 쓴다. */
+  share: number;
   /** 닿기까지: 시계열은 초, 진동은 측정 횟수. */
   offset: number;
   kind: CriterionKind; verdict: string | null; sentence: string; status: string; brief: string;
@@ -45,7 +47,7 @@ export function parseCriterionReach(raw: unknown): CriterionReach | null {
   const values: Record<string, string> = {};
   for (const [key, value] of Object.entries(shown)) values[text(key, 40)] = text(value, 200);
   return {
-    at: coordinate(told.at), value: finite(judged.value), last: coordinate(record(outlook.record).last), lastValue: finite(judged.last),
+    at: coordinate(told.at), value: finite(judged.value), last: coordinate(record(outlook.record).last), lastValue: finite(judged.last), share: finite(judged.share),
     place: told.place === null ? "" : text(told.place, 80), when: text(told.when, 80), offset: finite(told.offset), kind,
     verdict: judged.verdict === null ? null : text(judged.verdict, 40),
     sentence: text(judged.sentence), status: text(judged.status, 200), brief: text(judged.brief, 200),

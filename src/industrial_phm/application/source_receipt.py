@@ -54,15 +54,6 @@ class SourceReceiptEvidence:
             return None
         return (self.received_at - self.observed_at).total_seconds()
 
-    @property
-    def lag_unavailable_reason(self) -> str | None:
-        """Explain why lag cannot be computed without inventing timestamp semantics."""
-        if self.observed_at is None:
-            return "source observation time is unavailable"
-        if self.observed_at.utcoffset() is None:
-            return "source observation timezone is unavailable"
-        return None
-
 
 @dataclass(frozen=True, slots=True)
 class RegisteredOpcUaObservation:

@@ -2,10 +2,6 @@
 
 ## Local collector and concurrent history reads
 
-실제 loopback OPC UA server, 별도 collector process, history query client를 함께 실행하는 검증은
-`tests/contract/test_live_measurement_stack.py`가 소유합니다. Source restart/reconnect와 collector restart,
-durable epoch 증가, FILE/live provenance, Stop Collection과 동시 조회를 작은 synthetic input으로 검증합니다.
-
 DuckLake SQLite metadata의 attach/transaction이 겹치면 `database is locked`가 발생할 수 있어,
 adapter는 resolved catalog 경로의 `.phm.lock`을 connection 생성 전 획득하고 close 이후 해제합니다.
 대기 한도는 config의 `catalog_lock_timeout_seconds`(기본 10초)입니다. Timeout은 실패로 노출하고
@@ -74,7 +70,7 @@ v1은 다음을 주장하지 않습니다.
 | collector restart | `test_worker_process_restart_reserves_new_connection_epoch` | durable epoch baseline 복구, identity reuse 방지 |
 | history temporary failure | `tests/integration/test_history_writer.py::test_writer_keeps_stable_active_batch_when_history_fails` + reliability soak | active batch 미ACK 보존 후 동일 batch retry |
 | commit → ACK crash | `tests/contract/test_spool_ducklake_writer.py::test_writer_recovers_ducklake_commit_after_ack_crash_without_duplicate` | 기존 snapshot recover 후 duplicate 없이 ACK |
-| out-of-order / late / missing channel / future skew / unavailable timing | `tests/integration/test_window_coordinator.py::test_coordinator_rotates_windows_and_preserves_dispositions_across_rebuild` | timestamp overwrite 없이 disposition evidence 보존 |
+| out-of-order / late / missing channel / future skew / unavailable timing | `tests/integration/test_window_coordinator.py::test_coordinator_rotates_windows_and_preserves_dispositions_across_restart` | timestamp overwrite 없이 disposition evidence 보존 |
 | window buffer overflow | `test_coordinator_preserves_buffer_full_disposition` | BUFFER_FULL evidence 보존 |
 | finalized window restart | `tests/contract/test_window_coordinator_ducklake.py::test_ducklake_history_rebuilds_same_finalized_windows_after_restart` | durable raw history에서 동일 finalized window rebuild |
 | desired-state restart | `tests/integration/test_collection_control.py` | desired state는 durable, UI와 runtime owner 분리 |

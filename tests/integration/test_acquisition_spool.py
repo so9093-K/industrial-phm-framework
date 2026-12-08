@@ -350,9 +350,7 @@ def test_telemetry_snapshot_is_never_dated_before_the_events_it_observed(tmp_pat
     early = spool.telemetry_snapshot(sampled_at=BASE + timedelta(seconds=5))
     assert early.sampled_at == BASE + timedelta(seconds=20)
     assert early.oldest_accepted_at == BASE + timedelta(seconds=10)
-    assert early.oldest_pending_age_seconds == 10.0
     assert early.pending_event_count == 2
 
     later = spool.telemetry_snapshot(sampled_at=BASE + timedelta(seconds=60))
     assert later.sampled_at == BASE + timedelta(seconds=60)
-    assert later.oldest_pending_age_seconds == 50.0

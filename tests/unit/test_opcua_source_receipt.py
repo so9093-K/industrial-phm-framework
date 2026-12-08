@@ -186,7 +186,6 @@ def test_receive_registered_opcua_source_keeps_observation_time_unavailable_when
     assert received.observation.observed_at is None
     assert received.receipt.observed_at is None
     assert received.receipt.lag_seconds is None
-    assert received.receipt.lag_unavailable_reason == "source observation time is unavailable"
 
 
 def test_receive_registered_opcua_source_rejects_receipt_before_snapshot_completion(
