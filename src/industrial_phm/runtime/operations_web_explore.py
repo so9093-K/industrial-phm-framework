@@ -1363,6 +1363,9 @@ def _record_findings(
                             if key not in {"distance", "current_signal", "channel"}
                         },
                         **record_context(by_key[part(row["channel"])[0]]),
+                        # CSV 신호의 단위는 기록이 아니라 등록한 이름표에 있다.
+                        # 위에서 찾은 단위를 지킨다.
+                        "unit": row["unit"],
                     }
                     for row in companion_rows
                 ],

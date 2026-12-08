@@ -248,15 +248,13 @@ def reading(outlook: dict[str, Any], name: str) -> dict[str, Any] | None:
     }
 
 
-def reach_sentence(target: str, told: dict[str, Any], consequence: str = "") -> str:
+def reach_sentence(target: str, told: dict[str, Any]) -> str:
     """One reading as the outlook's first sentence: when ``target`` is reached."""
-    when, lead = told["when"], told["lead"]
+    when, lead = str(told["when"]), str(told["lead"])
     if when == "이미 넘음":
         return "이미 " + target + "에 닿았습니다."
     if when.startswith("계산한 범위"):
         return lead + "예측 범위 안에서는 " + target + "에 닿지 않습니다."
-    if consequence:
-        return lead + when + " " + target + "를 넘어 " + consequence + "."
     return lead + when + " " + target + "에 닿습니다."
 
 
@@ -274,7 +272,8 @@ def criterion_applies(outlook: dict[str, Any], kind: CriterionKind) -> bool:
         return (
             outlook["kind"] == "history"
             and outlook.get("unit") == "A"
-            and bool(rated)
+            and isinstance(rated, int | float)
+            and rated > 0
             and float(conditions["management"]) == float(rated)
         )
     return outlook["kind"] == "acquisition" and str(outlook["series"]).endswith(".rms")
@@ -340,10 +339,12 @@ def judgement(outlook: dict[str, Any], kind: CriterionKind) -> dict[str, Any] | 
     values["견준 기준"] = name
     values["마지막 값"] = f"{measure(last, unit)} · 기준의 {share}%"
     if already:
-        values["기준 도달"] = "이미 넘음"
+        values["기준을 넘는 때"] = "이미 넘음"
     else:
         values["남은 여유"] = str(margin)
-        values["기준 도달"] = f"{told['lead'] or said['rising']}{told['when']} ({told['place']})"
+        values["기준을 넘는 때"] = (
+            f"{told['lead'] or said['rising']}{told['when']} ({told['place']})"
+        )
     question = (
         "계속 운전해도 되나요?"
         if kind == "rated"

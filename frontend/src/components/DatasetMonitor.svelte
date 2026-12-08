@@ -4,7 +4,7 @@
   import {assetOptionLabel, type Snapshot} from "../monitor";
   import {attention, focusChannel, investigationHref, monitorDatasets, readFleet, readFleetChanges, sharedSpan, groupChanges, untilAt,
     type FleetChange, type FleetGroup, type FleetRead, type MonitorDataset} from "../fleet-observation";
-  import {ongoing} from "../fleet-observation";
+  import {ongoing, visibleSeries} from "../fleet-observation";
   import {criterionReach, type ScreenJudgement} from "../criterion-reach";
   import {monitorUrgency, type ReachFact, type Urgency} from "../monitor-urgency";
   import {quantityName} from "../change-story";
@@ -196,7 +196,10 @@
       const card = cards[asset.assetId], read = card?.read, group = read?.group ?? null;
       if (!read || card?.error) continue;
       const ask = reachAsk(asset.assetId), held = facts[asset.assetId];
-      const focus = group?.series.find(row => row.key === group.focus) ?? group?.series[0];
+      // 재생 중에는 '변화 없음' 판정과 같은 시점(재생 위치)의 값으로 정격과 견준다.
+      const until = group && replay(card) ? untilOf(card!) : null;
+      const series = group && until !== null ? visibleSeries(group, until) : group?.series;
+      const focus = series?.find(row => row.key === group!.focus) ?? series?.[0];
       out.set(asset.assetId, monitorUrgency({group, lead: changes.get(asset.assetId)?.change ?? null, all: replay(card!) ? [] : read.allChanges ?? read.changes,
         fact: ask && held?.key === ask.key ? held.fact : null, rated: read.nameplate?.ratedCurrentA ?? null,
         last: focus?.points.at(-1)?.value ?? null, name: shortChange}));
@@ -499,10 +502,12 @@
         {@const change = changes.get(asset.assetId)?.change}
         {@const urgency = urgencies.get(asset.assetId)}
         {@const card = cards[asset.assetId]}
+        {@const at = card?.read?.group && replay(card) ? untilOf(card) : null}
         <button type="button" aria-pressed={shown?.asset.assetId === asset.assetId} onclick={() => pickAsset(asset.assetId)}>
           <span class="asset-title"><AssetName label={assetOptionLabel(assets,asset.assetId)}/></span>
           <span class="asset-change">{#if urgency}<i class={urgency.tone}></i>{urgency.short ?? urgency.text}{#if urgency.detail}<span class="asset-detail">{urgency.detail}</span>{/if}{:else if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
-          {#if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
+          {#if at !== null && card?.read?.group}<small>{card.read.group.axis === "time" ? yearText(at) + " " + clockText(at) : "마지막 측정 " + at + "회"}</small>
+          {:else if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
           {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
         </button>
       {/each}

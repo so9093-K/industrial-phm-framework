@@ -445,7 +445,7 @@ def prepare_web_explanation(
             raise ValueError("analysis view is required for results")
         screen = screen_view(workspace, context)
         if judgement is not None:
-            # 사용자가 보고 있는 판단(기준·남은 여유·닿는 때·교체 권장): 특이사항 바로 뒤에 둔다.
+            # 사용자가 보고 있는 판단(기준·남은 여유·넘는 때·교체 권장): 특이사항 바로 뒤에 둔다.
             shown = _shown_values(str(judgement))
             screen = {
                 key: value

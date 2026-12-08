@@ -243,3 +243,55 @@ def test_csv_confirms_one_current_without_assigning_an_invented_phase(tmp_path: 
                 "channel_labels": [{"channel_id": "phase-R", "label": "전류", "unit": "V"}],
             },
         )
+
+
+def test_signals_that_moved_with_a_csv_change_keep_their_registered_units(
+    tmp_path: Path,
+) -> None:
+    from industrial_phm.runtime.operations_web_explore import record_findings
+
+    workspace = OperationsWorkspace(tmp_path / "csv-units")
+    initialize_operations_workspace(workspace)
+    inputs = workspace.root / "inputs"
+    inputs.mkdir()
+    start = datetime(2026, 11, 2, tzinfo=UTC)
+    rows = ["timestamp,온도,R상전류,S상전류"]
+    for index in range(300):
+        rise = max(0, index - 200)
+        wobble = (index % 5) * 0.1
+        rows.append(
+            f"{(start + timedelta(minutes=index)).isoformat()},"
+            f"{35 + wobble + rise * 0.05:.2f},{40 + wobble + rise * 0.2:.2f},"
+            f"{41 + wobble + rise * 0.2:.2f}"
+        )
+    (inputs / "pump.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    register_workspace_csv_source(
+        workspace.root,
+        {
+            "source_id": "pump",
+            "name": "pump.csv",
+            "asset_id": "1호 펌프",
+            "measurement_point_id": "",
+            "file_path": "inputs/pump.csv",
+            "channel_columns": ["온도", "R상전류", "S상전류"],
+            "timestamp_column": "timestamp",
+            "channel_labels": [
+                {"channel_id": "온도", "label": "온도", "unit": "°C"},
+                {"channel_id": "R상전류", "label": "R상전류", "unit": "A"},
+                {"channel_id": "S상전류", "label": "S상전류", "unit": "A"},
+            ],
+        },
+    )
+    change_web_source_control(
+        workspace.root, "lifecycle", {"source_id": "pump", "target_state": "active"}
+    )
+    receive_workspace_file_source(workspace.root, {"source_id": "pump"})
+    jobs = FileHistoryJobs(workspace.root)
+    jobs.start({"source_id": "pump"})
+    jobs.close()
+    declared = {"온도": "°C", "R상전류": "A", "S상전류": "A"}
+    intervals = record_findings(workspace, "1호 펌프")["intervals"]
+    moved = [row for change in intervals for row in change["related"]]
+    assert moved
+    # 요약의 '동반 변화 신호'가 'S상전류 42.8 → 54.9'처럼 단위 없이 보였다.
+    assert {(row["channel"], row["unit"]) for row in moved} <= set(declared.items())

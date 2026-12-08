@@ -3,6 +3,46 @@
 `data/`는 연구와 개발 중 사용하는 **로컬 데이터 작업 공간**입니다. 원본 데이터셋과 파생 데이터는 Git에
 commit하지 않으며, repository clone만으로 함께 배포되지 않습니다.
 
+## README 예시 두 기록 준비
+
+README의 베어링 1-1과 공기압축기 5650은 아래 파일을 이 폴더에 두면 웹에서 바로 가져올 수 있습니다.
+
+| 기록 | 받을 것 | 둘 곳 | 크기 |
+| --- | --- | --- | --- |
+| 베어링 1-1 | XJTU-SY 전체(베어링 15개) | `interim/xjtu-sy/XJTU-SY_Bearing_Datasets/`(압축 해제) | 원본 약 4.2 GB, 해제 약 11 GB |
+| 공기압축기 5650 | AI-Hub 239 공기압축기 학습용 원천 | `raw/aihub/239/archives/training/raw/3.공기압축기.zip` | 약 445 MB |
+| 〃 정격 | AI-Hub 239 공기압축기 검증용 라벨(명판) | `raw/aihub/239/archives/validation/label/3.공기압축기.zip` | 약 303 MB |
+
+- 베어링 1-1을 처음 가져올 때 나머지 베어링으로 이상 탐지 모델을 준비하므로 XJTU-SY는 전체가 필요합니다.
+- 검증용 라벨에는 설비 명판(정격 용량·전압)이 있습니다. 없으면 5650을 가져와도 정격 전류(약 300 A)를 몰라
+  '정격의 86%'와 정격을 넘는 때가 나오지 않습니다.
+
+**1. XJTU-SY** · 공식 Google Drive에서 받아 첫 번째 part로 한 번 풉니다. 자세한 내용은 [XJTU-SY](#xjtu-sy)를 봅니다.
+
+```bash
+mkdir -p data/raw/xjtu-sy data/interim/xjtu-sy
+uvx --from gdown==6.2.0 gdown --folder 1_ycmG46PARiykt82ShfnFfyQsaXv3_VK --continue -O data/raw/xjtu-sy
+brew install unar  # Linux는 multipart RAR를 푸는 도구(예: unar 패키지)
+unar -o data/interim/xjtu-sy data/raw/xjtu-sy/Data/XJTU-SY_Bearing_Datasets.part01.rar
+```
+
+**2. AI-Hub 239** · AI-Hub 계정으로 [데이터셋 239](https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=239)
+이용 승인을 받고 API 키를 발급받습니다. [AI-Hub Shell](https://www.aihub.or.kr/devsport/apishell/list.do)의
+`aihubshell`을 `PATH` 또는 `~/aihubshell`에 둡니다. macOS 기본 Bash에서는 한글 파일 이름 문제로 빈 파일이
+받아질 수 있습니다([우회 방법](../tools/aihub/README.md#observed-macos-vendor-shell-issue)).
+
+```bash
+cp .env.example .env  # AIHUB_APIKEY에 발급받은 키를 넣습니다
+python3 -m tools.aihub.cli download 239 --preset air-compressor
+python3 -m tools.aihub.cli download 239 --preset air-compressor-validation-label
+```
+
+**3. 웹에서 가져오기** · `make up` 뒤 **데이터 연결 › 공개 실측 데이터**에서 설비 이름이나 번호로 찾아
+**가져오기**를 누릅니다. 한 번에 한 기록씩 가져옵니다.
+
+- `5650` · 같은 번호가 학습용과 검증용으로 두 줄 보입니다. README 예시는 **학습용**입니다(약 2분).
+- `1-1` · 베어링 1-1(처음에는 모델 준비를 포함해 약 3분).
+
 ## 디렉터리 역할
 
 ```text
