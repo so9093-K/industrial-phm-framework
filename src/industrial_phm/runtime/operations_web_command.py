@@ -45,7 +45,6 @@ _LONG_ROUTES = frozenset(
         "/api/v1/explore/change-reviews/confirm",
         "/api/v1/phm/explanations/request",
         "/api/v1/outlook/captures/confirm",
-        "/api/v1/outlook/briefings/request",
     }
 )
 

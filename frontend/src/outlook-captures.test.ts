@@ -7,9 +7,9 @@ import {
 import type {Projection} from "./projections.ts";
 import type {AcquisitionProjection} from "./acquisition-outlook.ts";
 import type {CapturedOutlook, OutlookFacts} from "./outlook-captures.ts";
-import type {BriefingProjection} from "./outlook-briefings.ts";
+import type {OutlookProjection} from "./outlook-version.ts";
 /** A projection the user is looking at, in the comparable shape the server's recompute returns. */
-function factsOf(projection:BriefingProjection):OutlookFacts{
+function factsOf(projection:OutlookProjection):OutlookFacts{
   const acquisition="featureId" in projection;
   return {assetId:projection.assetId,kind:acquisition?"acquisition":"history",
     series:acquisition?projection.featureId:projection.channel,sourceId:projection.sourceId,
@@ -21,7 +21,7 @@ function factsOf(projection:BriefingProjection):OutlookFacts{
     scenarios:projection.scenarios,measurementVersion:projection.measurementVersion,
     dataVersion:projection.dataVersion,sentences:[]};
 }
-const compare=(saved:CapturedOutlook,current:BriefingProjection)=>compareReobservation(saved,factsOf(current));
+const compare=(saved:CapturedOutlook,current:OutlookProjection)=>compareReobservation(saved,factsOf(current));
 
 const measured="a".repeat(64),evidence="b".repeat(64);
 const settings={changepointPriorScale:0.05,changepointRange:0.8,trainingPoints:null,seasonality:"off" as const};

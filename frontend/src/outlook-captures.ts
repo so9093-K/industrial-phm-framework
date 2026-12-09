@@ -2,7 +2,7 @@ import {clockText} from "./date-format.ts";
 /** Explicitly captured outlooks and their exact human-review subject (ADR-0029).
  * The supervisor recomputes and stores every number. The browser only names the
  * selection it showed, so a saved record is never a copy of rendered values. */
-import {assertCurrentVersion,type BriefingProjection} from "./outlook-briefings.ts";
+import {assertCurrentVersion,type OutlookProjection} from "./outlook-version.ts";
 import {parseOutlookSettings,type Conditions,type OutlookSettings,type Reach,type Scenario} from "./projections.ts";
 import type {AcquisitionProjection,TimeBasis} from "./acquisition-outlook.ts";
 import {
@@ -42,7 +42,7 @@ const CAPTURE_ID=/^outlook-capture-[0-9a-f]{64}$/;
 const VERSION=/^[0-9a-f]{64}$/;
 const RECHECKS:readonly SourceRecheck[]=["same_measurement_projection","changed","different_source","unavailable"];
 const STATES=["already","expected","possible","beyond","not-reached"];
-const isAcquisition=(p:BriefingProjection):p is AcquisitionProjection=>"featureId" in p;
+const isAcquisition=(p:OutlookProjection):p is AcquisitionProjection=>"featureId" in p;
 
 function invalid(what:string):never{
   throw new Error("검토 요청한 전망의 "+what+" 형식이 올바르지 않습니다.");
@@ -225,7 +225,7 @@ export function parseCapturePage(raw:unknown,assetId:string,captureId:string|nul
 }
 
 /** Names exactly the projection the user saw; the server echoes nothing numerical back. */
-export function capturePayload(projection:BriefingProjection):Record<string,string>{
+export function capturePayload(projection:OutlookProjection):Record<string,string>{
   const settings=projection.outlookSettings;
   if(!VERSION.test(projection.measurementVersion)||!VERSION.test(projection.dataVersion)||!settings)
     throw new CaptureRejected("검토를 요청할 결과의 데이터 버전이나 계산 설정을 확인할 수 없습니다.");
@@ -288,7 +288,7 @@ export async function readCaptures(
 }
 
 /** Match the canonical inputs of a saved capture, not the drawn forecast horizon or floats. */
-export function matchesProjection(saved:CapturedOutlook,projection:BriefingProjection):boolean{
+export function matchesProjection(saved:CapturedOutlook,projection:OutlookProjection):boolean{
   const acquisition=isAcquisition(projection);
   const sameRecord=acquisition||saved.recordKey===projection.recordKey
     ||(!saved.recordKey&&projection.sourcePointRecords===1&&(saved.unit??null)===projection.unit);
@@ -310,7 +310,7 @@ export function matchesProjection(saved:CapturedOutlook,projection:BriefingProje
 }
 
 /** Search every page before declaring a result unreviewed; a read failure stays a failure. */
-export async function readProjectionCapture(projection:BriefingProjection,signal:AbortSignal):Promise<Capture|null>{
+export async function readProjectionCapture(projection:OutlookProjection,signal:AbortSignal):Promise<Capture|null>{
   let before:string|null=null;
   const seen=new Set<string>();
   do{
@@ -327,7 +327,7 @@ export async function readProjectionCapture(projection:BriefingProjection,signal
 }
 
 /** Re-verify, then ask the supervisor to recompute and persist. Returns the capture ID. */
-export async function confirmCapture(projection:BriefingProjection,signal:AbortSignal):Promise<string>{
+export async function confirmCapture(projection:OutlookProjection,signal:AbortSignal):Promise<string>{
   const payload=capturePayload(projection);
   await assertCurrentVersion(projection,signal);
   const result=await postReviewWrite("/api/v1/outlook/captures/confirm",payload,signal,refuseCapture);

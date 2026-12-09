@@ -27,6 +27,7 @@ from industrial_phm.runtime.operations_web_change_context import (
     analysis_descriptions,
     asset_label,
     change_analyses,
+    measurement_time,
     mentioned_analysis,
     screen_view,
     selected_change,
@@ -462,7 +463,11 @@ def prepare_web_explanation(
             context["analysis_scope"] = screen["특이사항"]["언제"]
         else:
             change = context["vibration_change"]
-            context["analysis_scope"] = f"{change['from']}~{change['to']}번째 측정"
+            period = context.get("vibration_period")
+            context["analysis_scope"] = (
+                f"{measurement_time(change['from'], period)} ~ "
+                f"{measurement_time(change['to'], period)}"
+            )
         if "그래프에서 짚은 곳" in screen:
             # 대화에 '어디를 짚고 물었는지'를 함께 보인다.
             context["pointed"] = screen["그래프에서 짚은 곳"]["때"]

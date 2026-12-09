@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {briefingSelection,verifyOutlookVersion,parseBriefings,BriefingEvidenceChanged} from "./outlook-briefings.ts";
+import {outlookSelection,verifyOutlookVersion,OutlookEvidenceChanged} from "./outlook-version.ts";
 import type {Projection} from "./projections.ts";
 import type {AcquisitionProjection} from "./acquisition-outlook.ts";
 const version="a".repeat(64);
@@ -19,23 +19,15 @@ const serverOutlook=()=>({
   conditions:{direction:"upper",management:12,end:null},
   settings:{changepoint_prior_scale:0.05,changepoint_range:0.9,training_points:null,seasonality:"auto"},
 });
-const selection=briefingSelection(projection);
-function response(){
-  return {schema_version:1,selection,briefings:[{
-    id:"briefing-a",status:"complete",question:"어떤 변화?",model:"local-model",
-    requested_at:"2026-10-16T00:01:00Z",finished_at:"2026-10-16T00:01:02Z",
-    answer:{summary:"측정 흐름을 비교합니다.",points:[{text:"변화가 있었습니다.",evidence:["change"]}],
-      evidence:{change:{label:"변화",text:"측정된 변화 근거"}},checks:{source:"computed"}},
-  }]};
-}
-test("canonical briefing identity includes selected conditions and independent AI version",()=>{
+const selection=outlookSelection(projection);
+test("an outlook's identity includes the selected conditions and the data version",()=>{
   assert.equal(selection,
     "asset_id=pump-1&changepoint_prior_scale=0.05&changepoint_range=0.9"+
     "&data_version="+version+"&direction=upper&kind=history"+
     "&management_limit=12&seasonality=auto&series=R");
-  assert.notEqual(briefingSelection({...projection,dataVersion:"b".repeat(64)}),selection);
-  assert.notEqual(briefingSelection({...projection,conditions:{...projection.conditions,end:30}}),selection);
-  assert.throws(()=>briefingSelection({...projection,dataVersion:"stale"}),/조건을 확인할 수 없습니다/);
+  assert.notEqual(outlookSelection({...projection,dataVersion:"b".repeat(64)}),selection);
+  assert.notEqual(outlookSelection({...projection,conditions:{...projection.conditions,end:30}}),selection);
+  assert.throws(()=>outlookSelection({...projection,dataVersion:"stale"}),/조건을 확인할 수 없습니다/);
 });
 test("server measurement/data versions and source/point must still match after refresh",()=>{
   assert.doesNotThrow(()=>verifyOutlookVersion(serverOutlook(),projection));
@@ -48,41 +40,8 @@ test("server measurement/data versions and source/point must still match after r
   ];
   for(const patch of cases)
     assert.throws(()=>verifyOutlookVersion({...serverOutlook(),...patch},projection),
-      BriefingEvidenceChanged);
+      OutlookEvidenceChanged);
 });
-test("the server echoes the exact selection before a stored answer can be displayed",()=>{
-  const result=parseBriefings(response(),selection);
-  assert.equal(result[0].answer?.source,"computed");
-  assert.equal(result[0].answer?.evidence.change.label,"변화");
-  assert.throws(()=>parseBriefings({...response(),selection:"old-query"},selection),
-    BriefingEvidenceChanged);
-  assert.throws(()=>parseBriefings({...response(),briefings:Array(6).fill(response().briefings[0])},
-    selection),BriefingEvidenceChanged);
-});
-test("without a model the whole computed fact is shown, however long, as the server wrote it",()=>{
-  // A real computed management fact lists every reading of the limit (about 500 characters).
-  const fact="관리 상한 2까지: "+"현재 설정 32.3분 뒤 도달 예상 (빠르면 0초, 늦으면 3.6시간); ".repeat(12);
-  const long=response();
-  long.briefings[0].answer.points=[{text:fact,evidence:["change"]}];
-  long.briefings[0].answer.summary="요약 ".repeat(300);
-  const [briefing]=parseBriefings(long,selection);
-  assert.equal(briefing.answer?.points[0].text,fact);
-});
-test("an AI point without the cited server fact must not be shown",()=>{
-  const changed=response();
-  changed.briefings[0].answer.points[0].evidence=["invented"];
-  assert.throws(()=>parseBriefings(changed,selection),/없는 계산 사실/);
-});
-test("stored pending/failed states never masquerade as completed explanations",()=>{
-  const raw=response();
-  const pending={...raw.briefings[0],id:"briefing-b",status:"pending",answer:null,finished_at:null};
-  assert.equal(parseBriefings({...raw,briefings:[pending]},selection)[0].answer,null);
-  assert.throws(()=>parseBriefings({...raw,briefings:[{...pending,status:"complete"}]},selection),
-    /내용이 없습니다/);
-  assert.throws(()=>parseBriefings({...raw,briefings:[{...pending,answer:raw.briefings[0].answer}]},
-    selection),/만드는 중인/);
-});
-
 const acquired:AcquisitionProjection={
   assetId:"bearing-a",sourceId:"wave-a",bindingId:"binding-a",featureId:"feature.rms",
   measurementVersion:"c".repeat(64),dataVersion:"d".repeat(64),timeBasis:"recorded",
@@ -105,22 +64,22 @@ const acquiredOutlook=()=>({
   settings:{changepoint_prior_scale:0.05,changepoint_range:0.9,
     training_points:null,seasonality:"off"},
 });
-test("acquisition briefing identity includes source, binding, measurement, axis and exact spacing",()=>{
-  const identity=briefingSelection(acquired);
+test("an acquisition outlook's identity includes source, binding, measurement, axis and exact spacing",()=>{
+  const identity=outlookSelection(acquired);
   assert.ok(identity.includes("kind=acquisition"));
   assert.ok(identity.includes("binding_id=binding-a"));
   assert.ok(identity.includes("measurement_version="+acquired.measurementVersion));
   assert.ok(identity.includes("time_basis=recorded"));
   assert.ok(identity.includes("recorded_period_seconds=60"));
-  assert.notEqual(briefingSelection({...acquired,bindingId:"binding-b"}),identity);
-  assert.notEqual(briefingSelection({...acquired,timeBasis:"ordinal",
+  assert.notEqual(outlookSelection({...acquired,bindingId:"binding-b"}),identity);
+  assert.notEqual(outlookSelection({...acquired,timeBasis:"ordinal",
     recordedPeriod:null,effectivePeriod:1}),identity);
-  assert.notEqual(briefingSelection({...acquired,timeBasis:"assumed",
+  assert.notEqual(outlookSelection({...acquired,timeBasis:"assumed",
     assumedPeriod:120,effectivePeriod:120}),identity);
-  assert.notEqual(briefingSelection({...acquired,outlookSettings:{...acquired.outlookSettings,
+  assert.notEqual(outlookSelection({...acquired,outlookSettings:{...acquired.outlookSettings,
     changepointPriorScale:0.2}}),identity);
 });
-test("acquisition briefing rejects changed binding, series, time basis and stale anomaly facts",()=>{
+test("an acquisition outlook rejects changed binding, series, time basis and stale anomaly facts",()=>{
   assert.doesNotThrow(()=>verifyOutlookVersion(acquiredOutlook(),acquired));
   const bad=[
     {binding_id:"binding-b"},{source_id:"new-wave"},{data_version:"e".repeat(64)},
@@ -131,11 +90,5 @@ test("acquisition briefing rejects changed binding, series, time basis and stale
   ];
   for(const patch of bad)
     assert.throws(()=>verifyOutlookVersion({...acquiredOutlook(),...patch},acquired),
-      BriefingEvidenceChanged);
-});
-test("an acquisition briefing query must contain the exact echoed selection",()=>{
-  const expected=briefingSelection(acquired);
-  assert.deepEqual(parseBriefings({schema_version:1,selection:expected,briefings:[]},expected),[]);
-  assert.throws(()=>parseBriefings({schema_version:1,selection:expected+"&binding_id=other",
-    briefings:[]},expected),BriefingEvidenceChanged);
+      OutlookEvidenceChanged);
 });

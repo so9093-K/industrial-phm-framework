@@ -29,6 +29,7 @@ test("the screen a question is asked on names what the server reads with it", ()
   assert.equal(analysisView("change", "spectrum"), "spectrum");
   assert.equal(analysisView("change", null), "compare");
   assert.equal(analysisView("anomaly", "model"), "anomaly");
+  assert.equal(analysisView("outlook", null), "outlook");
   assert.equal(analysisView("summary", null), null);
 });
 

@@ -103,6 +103,11 @@ def test_stored_history_reports_its_change_and_margin_to_both_conditions(tmp_pat
                 "/api/v1/outlook", **query, management_limit="16", criterion=criterion
             )
             assert rejected == 400
+        # 기준의 근거는 교체 검토 기준과 맞을 때만 받는다(최대값에 배수를 곱하면 기준값).
+        half = {"review_highest": "1.6"}
+        for basis in (half | {"review_multiple": "10"}, half):
+            rejected, _ = get("/api/v1/outlook", **query, management_limit="16", **basis)
+            assert rejected == 400
         assert body["meaning"] == "remaining-margin-to-user-conditions-not-a-diagnosis"
         assert str(tmp_path) not in json.dumps(body)
 
@@ -229,8 +234,6 @@ def test_acquisitions_report_margins_in_acquisitions_with_the_anomaly_model(
         description = " ".join(body["sentences"])
         assert "%가 비교 범위 밖" in description
         assert "계속 벗어나" not in description
-        assert "%가 비교 범위 밖" in body["facts"]["departure"]
-        assert "계속 벗어나" not in body["facts"]["departure"]
         linear = body["scenarios"][-1]["limits"]
         # From 2.17 at #64, 0.067 an acquisition: 2.4 is 4 acquisitions on, 3.0 is 13.
         assert linear["management"] == {
@@ -246,14 +249,11 @@ def test_acquisitions_report_margins_in_acquisitions_with_the_anomaly_model(
         assert model["first_exceeding"]["position"] == 62
         assert model["recent"] == {"results": 10, "exceeding": 3}
         assert model["interval_count"] == 1 and model["intervals"][0]["open"] is True
-        # Both models on this input reach the briefing, the one with the most results first.
+        # Both models on this input are kept, the one with the most results first.
         assert [m["binding_id"] for m in body["anomaly_models"]] == ["anomaly-a", "anomaly-b"]
         assert body["anomaly_models"][0] == model
-        assert body["facts"]["model"].count(" · 최근 10개 중 ") == 2
         # With conditions to reach, the latest stretch is hidden and predicted from the rest.
         assert body["check"]["points"] >= 5 and 0 <= body["check"]["inside_interval"] <= 1
-        assert body["facts"]["check"].startswith("기록의 마지막 ")
-        assert body["facts"]["next"].startswith("다음 측정에서 값이 기준에 다가가는지 확인")
         original_version = body["data_version"]
         # A long history is sampled by analyzed_between: tail and first crossing must
         # instead use exact database queries, including analyzed results past 2,000.
@@ -314,6 +314,6 @@ def test_acquisitions_report_margins_in_acquisitions_with_the_anomaly_model(
             series="feature.Horizontal_vibration_signals.rms",
         )
         assert status == 200 and unmatched["anomaly_model"] is None
-        assert unmatched["anomaly_models"] == [] and "model" not in unmatched["facts"]
+        assert unmatched["anomaly_models"] == []
     finally:
         stop()

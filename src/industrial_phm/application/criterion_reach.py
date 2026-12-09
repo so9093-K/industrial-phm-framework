@@ -14,7 +14,8 @@ from typing import Any, Literal
 
 KST = timezone(timedelta(hours=9))
 _WEEKDAYS = "월화수목금토일"
-_KILO = frozenset({"W", "var", "VA", "Wh"})
+# 화면처럼 1,000을 넘으면 k를 붙여 적는 단위(7,960 W → 7.96 kW).
+KILO = frozenset({"W", "var", "VA", "Wh"})
 
 CriterionKind = Literal["rated", "review"]
 # 교체 검토 기준을 이미 넘었거나 최근 속도로 다음 이만큼의 측정 안에 넘으면 교체를 권장한다.
@@ -74,7 +75,7 @@ def significant(value: float, digits: int = 3) -> str:
 
 def measure(value: float, unit: str | None, digits: int = 3) -> str:
     """A measured value with its unit, as the screen's ``measure`` writes it ('7.27 g', '41 A')."""
-    if unit in _KILO and abs(value) >= 1000:
+    if unit in KILO and abs(value) >= 1000:
         value, unit = value / 1000, "k" + unit
     text = significant(value, digits)
     if not unit:
@@ -168,17 +169,39 @@ def _spread(outlook: dict[str, Any], name: str) -> str | None:
     return (low.removesuffix(low_unit) if low_unit == high_unit else low) + "~" + high[2:]
 
 
-def _pace(outlook: dict[str, Any]) -> str:
-    """The stretch the measured pace was read over: '최근 10분 속도가 이어지면 '."""
+def _window(outlook: dict[str, Any]) -> str:
+    """The stretch the measured pace was read over: '10분', '4일 15시간'."""
     indicator = outlook["degradation"]
     if outlook["axis"] == "acquisition":
         count, period = indicator["rate_points"], _period(outlook)
-        window = elapsed_text(count * period) if period is not None else f"{count}회"
+        return elapsed_text(count * period) if period is not None else f"{count}회"
+    recent = indicator["recent"]
+    first, last = (datetime.fromisoformat(recent[key]) for key in ("from", "to"))
+    # 전망 화면의 변화 속도 칸과 같은 말: 하루가 넘으면 '약 4.4일', 그보다 짧으면 '약 N시간'.
+    days = (last - first).total_seconds() / 86_400
+    if days >= 1:
+        return f"약 {math.floor(days * 10 + 0.5) / 10:g}일"
+    return f"약 {max(1, math.floor(days * 24 + 0.5))}시간"
+
+
+def _pace(outlook: dict[str, Any]) -> str:
+    """The pace a reach is read at, as its condition: '최근 10분 속도가 이어지면 '."""
+    return "최근 " + _window(outlook) + " 속도가 이어지면 "
+
+
+def pace_text(outlook: dict[str, Any]) -> str:
+    """How fast the record moved lately, as the outlook's rate rows say it.
+
+    '0.88 g 남음' means little alone; '1분에 +0.381 g' says how long it lasts.
+    """
+    rate = float(outlook["degradation"]["rate"])
+    if outlook["axis"] == "acquisition":
+        period = _period(outlook)
+        per, label = (rate * 60 / period, "1분에") if period is not None else (rate, "측정 1회에")
     else:
-        recent = indicator["recent"]
-        first, last = (datetime.fromisoformat(recent[key]) for key in ("from", "to"))
-        window = elapsed_text((last - first).total_seconds())
-    return "최근 " + window + " 속도가 이어지면 "
+        per, label = rate, {"day": "하루에", "hour": "1시간에"}[outlook["rate_unit"]]
+    sign = "+" if per > 0 else ""
+    return f"최근 {_window(outlook)} 동안 {label} {sign}{measure(per, outlook.get('unit'))}"
 
 
 def reading(outlook: dict[str, Any], name: str) -> dict[str, Any] | None:
@@ -279,12 +302,16 @@ def criterion_applies(outlook: dict[str, Any], kind: CriterionKind) -> bool:
     return outlook["kind"] == "acquisition" and str(outlook["series"]).endswith(".rms")
 
 
-def judgement(outlook: dict[str, Any], kind: CriterionKind) -> dict[str, Any] | None:
+def judgement(
+    outlook: dict[str, Any], kind: CriterionKind, basis: dict[str, float] | None = None
+) -> dict[str, Any] | None:
     """What reaching the criterion means, as the summary, the monitor and the AI say it.
 
     Args:
         outlook: A condition outlook with its ``reading`` already set.
         kind: ``"rated"`` (the rated current) or ``"review"`` (the replacement-review level).
+        basis: Where a replacement-review level came from: its comparison period's ``highest``
+            value and the ``multiple`` applied. The rated current's basis is on the nameplate.
 
     Returns:
         The criterion's ``name``, the ``last`` value and its ``share`` of the criterion, the
@@ -337,11 +364,21 @@ def judgement(outlook: dict[str, Any], kind: CriterionKind) -> dict[str, Any] | 
     if verdict:
         values["판단"] = verdict
     values["견준 기준"] = name
+    # 기준이 어디서 왔는지와 지금 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
+    plate = outlook.get("nameplate") or {}
+    if kind == "rated" and plate.get("rated_current_basis"):
+        values["기준의 근거"] = str(plate["rated_current_basis"])
+    elif kind == "review" and basis:
+        highest = measure(basis["highest"], unit)
+        values["기준의 근거"] = (
+            f"비교 기간 최대 {highest}의 {basis['multiple']:g}배로 정한 예시 기준"
+        )
     values["마지막 값"] = f"{measure(last, unit)} · 기준의 {share}%"
     if already:
         values["기준을 넘는 때"] = "이미 넘음"
     else:
         values["남은 여유"] = str(margin)
+        values["변화 속도"] = pace_text(outlook)
         values["기준을 넘는 때"] = (
             f"{told['lead'] or said['rising']}{told['when']} ({told['place']})"
         )

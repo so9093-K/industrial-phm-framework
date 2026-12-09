@@ -9,6 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from industrial_phm.application.condition_outlook import RECENT_MEASUREMENTS
+from industrial_phm.application.criterion_reach import KILO, elapsed_text, measure, significant
 from industrial_phm.application.phm_analysis import SqlitePhmAnalysisStore, StepState
 from industrial_phm.runtime.operations_web_vibration import acquisition_findings
 from industrial_phm.runtime.operations_workspace import OperationsWorkspace
@@ -171,6 +172,7 @@ VIEWS = {
     "electrical": "3상 전력",
     "signals": "실측 신호",
     "anomaly": "이상 점수",
+    "outlook": "전망",
 }
 # 대화에서 AI가 함께 여는 분석과 그 분석 화면.
 OPENS = {
@@ -188,13 +190,25 @@ def _value(number: float) -> float:
 
 
 def _text(number: float, unit: str | None, digits: int = 3) -> str:
-    """A value as the monitor card writes it: three significant digits ('5.78 g', '226 V').
+    """A value as the screen writes it ('5.78 g', '3.30 g', '7.96 kW').
 
-    The model repeats the digits it is given; four ('5.784g', '0.6231g') read unlike the card.
+    The model repeats the digits it is given: its own formatting gave '3.3 g' and '7,960 W' for
+    the screen's '3.30 g' and '7.96 kW'.
     """
-    value = float(f"{number:.{digits}g}")
-    text = f"{value:,.0f}" if abs(value) >= 1000 else f"{value:g}"
-    return text + (f" {unit}" if unit else "")
+    return measure(number, unit, digits)
+
+
+def _scale(unit: str | None, *values: float) -> tuple[float, str | None]:
+    """The divisor and unit a pair is written in: both in kW once either passes 1,000 W."""
+    if unit in KILO and max(abs(value) for value in values) >= 1000:
+        return 1000.0, "k" + unit
+    return 1.0, unit
+
+
+def _pair(before: float, after: float, unit: str | None) -> str:
+    """'7.96 → 14.2 kW': the unit once, after the second value, both in the same scale."""
+    factor, shown = _scale(unit, before, after)
+    return f"{significant(before / factor)} → {measure(after / factor, shown)}"
 
 
 def _reading(number: float, unit: str | None) -> str:
@@ -355,9 +369,10 @@ def _current_consequence(record: dict[str, Any], change: dict[str, Any]) -> dict
     return {
         "관측": f"{change['label']}의 마지막 실측 {_text(last, 'A')} · 추정 정격 약 {rated:g} A",
         "조건부 영향": "전류가 계속 올라 실제 정격을 넘는 상태가 지속되면 과부하로 이어질 수 있음",
+        # 화면에 없는 '보호 경보'를 할 일로 주었더니 답이 그것을 그대로 옮겼다.
         "조치 검토": (
-            "실제 정격 초과가 지속되거나 보호 경보가 발생하면 "
-            "해당 설비의 운전 절차에 따라 정지 여부를 검토"
+            "정격에 닿기 전에 전류가 늘어난 까닭(부하 증가)을 확인하고, "
+            "정격을 넘어 이어지면 운전 절차에 따라 정지 여부를 검토"
         ),
     }
 
@@ -380,6 +395,17 @@ def _vibration_consequence(
     }
 
 
+def measurement_time(position: int, period: float | None) -> str:
+    """A measurement of a vibration record as the screen says it: time since the record began.
+
+    The screen reads '1시간 15분부터'; the AI said '76번째 측정' for the same moment.
+    """
+    if not period:
+        return f"{position}번째 측정"
+    seconds = (position - 1) * period
+    return "기록 시작" if seconds <= 0 else elapsed_text(seconds)
+
+
 def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict[str, Any]:
     """What the person sees on the monitor for the selected change, in the screen's words.
 
@@ -400,9 +426,9 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
     unit = change.get("unit")
 
     def when(value: str | int) -> str:
-        # 화면의 말: 전력은 한국 시각, 진동은 몇 번째 측정.
+        # 화면의 말: 전력은 한국 시각, 진동은 기록 시작 후 지난 시간(간격을 모르면 몇 번째 측정).
         if not history:
-            return f"{value}번째 측정"
+            return measurement_time(int(value), context.get("vibration_period"))
         moment = datetime.fromisoformat(str(value)).astimezone(_KST)
         # 화면처럼 요일을 붙인다('10월 4일(일) 09:19'): 날짜만으로는 쉬는 날의 운전인지 모른다.
         return f"{moment.month}월 {moment.day}일({_WEEKDAYS[moment.weekday()]}) {moment:%H:%M}"
@@ -478,7 +504,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             level = operation["levels"][band - 1]
             unit_name = f" {operation['unit']}" if operation.get("unit") else ""
             compared += f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
-        card[compared] = f"{_text(before, None)} → {_text(after, unit)}"
+        card[compared] = _pair(before, after, unit)
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
             card["기록 끝의 값"] = (
                 f"{_text(axis['value'], unit)} (비교 기간 값의 약 {axis['ratio_label']})"
@@ -495,14 +521,12 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             share = round(100 * axis["value"] / limit["value"])
             review["기준과 견준 마지막 값"] = f"{_text(axis['value'], unit)} · 기준의 {share}%"
     if load := change.get("load"):
-        card[f"같은 기간 {load['label']}"] = (
-            f"{_text(load['reference'], None)} → {_text(load['current'], load['unit'])}"
-        )
+        card[f"같은 기간 {load['label']}"] = _pair(load["reference"], load["current"], load["unit"])
     if halves := change.get("halves"):
         first, second = (f"{half['change']:+.3g}" for half in halves)
         card["변화 구간 앞 절반 → 뒤 절반에 움직인 양"] = f"{first} → {second} {unit or ''}".strip()
     related = [
-        f"{row['label']} {_text(row['reference'], None)} → {_text(row['current'], row['unit'])}"
+        f"{row['label']} {_pair(row['reference'], row['current'], row['unit'])}"
         for row in change.get("related", [])
     ]
     phases: dict[str, tuple[Any, Any]] = {}
@@ -549,9 +573,11 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
             series = readings.get(row["key"], {})
             earlier, latest_value = series.get(earlier_at), series.get(last_at)
             if earlier is not None and latest_value is not None:
+                factor, shown = _scale(row["unit"], earlier, latest_value)
                 recent[row["label"]] = (
-                    f"{when(earlier_at)} {_text(earlier, None)} → {when(last_at)} "
-                    f"{_text(latest_value, row['unit'])}" + _times(earlier, latest_value, history)
+                    f"{when(earlier_at)} {significant(earlier / factor)} → {when(last_at)} "
+                    f"{measure(latest_value / factor, shown)}"
+                    + _times(earlier, latest_value, history)
                 )
     now: dict[str, str] = {}
     if history:
@@ -702,8 +728,9 @@ def _median_comparison(row: dict[str, Any]) -> str | None:
     a, b = row["periods"]["a"], row["periods"]["b"]
     if not a["quantiles"] or not b["quantiles"]:
         return None
-    before = _text(a["quantiles"][2], None)
-    after = _text(b["quantiles"][2], row["unit"])
+    factor, shown = _scale(row["unit"], a["quantiles"][2], b["quantiles"][2])
+    before = significant(a["quantiles"][2] / factor)
+    after = measure(b["quantiles"][2] / factor, shown)
     text = f"비교 기간 {before} → 변화 구간 {after}"
     if (outside := row["comparison"].get("b_outside_a_band")) is not None:
         text += f", 변화 구간 {b['usable_count']:,}회 중 {outside:,}회가 비교 범위 밖"

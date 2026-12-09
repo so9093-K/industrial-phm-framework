@@ -20,6 +20,7 @@ from industrial_phm.runtime.operations_web_change_context import (
     _current_consequence,
     _vibration_consequence,
     asset_label,
+    measurement_time,
     screen_view,
     selected_change,
 )
@@ -113,12 +114,15 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     assert card["신호"] == chosen["label"]
     assert card["기록에서 이어진 범위"] == "기록 끝까지 이어짐"
     count = chosen["to"] - chosen["from"] + 1
-    assert card["언제"] == f"{chosen['from']}번째 측정부터 {count}회 측정"
+    # 화면처럼 기록 시작 후 지난 시간으로 말한다('20분부터'), 몇 번째 측정이라고 하지 않는다.
+    start = measurement_time(chosen["from"], context["vibration_period"])
+    assert "번째" not in start and card["언제"] == f"{start}부터 {count}회 측정"
     assert card["기록 끝의 값"].endswith("배)")
     # 지금 값마다 그 축의 비교 기간 값 대비 배수를 붙인다:
     # 모델이 그래프 첫 점으로 배수를 계산하지 않게.
     now = screen["기록의 마지막 측정값"]
-    assert now[chosen["label"]].split(" · ")[0].endswith("g (30번째 측정)")
+    period = context["vibration_period"]
+    assert now[chosen["label"]].split(" · ")[0].endswith(f"g ({measurement_time(30, period)})")
     assert all(line.endswith("배") for line in now.values())
     if len(now) > 1:
         order = screen["마지막 측정의 비교 기간 대비 변화 폭 순서"]
@@ -134,7 +138,8 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     recent = screen["최근 10회 측정 동안"]
     assert set(recent) == set(chart)
     own = recent[chosen["label"]]
-    assert own.startswith("20번째 측정 ") and "→ 30번째 측정 " in own
+    assert own.startswith(measurement_time(20, period) + " ")
+    assert f"→ {measurement_time(30, period)} " in own
     # 출처나 '판정이 없다'는 말은 모델에 주지 않는다: 그 말을 답으로 옮겼다.
     assert "기록" not in screen and "화면의 특이사항" not in screen
     question = "문제 있어?"
@@ -177,7 +182,10 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     assert record["answer"] == {"summary": summary}
     assert "screen" not in record["context"]
     assert record["context"]["answer_view"] == "변화 조사"
-    assert record["context"]["analysis_scope"] == f"{chosen['from']}~{chosen['to']}번째 측정"
+    # 답 머리의 범위도 대화창 머리처럼 지난 시간으로('20분 ~ 29분').
+    assert record["context"]["analysis_scope"] == (
+        f"{measurement_time(chosen['from'], period)} ~ {measurement_time(chosen['to'], period)}"
+    )
     assert len(model.requests) == 1
     system, *turns = model.requests[0]
     assert json.loads(system["content"].rsplit("\n\n", 1)[1]) == {"screen": screen}
@@ -220,7 +228,7 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     fresh = runtime.request_phm_explanation(workspace.root, pointed)
     done = finished(fresh["explanation_id"])
     assert done["status"] == "complete"
-    assert done["context"]["pointed"] == f"{chosen['from']}번째 측정"
+    assert done["context"]["pointed"] == measurement_time(chosen["from"], period)
     sent = json.loads(model.requests[3][0]["content"].rsplit("\n\n", 1)[1])["screen"]
     assert next(iter(sent)) == "설비" and list(sent)[1] == "그래프에서 짚은 곳"
     assert sent["그래프에서 짚은 곳"]["변화 구간"] == "안"
@@ -362,7 +370,8 @@ def test_change_consequence_requires_a_matching_signal_and_continuing_rise() -> 
     assert "실제 정격을 넘는 상태가 지속되면 과부하" in action["조건부 영향"]
     # 화면이 이미 정격과 견준 값과 닿는 때를 보이므로, 정격을 다시 확인하라고 넘기지 않는다.
     assert "사용자 확인" not in action
-    assert "보호 경보" in action["조치 검토"] and "운전 절차" in action["조치 검토"]
+    # 할 일은 화면에 있는 것으로만: 늘어난 까닭부터 확인하고, 넘어 이어지면 운전 절차대로.
+    assert "보호 경보" not in action["조치 검토"] and "운전 절차" in action["조치 검토"]
     assert "300" not in action["조치 검토"]
     assert not _current_consequence(record, change | {"key": "different-source"})
     assert not _current_consequence(record, change | {"typical_value": 255})
@@ -424,7 +433,9 @@ def test_decision_questions_are_answered_from_the_judgement_on_screen(
     )
     prompt = model.requests[0][0]["content"]
     assert "첫 문장에서 이 판단으로 답한다" in prompt and "약 1.8일 뒤" in prompt
-    assert "보호 경보 발생 여부는 확인할 조건으로만" in prompt
+    assert "'조치 검토'를 할 일로 쓴다" in prompt
+    # 답은 첫 줄에 답, '- ' 근거, 마지막 줄에 할 일로 쓴다(화면이 목록으로 그린다).
+    assert "'- '로 시작하는 줄" in prompt
     # 화면이 보인 정격·닿는 때를 두고 제품 정보표를 다시 확인하라고 넘기지 않는다.
     assert "제품 정보표" not in prompt and "도달 예상 시점으로 정지 여부를 판단하지" not in prompt
 

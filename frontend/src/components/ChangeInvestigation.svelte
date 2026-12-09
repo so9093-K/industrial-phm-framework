@@ -6,10 +6,11 @@
   import type {ScreenJudgement} from "../criterion-reach";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
+  import AnswerBody from "./AnswerBody.svelte";
   import {changeAnalyses, type EvidenceFocus} from "../change-evidence";
   import {investigationOriginUrl} from "../routes";
   import type {PlaybackScope} from "../record-playback";
-  import {readPermission} from "../outlook-briefings";
+  import {readPermission} from "../session";
   import {OutcomeUnknown} from "../writes";
   import {keepQuestionDraft,questionDraft} from "../question-drafts";
   import ChangeLoadComparison from "./ChangeLoadComparison.svelte";
@@ -152,7 +153,7 @@
       <div class="ai"><span class="avatar" aria-hidden="true">AI</span><div class="body">
         {#if row.status==="complete"&&row.answer}
           {#if row.answerView || viewTitle}<p class="answer-scope">{row.answerView ?? "이전 답변"}{row.answerScope ? " · "+row.answerScope : ""}</p>{/if}
-          <p class="answer">{#each answerParts(row.answer.summary) as part,at(at)}{#if part.emphasis}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</p>
+          <AnswerBody text={row.answer.summary}/>
         {/if}
         {#if row.comparison}
           {#if onComparison && row.comparison === visibleComparison}
@@ -206,8 +207,6 @@
   .ai{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
   .avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--color-action);color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em}
   .body{display:grid;gap:8px;min-width:0;padding-top:2px}
-  .answer{line-height:1.7;white-space:pre-wrap;color:var(--color-ink)}
-  .answer b{font-weight:700;font-variant-numeric:tabular-nums}
   .typing{display:flex;align-items:center;gap:4px;color:var(--color-ink-muted);font-size:var(--font-label);min-height:24px}
   .typing i{width:5px;height:5px;border-radius:50%;background:var(--color-ink-muted);animation:blink 1.2s infinite ease-in-out}
   .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}.typing span{margin-left:6px}

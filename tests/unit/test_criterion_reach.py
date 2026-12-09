@@ -32,7 +32,7 @@ def _bearing(**changes: Any) -> dict[str, Any]:
         "time_basis": "recorded",
         "period_seconds": 60.0,
         "record": {"first": 1, "last": 123, "points": 123},
-        "degradation": {"latest": 7.268278, "rate_points": 10, "recent": {}},
+        "degradation": {"latest": 7.268278, "rate": 0.381, "rate_points": 10, "recent": {}},
         "conditions": {"direction": "upper", "management": 8.15, "end": None},
         "check": {"mean_absolute_error": 1.366, "naive_mean_absolute_error": 0.712},
         "scenarios": [
@@ -58,8 +58,10 @@ def _compressor(**changes: Any) -> dict[str, Any]:
             "last": "2021-02-03T14:59:56+00:00",
             "points": 1000,
         },
+        "rate_unit": "day",
         "degradation": {
             "latest": 258.71875,
+            "rate": 25.291,
             "rate_points": 200,
             "recent": {"from": "2021-01-30T00:00:00+00:00", "to": "2021-02-03T14:59:56+00:00"},
         },
@@ -71,14 +73,19 @@ def _compressor(**changes: Any) -> dict[str, Any]:
             {"id": "responsive", "limits": {"management": _reach("expected", 237360)}},
             {"id": "linear", "limits": {"management": _reach("expected", 141027.8)}},
         ],
-        "nameplate": {"rated_current_a": 300},
+        "nameplate": {
+            "rated_current_a": 300,
+            "rated_current_basis": "정격 152 kW·380 V에서 역률 0.85·효율 0.9로 어림",
+        },
     }
     return {**outlook, **changes}
 
 
-def _judged(outlook: dict[str, Any], kind: str) -> dict[str, Any] | None:
+def _judged(
+    outlook: dict[str, Any], kind: str, basis: dict[str, float] | None = None
+) -> dict[str, Any] | None:
     outlook["reading"] = {name: reading(outlook, name) for name in ("management", "end")}
-    return judgement(outlook, kind)  # type: ignore[arg-type]
+    return judgement(outlook, kind, basis)  # type: ignore[arg-type]
 
 
 def test_a_forecast_that_misses_the_record_is_read_at_the_measured_pace() -> None:
@@ -100,7 +107,7 @@ def test_a_forecast_that_misses_the_record_is_read_at_the_measured_pace() -> Non
 
 
 def test_the_bearing_judgement_recommends_replacement_within_ten_measurements() -> None:
-    judged = _judged(_bearing(), "review")
+    judged = _judged(_bearing(), "review", {"highest": 0.815, "multiple": 10})
     assert judged is not None
     assert judged["sentence"] == (
         "최근 10분 속도가 이어지면 약 3분 뒤인 2시간 5분쯤 교체 검토 기준 8.15 g를 넘어 "
@@ -114,8 +121,11 @@ def test_the_bearing_judgement_recommends_replacement_within_ten_measurements() 
     assert judged["values"] == {
         "판단": "교체 권장",
         "견준 기준": "교체 검토 기준 8.15 g",
+        # 근거와 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
+        "기준의 근거": "비교 기간 최대 0.815 g의 10배로 정한 예시 기준",
         "마지막 값": "7.27 g · 기준의 89%",
         "남은 여유": "0.88 g",
+        "변화 속도": "최근 10분 동안 1분에 +0.381 g",
         "기준을 넘는 때": "최근 10분 속도가 이어지면 약 3분 뒤 (2시간 5분쯤)",
     }
     assert judged["question"] == "지금 교체해야 하나요?"
@@ -138,6 +148,8 @@ def test_the_compressor_judgement_reads_the_rated_current_on_the_clock() -> None
     assert judged["reading"]["spread"] == "약 1.6~2.7일"
     assert judged["status"] == "정격의 86% · 약 1.8일 뒤 도달"
     assert judged["values"]["기준을 넘는 때"] == "이대로 오르면 약 1.8일 뒤 (2월 5일(금) 18시쯤)"
+    assert judged["values"]["기준의 근거"].startswith("정격 152 kW·380 V에서")
+    assert judged["values"]["변화 속도"].endswith("동안 하루에 +25.3 A")
     assert (judged["verdict"], judged["question"]) == (None, "계속 운전해도 되나요?")
 
 
@@ -151,6 +163,7 @@ def test_a_passed_criterion_says_so_and_an_unreached_one_gives_no_judgement() ->
     assert judged["sentence"] == "이미 정격 전류 약 300 A를 넘었습니다. 과부하가 될 수 있습니다."
     assert judged["values"] == {
         "견준 기준": "정격 전류 약 300 A",
+        "기준의 근거": "정격 152 kW·380 V에서 역률 0.85·효율 0.9로 어림",
         "마지막 값": "310 A · 기준의 103%",
         "기준을 넘는 때": "이미 넘음",
     }

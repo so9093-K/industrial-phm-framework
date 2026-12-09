@@ -48,6 +48,6 @@ export async function resolveFocus(assetId: string, search: string, scope: Playb
 /** 지금 화면이 어떤 분석인지: 서버가 그 화면의 수치를 함께 읽는다. 조사 화면(요약)은 null. */
 export function analysisView(tab: Tab, method: Method | null): string | null {
   if (tab === "change") return method ?? "compare";
-  if (tab === "signals" || (tab === "anomaly" && method === "model")) return tab;
+  if (tab === "signals" || tab === "outlook" || (tab === "anomaly" && method === "model")) return tab;
   return null;
 }

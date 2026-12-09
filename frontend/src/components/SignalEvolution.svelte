@@ -3,6 +3,7 @@
   import {measure} from "../chart-axis";
   import {versusStart} from "../change-story";
   import {acquisitionCount} from "../time-axis";
+  import {exposeAnalysis} from "../analysis-readout.svelte";
   /** period: 진동 측정 간격(초). 알면 측정 횟수 대신 시간으로('최근 10분', 'g/분') 말한다. */
   let {data,unit,period=null}:{data:SignalEvolution;unit:string|null;period?:number|null}=$props();
   const perMeasure=$derived(data.rateUnit==="acquisition");
@@ -22,6 +23,11 @@
   const suffix=$derived((unit?unit+"/":"/")+(timed?"분":{acquisition:"회",hour:"시간",day:"일"}[data.rateUnit]));
   const rate=(v:number)=>{const per=timed?v*60/period!:v;return (per>0?"+":"")+measure(per,suffix);};
   const relative=$derived(versusStart(data.recentMedian,data.baselineMedian,unit));
+  // AI 질문에 이 칸이 보여 준 속도를 같은 말로 넘긴다.
+  exposeAnalysis(()=>({"측정값 변화 속도":rows.map(row=>row.name+" "+(row.value===null?"비교할 기록 부족":rate(row.value))).join(" · ")
+    +(counted?" · 마지막 측정 "+measure(data.latest!,unit)
+      :" · 최근 "+span(data.recentPoints)+"의 중앙값 "+measure(data.recentMedian,unit)+(relative?" ("+relative+")":"")
+        +(data.latest!==null?" · 마지막 값 "+measure(data.latest,unit):""))}));
 </script>
 <section class="evolution" aria-label="실제로 측정된 값의 변화 속도">
   {#if counted}
