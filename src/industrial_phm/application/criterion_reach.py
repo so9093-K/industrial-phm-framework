@@ -362,7 +362,12 @@ def judgement(
         brief = f"{said['short']}의 {share}% · {told['when']} 도달"
     values: dict[str, str] = {}
     if verdict:
-        values["판단"] = verdict
+        # 판단만 주면 모델이 까닭을 지어냈다('기준에 도달하여 교체를 권장합니다', 실제로는 89%).
+        values["판단"] = (
+            f"{verdict} (이미 기준을 넘음)"
+            if already
+            else f"{verdict} (아직 기준 아래지만 지금 속도면 {told['when']} 넘음)"
+        )
     values["견준 기준"] = name
     # 기준이 어디서 왔는지와 지금 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
     plate = outlook.get("nameplate") or {}

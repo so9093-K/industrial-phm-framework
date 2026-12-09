@@ -13,14 +13,11 @@ from zoneinfo import ZoneInfo
 
 from industrial_phm.application import JsonFindingReviewRepository, JsonOperationalFindingRepository
 from industrial_phm.application.acquisition_snapshot import SqliteAcquisitionSnapshotRepository
-from industrial_phm.application.observation_window_sqlite import SqliteObservationWindowRepository
 from industrial_phm.application.operational import OperationalFinding
 from industrial_phm.application.phm_analysis import SqlitePhmAnalysisStore
 from industrial_phm.application.phm_explanation import PhmExplanationStore, explanation_context
-from industrial_phm.application.phm_range import focus_point
 from industrial_phm.genai.change_answer import generate_change_answer
 from industrial_phm.genai.local_explanation import AnalysisExplanationError, ExplanationProvider
-from industrial_phm.genai.phm_answer import generate_grounded_answer
 from industrial_phm.runtime.operations_web_change_context import (
     OPENS,
     VIEWS,
@@ -88,52 +85,6 @@ class ExplanationManager:
         self.store = PhmExplanationStore(self.workspace.phm_explanation_path)
         self.store.recover(self.owner)
 
-    def request(
-        self,
-        binding_id: str,
-        position: int,
-        *,
-        compare_position: int | None = None,
-        question: str = "이전 시점과 비교해 어떤 측정 신호가 함께 변했는지 설명해 주세요.",
-        parent_id: str | None = None,
-        focus_position: int | None = None,
-        focus_series: str | None = None,
-    ) -> dict[str, object]:
-        workspace = self.workspace
-        context = explanation_context(
-            SqlitePhmAnalysisStore(workspace.phm_analysis_path),
-            workspace.models_path,
-            SqliteAcquisitionSnapshotRepository(workspace.acquisition_snapshot_path),
-            binding_id,
-            position,
-            compare_position=compare_position,
-            question=question,
-            windows=SqliteObservationWindowRepository(workspace.window_state_path),
-        )
-        if parent_id is not None:
-            context["parent_id"] = parent_id
-            record = self._parent(parent_id, context)
-            context["history"] = [
-                {"question": record["context"]["question"], "answer": record["answer"]["summary"]}
-            ]
-        if focus_position is not None:
-            span = context["signal_comparison"].get("range")
-            if not span:
-                raise ValueError("focus needs a selected comparison range")
-            store = SqlitePhmAnalysisStore(workspace.phm_analysis_path)
-            binding = next(b for b in store.list_bindings() if b.binding_id == binding_id)
-            context["focus"] = focus_point(
-                store,
-                binding_id,
-                binding.step_kind,
-                span,
-                focus_position,
-                list(span["features"]),
-                series=focus_series,
-            )
-        provider = configured_provider()
-        return self._enqueue(context, provider)
-
     def request_change(self, context: dict[str, Any], screen: dict[str, Any]) -> dict[str, object]:
         if parent := context.get("parent_id"):
             context["history"] = self._thread(parent, context)
@@ -144,69 +95,61 @@ class ExplanationManager:
         context: dict[str, Any],
         provider: ExplanationProvider,
         *,
-        screen: dict[str, Any] | None = None,
+        screen: dict[str, Any],
     ) -> dict[str, object]:
-        stored = (
-            context
-            if screen is None
-            else {
-                key: value
-                for key, value in context.items()
-                if key
-                not in {
-                    "history",
-                    "load_profile",
-                    "compare_load",
-                    "load_comparison_result",
-                    "analyses",
-                    "active_analysis",
-                    "record_year",
-                }
+        stored = {
+            key: value
+            for key, value in context.items()
+            if key
+            not in {
+                "history",
+                "load_profile",
+                "compare_load",
+                "load_comparison_result",
+                "analyses",
+                "active_analysis",
+                "record_year",
             }
-        )
+        }
         identifier = self.store.request(stored, model=provider.model, owner=self.owner)
 
         def generate() -> None:
             comparison: dict[str, Any] | None = None
             opened: str | None = None
+            answer: dict[str, Any]
             try:
-                if screen is None:
-                    answer = generate_grounded_answer(context, provider)
+                analyses = analysis_descriptions(
+                    list(context.get("analyses") or []),
+                    vibration=not str(context["binding_id"]).startswith("history:"),
+                )
+                if "load_comparison_result" in context:
+                    # 이 대화에서 이미 본 비교는 다시 실행하지 않는다.
+                    analyses.pop("compare_same_load", None)
+                if context.get("compare_load"):
+                    answer = {"tool": "compare_same_load"}
                 else:
-                    analyses = analysis_descriptions(
-                        list(context.get("analyses") or []),
-                        vibration=not str(context["binding_id"]).startswith("history:"),
+                    answer = generate_change_answer(
+                        context | {"screen": screen}, provider, analyses=analyses
                     )
-                    if "load_comparison_result" in context:
-                        # 이 대화에서 이미 본 비교는 다시 실행하지 않는다.
-                        analyses.pop("compare_same_load", None)
-                    if context.get("compare_load"):
-                        answer = {"tool": "compare_same_load"}
-                    else:
-                        answer = generate_change_answer(
-                            context | {"screen": screen}, provider, analyses=analyses
-                        )
-                    chosen = answer.pop("tool", None)
-                    if chosen == "compare_same_load" and (plan := context.get("load_profile")):
-                        comparison = read_load_comparison(
-                            self.workspace, plan["query"], plan["interpretation"]
-                        )
-                        self.store.publish_comparison(
-                            identifier, owner=self.owner, result=comparison
-                        )
-                        context["load_comparison_result"] = load_comparison_for_answer(comparison)
-                    elif chosen is not None and chosen != "compare_same_load":
-                        # 고른 분석 화면은 답 아래 링크로 열린다. 링크 이름이 그 화면을 말하므로
-                        # 답에 소개 문장을 시키지 않는다(시켰더니 매번 같은 문장이 붙었다).
-                        opened = chosen
-                        # 그 화면의 수치를 읽을 수 있으면 답이 그 수치로 말한다. 없으면 모델은
-                        # '주파수 데이터가 없다'고 답하고 링크만 붙었다.
-                        if not context.get("active_analysis") and (
-                            numbers := self._opened_numbers(context, OPENS[chosen])
-                        ):
-                            context["opened_view"] = {f"{VIEWS[OPENS[chosen]]} 화면": numbers}
-                    if chosen:
-                        answer = generate_change_answer(context | {"screen": screen}, provider)
+                chosen = answer.pop("tool", None)
+                if chosen == "compare_same_load" and (plan := context.get("load_profile")):
+                    comparison = read_load_comparison(
+                        self.workspace, plan["query"], plan["interpretation"]
+                    )
+                    self.store.publish_comparison(identifier, owner=self.owner, result=comparison)
+                    context["load_comparison_result"] = load_comparison_for_answer(comparison)
+                elif chosen is not None and chosen != "compare_same_load":
+                    # 고른 분석 화면은 답 아래 링크로 열린다. 링크 이름이 그 화면을 말하므로
+                    # 답에 소개 문장을 시키지 않는다(시켰더니 매번 같은 문장이 붙었다).
+                    opened = chosen
+                    # 그 화면의 수치를 읽을 수 있으면 답이 그 수치로 말한다. 없으면 모델은
+                    # '주파수 데이터가 없다'고 답하고 링크만 붙었다.
+                    if not context.get("active_analysis") and (
+                        numbers := self._opened_numbers(context, OPENS[chosen])
+                    ):
+                        context["opened_view"] = {f"{VIEWS[OPENS[chosen]]} 화면": numbers}
+                if chosen:
+                    answer = generate_change_answer(context | {"screen": screen}, provider)
             except AnalysisExplanationError:
                 self.store.finish(
                     identifier,
@@ -216,7 +159,7 @@ class ExplanationManager:
                 )
             else:
                 text = (answer["summary"] + " " + answer.get("next_step", "")).strip()
-                if opened is None and comparison is None and screen is not None:
+                if opened is None and comparison is None:
                     # 말로 권한 화면을 답 아래 링크로 연다.
                     # 정해 둔 후속 링크가 다른 화면을 가리키지 않게 한다.
                     opened = mentioned_analysis(answer["summary"], analyses)
@@ -498,59 +441,8 @@ def request_phm_explanation(root: Path, payload: dict[str, object]) -> dict[str,
         if not isinstance(context, dict) or not isinstance(screen, dict):
             raise ValueError("invalid prepared change")
         return initialize_explanation_manager(root).request_change(context, screen)
-    if not {"binding_id", "position"} <= set(payload) or set(payload) - {
-        "binding_id",
-        "position",
-        "compare_position",
-        "question",
-        "parent_id",
-        "focus_position",
-        "focus_series",
-    }:
-        raise ValueError("unexpected explanation fields")
-    binding_id, position = payload["binding_id"], payload["position"]
-    if (
-        not isinstance(binding_id, str)
-        or not 1 <= len(binding_id) <= 512
-        or isinstance(position, bool)
-        or not isinstance(position, int)
-    ):
-        raise ValueError("invalid explanation selection")
-    compare_position = payload.get("compare_position")
-    parent_id = payload.get("parent_id")
-    if parent_id is not None and (not isinstance(parent_id, str) or len(parent_id) > 128):
-        raise ValueError("invalid follow-up")
-    focus_position = payload.get("focus_position")
-    focus_series = payload.get("focus_series")
-    if focus_series is not None and (
-        not isinstance(focus_series, str) or focus_position is None or len(focus_series) > 512
-    ):
-        raise ValueError("invalid focus series")
-    if focus_position is not None and (
-        isinstance(focus_position, bool) or not isinstance(focus_position, int)
-    ):
-        raise ValueError("invalid focus point")
-    question = payload.get(
-        "question", "이전 시점과 비교해 어떤 측정 신호가 함께 변했는지 설명해 주세요."
-    )
-    if (
-        (
-            compare_position is not None
-            and (isinstance(compare_position, bool) or not isinstance(compare_position, int))
-        )
-        or not isinstance(question, str)
-        or not 1 <= len(question.strip()) <= 600
-    ):
-        raise ValueError("invalid analysis question or comparison")
-    return initialize_explanation_manager(root).request(
-        binding_id,
-        position,
-        compare_position=compare_position,
-        question=question.strip(),
-        parent_id=parent_id,
-        focus_position=focus_position,
-        focus_series=focus_series,
-    )
+    # 모델 결과를 따로 해설하던 요청은 화면의 'AI에게 질문' 대화창으로 합쳤다: 변화 질문만 받는다.
+    raise ValueError("unexpected explanation fields")
 
 
 def request_phm_review(root: Path, payload: dict[str, object]) -> dict[str, object]:

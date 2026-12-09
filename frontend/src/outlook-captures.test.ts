@@ -34,7 +34,7 @@ const history:Projection={
   record:{first:"2026-10-15T00:00:00+00:00",last:"2026-10-16T00:00:00+00:00",points:180},
   future:[],scenarios:[{id:"current",management:reach("expected",7200),end:null}],
   conditions:{direction:"upper",management:12,end:null},outlookSettings:settings,
-  readings:{management:null,end:null},judgement:null,
+  readings:{management:null,end:null},judgement:null,verdict:null,
 };
 const acquisition:AcquisitionProjection={
   assetId:"bearing-a",sourceId:"bench",bindingId:"anomaly-a",featureId:"feature.rms",
@@ -43,7 +43,7 @@ const acquisition:AcquisitionProjection={
   outlookSettings:settings,conditions:{direction:"upper",management:2.4,end:3},
   record:{first:1,last:64,points:64},forecast:[],history:[],unit:null,
   scenarios:[{id:"current",management:reach("expected",4),end:reach("possible",null,9)}],
-  readings:{management:null,end:null},judgement:null,
+  readings:{management:null,end:null},judgement:null,verdict:null,
 };
 
 function snapshot(kind:"history"|"acquisition",change:Record<string,unknown>={}){

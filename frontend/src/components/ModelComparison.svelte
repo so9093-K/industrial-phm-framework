@@ -4,14 +4,14 @@
   import {assetTabUrl} from "../routes";
   import {num} from "../format";
   import type {ModelBinding,ModelRun} from "../model-evidence";
-  import {readComparison,readRange,shapeText,type Comparison,type ModelRange,type Focus} from "../model-comparison";
+  import {readComparison,readRange,shapeText,type Comparison,type ModelRange} from "../model-comparison";
   import ModelInput from "./ModelInput.svelte";
   import StatusNotice from "./StatusNotice.svelte";
   import AnalysisMessage from "./AnalysisMessage.svelte";
   import TaskDialog from "./TaskDialog.svelte";
   import {AGAINST_TEXT,LEARNED_TEXT,against,comparisonMessage} from "../analysis-messages";
-  let {binding,run,compare,place,onFocus}: {binding:ModelBinding;run:ModelRun;compare:number|null;
-    place:(at:number)=>string;onFocus:(focus:Focus)=>void}=$props();
+  let {binding,run,compare,place}: {binding:ModelBinding;run:ModelRun;compare:number|null;
+    place:(at:number)=>string}=$props();
   // A stored-history model's features are named by the asset's signal names (ADR-0032).
   let signalNames: SignalNames | null = $state(null);
   $effect(() => {
@@ -63,10 +63,9 @@
     url.searchParams.set("acq_forecast_feature",feature);
     return url.pathname+url.search;
   }
-  function open(position:number,feature:string|null,question=false){
+  function open(position:number,feature:string|null){
     preview={position,feature};
     previewOpen=true;
-    if(question)onFocus({position,series:feature});
   }
   $effect(()=>{
     const prior=compare,model=binding,current=run;
@@ -128,14 +127,14 @@
           <div class="flow-row" role="row"><div role="rowheader"><strong>{shown(row.label)}</strong></div>
             <span role="cell">{shapeText(row.shape)}</span>
             <div role="cell">
-              {#if row.shape.shift}<button class="ui-button" onclick={()=>open(row.shape.shift!.at,row.name,true)}>수준 변화 {place(row.shape.shift.at)} · 원본 확인</button>{/if}
-              {#if row.shape.largest}<button class="ui-button" onclick={()=>open(row.shape.largest!.to,row.name,true)}>가장 큰 변화 {place(row.shape.largest.from)} → {place(row.shape.largest.to)} · 원본 확인</button>{/if}
+              {#if row.shape.shift}<button class="ui-button" onclick={()=>open(row.shape.shift!.at,row.name)}>수준 변화 {place(row.shape.shift.at)} · 원본 확인</button>{/if}
+              {#if row.shape.largest}<button class="ui-button" onclick={()=>open(row.shape.largest!.to,row.name)}>가장 큰 변화 {place(row.shape.largest.from)} → {place(row.shape.largest.to)} · 원본 확인</button>{/if}
             </div>
           </div>
         {/each}
       </div>
       {#if quiet.length}<p class="context">변화 지점이 없거나 계산할 기록이 부족한 값 {quiet.length}개 · {quiet.map(row=>shown(row.label)).join(", ")}</p>{/if}
-      <p class="context">변화 지점을 누르면 그 지점의 원본을 열고 다음 질문의 기준으로 지정합니다.</p>
+      <p class="context">변화 지점을 누르면 그 지점의 원본을 엽니다.</p>
     {/if}
     </div>{/if}</div>
     {#if told}<details><summary>측정값 비교 해석</summary><AnalysisMessage message={told} showHeadline={false}/></details>{/if}

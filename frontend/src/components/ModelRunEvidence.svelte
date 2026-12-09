@@ -8,7 +8,7 @@
   import StatusNotice from "./StatusNotice.svelte";
   import ModelConnect from "./ModelConnect.svelte";
   import ModelBuild from "./ModelBuild.svelte";
-  import ModelExplanation from "./ModelExplanation.svelte";
+  import ModelRunComparison from "./ModelRunComparison.svelte";
   import ModelInput from "./ModelInput.svelte";
   import ScoreTrend from "./ScoreTrend.svelte";
   import ModelScoreOverlay from "./ModelScoreOverlay.svelte";
@@ -27,7 +27,7 @@
   import {scoreRaisers} from "../score-raisers";
   import {readScoreReason,scoreHistoryHref,type ReasonRow,type ScoreReason as Reason} from "../score-reason";
   import type {AcquisitionTiming} from "../asset-data";
-  import {measurementLabel} from "../time-axis";
+  import {acquisitionSpan, measurementLabel} from "../time-axis";
   import {measurementLinks} from "../measurement-links";
   import {loadFeatureSource,type FeatureSource} from "../acquisition-profile";
 
@@ -59,7 +59,6 @@
   });
   let error=$state("");
   let writable=$state(false);
-  let explanationId:string|null=$state(null);
   // Why the selected result went over its threshold, read only for a result that did.
   let reason:Reason|null=$state(null);
   $effect(()=>{
@@ -70,7 +69,7 @@
     void readScoreReason(model,run,request.signal).then(value=>{if(!request.signal.aborted)reason=value;}).catch(()=>{});
     return()=>request.abort();
   });
-  let reviewRun:string|null=$state(null), explanationRun:string|null=$state(null);
+  let reviewRun:string|null=$state(null), compareRun:string|null=$state(null);
   let reviewPanel: HTMLDetailsElement | null = $state(null);
   // The hash target appears after asynchronous model reads, beyond native anchor navigation,
   // and the explanation above it keeps growing as its own reads finish. Keep the panel in view
@@ -357,7 +356,7 @@
     const model = names.get(binding.bindingId) ?? binding.bindingId;
     const measurement = result ? place(result.position) : null;
     const scope = modelChange
-      ? modelChange.kind==="history" ? spanText(Date.parse(modelChange.start),Date.parse(modelChange.end)) : modelChange.from+"–"+modelChange.to+"번째 측정"
+      ? modelChange.kind==="history" ? spanText(Date.parse(modelChange.start),Date.parse(modelChange.end)) : acquisitionSpan(modelChange.from, modelChange.to, period)
       : measurement;
     if (!scope) return null;
     const facts = {"조회 범위": scope, ...(changeResponse!==null ? {"변화 구간의 모델 반응":changeResponse}:{}), "선택한 모델": model,
@@ -555,13 +554,13 @@
         {#if result}
           {#if result.state!=="skipped"}
             {#key result.runId}
-              <details class="optional-review" ontoggle={event=>explanationRun=event.currentTarget.open ? result?.runId ?? null : null}>
-                <summary>측정 비교·AI 해설</summary>
-                {#if explanationRun === result.runId}<ModelExplanation {binding} run={result} {earlier} {suggested} {writable} {place}
-                  onInteract={()=>followLatest=false} onExplained={id=>explanationId=id}/>{/if}
+              <details class="optional-review" ontoggle={event=>compareRun=event.currentTarget.open ? result?.runId ?? null : null}>
+                <summary>이전 측정과 비교</summary>
+                {#if compareRun === result.runId}<ModelRunComparison {binding} run={result} {earlier} {suggested} {place}
+                  onInteract={()=>followLatest=false}/>{/if}
               </details>
               <details id="model-review" bind:this={reviewPanel} class="optional-review" open={location.hash==="#model-review"} ontoggle={(event)=>reviewRun=event.currentTarget.open && result ? result.runId : null}><summary>판단·메모 남기기</summary>
-                {#if reviewRun === result.runId}<ModelReviewRequest {binding} run={result} {explanationId} {writable}
+                {#if reviewRun === result.runId}<ModelReviewRequest {binding} run={result} {writable}
                   subject={reviewSubject(binding, result)}/>{/if}
               </details>
             {/key}

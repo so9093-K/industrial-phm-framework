@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -14,12 +13,9 @@ from industrial_phm.genai import local_explanation
 from industrial_phm.genai.local_explanation import (
     AnalysisExplanationError,
     ExplanationProvider,
-    _answer_object,
     complete_chat,
-    complete_json,
 )
 from industrial_phm.runtime.operations_web_phm_explanation import (
-    ExplanationManager,
     configured_provider,
     request_phm_review,
 )
@@ -125,133 +121,6 @@ def test_chat_only_accepts_the_available_analyses_with_bound_arguments(
         )
 
 
-@pytest.mark.parametrize("chat_status", [200, 422])
-def test_schema_constrained_chat_and_responses_fallback_keep_model_and_messages(
-    chat_status: int,
-) -> None:
-    seen = []
-    answer = {"summary": "stored comparison answer"}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            seen.append((self.path, body))
-            if chat_status != 200 and self.path.endswith("/chat/completions"):
-                self.send_response(chat_status)
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            text = json.dumps(answer)
-            payload = (
-                {"choices": [{"message": {"content": text}}]}
-                if self.path.endswith("/chat/completions")
-                else {
-                    "output": [
-                        {"type": "message", "content": [{"type": "output_text", "text": text}]}
-                    ]
-                }
-            )
-            self.wfile.write(json.dumps(payload).encode())
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
-    messages = [
-        {"role": "system", "content": "rules"},
-        {"role": "user", "content": "{}"},
-        {"role": "assistant", "content": "draft"},
-        {"role": "user", "content": "fix"},
-    ]
-    try:
-        result = complete_json(
-            ExplanationProvider(base_url=f"http://127.0.0.1:{server.server_port}/v1"),
-            messages,
-            schema,
-        )
-        assert result == answer
-        assert len(seen) == (1 if chat_status == 200 else 2)
-        chat = seen[0][1]
-        assert chat["model"] == "local-main" and "store" not in chat
-        assert chat["messages"] == messages
-        assert chat["response_format"]["json_schema"]["schema"] == schema
-        if chat_status != 200:
-            responses = seen[1][1]
-            assert responses["instructions"] == "rules" and responses["store"] is False
-            assert [m["role"] for m in responses["input"]] == ["user", "assistant", "user"]
-            assert responses["text"]["format"]["schema"] == schema
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-
-
-def test_plain_chat_answers_when_the_model_has_no_structured_output() -> None:
-    """A local gateway profile can refuse every schema field yet answer plain Chat."""
-    seen = []
-    answer = {"summary": "stored comparison answer"}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            seen.append((self.path, body))
-            if "response_format" in body or "text" in body:
-                self.send_response(422)
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            fenced = "```json\n" + json.dumps(answer) + "\n```"
-            self.wfile.write(json.dumps({"choices": [{"message": {"content": fenced}}]}).encode())
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
-    messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "{}"}]
-    try:
-        result = complete_json(
-            ExplanationProvider(base_url=f"http://127.0.0.1:{server.server_port}/v1"),
-            messages,
-            schema,
-        )
-        assert result == answer
-        assert [path for path, _ in seen] == [
-            "/v1/chat/completions",
-            "/v1/responses",
-            "/v1/chat/completions",
-        ]
-        plain = seen[2][1]
-        assert "response_format" not in plain and plain["model"] == "local-main"
-        assert plain["messages"][0]["content"].startswith("rules\n\n")
-        assert json.dumps(schema, ensure_ascii=False) in plain["messages"][0]["content"]
-        assert plain["messages"][1:] == messages[1:]
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-
-
-def test_an_answer_written_after_an_echoed_schema_in_a_code_fence_is_read() -> None:
-    """Seen from the local model: '```json', the schema, then the answer, fence left open."""
-    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
-    answer = {"summary": "순서대로 답합니다."}
-    for text in (
-        "```json\n" + json.dumps(schema) + "\n" + json.dumps(answer, ensure_ascii=False),
-        "```json\n" + json.dumps(schema) + "\n```\n```json\n" + json.dumps(answer) + "\n```",
-    ):
-        assert _answer_object(text, schema) == answer
-
-
 def test_ai_unavailable_still_allows_direct_review_of_exact_stored_result(tmp_path: Path) -> None:
     workspace = phm_workspace(tmp_path / "ws")
     for i in range(1, 4):
@@ -262,43 +131,6 @@ def test_ai_unavailable_still_allows_direct_review_of_exact_stored_result(tmp_pa
     )
     assert result["status"] == "open" and result["analysis_run_id"]
     assert not workspace.phm_explanation_path.exists()
-
-
-def test_explanation_manager_never_changes_score_and_review_cannot_link_other_result(
-    tmp_path: Path, monkeypatch
-) -> None:
-    workspace = phm_workspace(tmp_path / "ws")
-    for i in range(1, 4):
-        deliver(workspace, tmp_path / "waves", i, 0.5)
-    analyze(workspace)
-    from industrial_phm.runtime import operations_web_phm_explanation as runtime
-
-    answer = {
-        "summary": "source-bound answer",
-        "observations": [],
-        "next_signals": [],
-        "next_step": "next",
-        "checks": {"summary_source": "model"},
-    }
-    monkeypatch.setattr(runtime, "generate_grounded_answer", lambda context, provider: answer)
-    manager = ExplanationManager(workspace.root)
-    job = manager.request("anomaly-a", 3)
-    for _ in range(100):
-        record = manager.store.get(job["explanation_id"])
-        if record["status"] != "pending":
-            break
-        time.sleep(0.01)
-    assert record["status"] == "complete" and record["context"]["position"] == 3
-    assert record["answer"] == answer and record["text"] == "source-bound answer next"
-    linked = request_phm_review(
-        workspace.root, {"binding_id": "anomaly-a", "position": 3, "explanation_id": record["id"]}
-    )
-    assert linked["explanation_id"] == record["id"]
-    with pytest.raises(ValueError, match="does not match"):
-        request_phm_review(
-            workspace.root,
-            {"binding_id": "anomaly-a", "position": 2, "explanation_id": record["id"]},
-        )
 
 
 def test_facts_state_meanings_the_model_must_not_reinterpret() -> None:
@@ -335,103 +167,6 @@ def test_facts_state_meanings_the_model_must_not_reinterpret() -> None:
     assert "FAIL (protocol v1 §3)" in anomaly and "RUL" not in anomaly
 
 
-def test_status_verdicts_are_flagged_but_negations_are_not() -> None:
-    from industrial_phm.genai.local_explanation import verdict_phrases
-
-    observed = "이 데이터는 정상 범위 내에 있음을 시사합니다. 이상 없음으로 보이며 고장입니다."
-    assert verdict_phrases(observed) == ["고장입니다", "이상 없음", "정상 범위"]
-    assert verdict_phrases("모델 기준선 이하는 '정상' 판정이 아닙니다. 고장 판정이 아닙니다.") == []
-    assert verdict_phrases("현재 이상 징후가 심각하지 않으며 위험이 낮습니다.") == [
-        "위험이 낮",
-        "이상 징후가 심각하지 않",
-    ]
-
-
-def test_follow_up_carries_the_turn_it_continues_of_the_same_comparison_only(
-    tmp_path: Path, monkeypatch
-) -> None:
-    workspace = phm_workspace(tmp_path / "ws")
-    for i in range(1, 5):
-        deliver(workspace, tmp_path / "waves", i, 0.5 * i)
-    analyze(workspace)
-    from industrial_phm.runtime import operations_web_phm_explanation as runtime
-
-    seen: list[dict] = []
-
-    def answer(context, provider):
-        seen.append(context)
-        return {
-            "summary": f"답 {len(seen)}",
-            "observations": [],
-            "next_signals": [],
-            "next_step": "",
-            "checks": {"summary_source": "model"},
-        }
-
-    monkeypatch.setattr(runtime, "generate_grounded_answer", answer)
-    manager = ExplanationManager(workspace.root)
-
-    def finished(job: dict) -> dict:
-        for _ in range(200):
-            record = manager.store.get(job["explanation_id"])
-            if record["status"] != "pending":
-                return record
-            time.sleep(0.01)
-        raise AssertionError("explanation did not finish")
-
-    first = finished(manager.request("anomaly-a", 4, compare_position=1, question="처음 질문"))
-    second = finished(
-        manager.request(
-            "anomaly-a", 4, compare_position=1, question="이어서", parent_id=first["id"]
-        )
-    )
-    assert seen[1]["history"] == [{"question": "처음 질문", "answer": "답 1"}]
-    finished(
-        manager.request(
-            "anomaly-a", 4, compare_position=1, question="세 번째", parent_id=second["id"]
-        )
-    )
-    # Only the turn being continued goes back to the model, not the whole thread.
-    assert [turn["question"] for turn in seen[2]["history"]] == ["이어서"]
-    with pytest.raises(ValueError, match="same comparison"):
-        manager.request(
-            "anomaly-a", 4, compare_position=2, question="다른 비교", parent_id=first["id"]
-        )
-
-
-def test_an_echoed_schema_or_text_after_the_answer_does_not_discard_the_answer() -> None:
-    """A local model may repeat the schema first and keep writing after its answer."""
-    answer = {"summary": "stored comparison answer"}
-    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            content = json.dumps(schema) + json.dumps(answer) + '\n{"summary": "second"} 끝.'
-            self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        result = complete_json(
-            ExplanationProvider(base_url=f"http://127.0.0.1:{server.server_port}/v1"),
-            [{"role": "user", "content": "{}"}],
-            schema,
-        )
-        assert result == answer
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-
-
 def _model_server(answer: str, status: int = 200) -> HTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -449,41 +184,6 @@ def _model_server(answer: str, status: int = 200) -> HTTPServer:
     server = HTTPServer(("127.0.0.1", 0), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
     return server
-
-
-def test_a_switched_off_model_server_hands_the_question_to_the_fallback() -> None:
-    # 원격 서버는 밤에 꺼 둔다. 닿지 않으면 같은 질문을 이 컴퓨터의 모델 서버가 받는다.
-    local = _model_server("전압이 높아졌습니다.")
-    off = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
-    port = off.server_port
-    off.server_close()
-    try:
-        provider = ExplanationProvider(
-            base_url=f"http://127.0.0.1:{port}/v1",
-            timeout_seconds=5,
-            fallback=ExplanationProvider(base_url=f"http://127.0.0.1:{local.server_port}/v1"),
-        )
-        messages = [{"role": "user", "content": "무엇이 달라졌나요?"}]
-        assert complete_chat(provider, messages, max_tokens=50) == (
-            "summary",
-            "전압이 높아졌습니다.",
-        )
-        local_json = _model_server('{"answer": "전압"}')
-        schema = {
-            "type": "object",
-            "properties": {"answer": {"type": "string"}},
-            "required": ["answer"],
-            "additionalProperties": False,
-        }
-        json_provider = ExplanationProvider(
-            base_url=f"http://127.0.0.1:{port}/v1",
-            timeout_seconds=5,
-            fallback=ExplanationProvider(base_url=f"http://127.0.0.1:{local_json.server_port}/v1"),
-        )
-        assert complete_json(json_provider, messages, schema) == {"answer": "전압"}
-        local_json.shutdown()
-    finally:
-        local.shutdown()
 
 
 def test_a_server_error_uses_the_fallback_but_a_working_server_does_not() -> None:

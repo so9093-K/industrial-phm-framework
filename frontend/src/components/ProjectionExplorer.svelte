@@ -52,6 +52,7 @@
     const out: AnalysisReadout = {
       "조회 범위": signalName(names, shown.channel) + " · " + (last ? clockText(Date.parse(last.at)) + "부터 " : "") + clockText(Date.parse(shown.future.at(-1)!.at)) + "까지 전망",
     };
+    if (shown.verdict) out["판단"] = shown.verdict;
     const headline = projectionHeadline(shown);
     if (headline) out["전망"] = headline;
     for (const [key, label] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
