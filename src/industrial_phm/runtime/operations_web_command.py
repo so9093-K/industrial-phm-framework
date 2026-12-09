@@ -169,6 +169,13 @@ class SupervisorWebCommandBroker:
     def handle(self, connection: socket.socket) -> None:
         connection.settimeout(_TIMEOUT_SECONDS)
         if not self._peer_authorized(connection):
+            # 요청을 다 받은 뒤 거절한다. 읽기 전에 닫으면 아직 보내던 쪽은 거절 답 대신
+            # 끊긴 연결(BrokenPipe)을 받아, 거절이 '결과 불명'으로 바뀐다.
+            try:
+                with connection.makefile("rb") as reader:
+                    reader.readline(_MAX_MESSAGE_BYTES + 1)
+            except OSError, TimeoutError:
+                pass
             self._reply(connection, {"ok": False, "code": "write_not_authorized"})
             return
         try:
