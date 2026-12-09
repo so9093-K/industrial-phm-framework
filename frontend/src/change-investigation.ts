@@ -6,8 +6,8 @@ import {bandName} from "./record-findings.ts";
 import type {ScreenJudgement} from "./criterion-reach.ts";
 /** AI의 답: 사람에게 말하듯 쓴 몇 문장. */
 export type ChangeAnswer={summary:string};
-/** 추천 질문은 표시된 문장 그대로 전송한다. 사람이 이 특이사항에서 정할 일 순서다: 결론 → 동반 변화 → 점검. */
-export const CHANGE_QUESTION="동반 변화 신호를 알려 주세요.";
+/** 추천 질문은 표시된 문장 그대로 전송한다. 사람이 이 특이사항에서 정할 일 순서다: 결론 → 함께 달라진 신호 → 점검. */
+export const CHANGE_QUESTION="함께 달라진 신호를 알려 주세요.";
 export const STARTERS=["이 변화가 계속되면 어떤 문제가 생길 수 있나요?",CHANGE_QUESTION,"우선 점검 대상을 알려 주세요."];
 /** 화면이 판단을 보여 주면 첫 추천 질문은 그 판단을 묻는다(지금 교체해야 하나요? · 계속 운전해도 되나요?). */
 export function startersFor(judgement:ScreenJudgement|null):string[]{

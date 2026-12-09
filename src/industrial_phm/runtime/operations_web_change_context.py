@@ -499,11 +499,16 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
     if before is not None and after is not None:
         band = change.get("band")
         if operation and band is not None and 0 < band <= len(operation["levels"]):
-            # 한 부하의 측정끼리 견준 값이다. 화면 제목('약 11 A 운전일 때')처럼 값 옆에
+            # 한 부하의 측정끼리 견준 값이다. 화면('약 11 A 운전 중')처럼 값 옆에
             # 붙인다. 따로 두었더니 모델이 다른 부하로 돈 마지막 값과 견주었다.
+            # 운전 수준이 하나면 화면처럼 '운전 중'이다. 대표 전류로 부르면 변화 구간 값과 어긋난다.
             level = operation["levels"][band - 1]
             unit_name = f" {operation['unit']}" if operation.get("unit") else ""
-            compared += f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
+            compared += (
+                " (운전 중인 측정끼리)"
+                if len(operation["levels"]) == 1
+                else f" (약 {_about(level['typical'])}{unit_name} 운전 중인 측정끼리)"
+            )
         card[compared] = _pair(before, after, unit)
         if not history and ongoing and (axis := current_axes.get(change["feature"])):
             card["기록 끝의 값"] = (

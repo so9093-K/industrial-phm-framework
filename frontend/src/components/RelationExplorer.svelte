@@ -37,7 +37,9 @@
   // Periods handed over from a span picked on the signal chart; said on screen until edited.
   let handedOver:PeriodOrigin|null=$state(periodOrigin(location.search));
   // 넘어온 기간이면 다른 화면과 같은 이름('초기'·'특이사항 구간' 등), 직접 고치면 '기간 A'·'기간 B'.
-  const spanNames=$derived(periodNames(handedOver));
+  // 요약이 고른 기간(기록 처음 30%와 변화 구간)을 그대로 열었으면 요약과 같은 이름으로 부른다. 기간을 고치면 A·B다.
+  let fromSummary=$state(false);
+  const spanNames=$derived(periodNames(handedOver??(fromSummary?"summary":null)));
   // Why the screen opened on its pair when the summary chose it; said until anything is edited.
   let summaryNote=$state("");
   // 요약의 대표 변화가 판단된 부하. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
@@ -118,7 +120,7 @@
       if(req.signal.aborted)return;
       available=src;
       if(src.channels.length<2){listState="empty";return;}
-      let fallback=defaultPeriods(src.from,src.to);
+      let fallback=defaultPeriods(src.from,src.to),summaryPeriods:Periods|null=null;
       if(!src.channels.includes(x)){
         // Nothing chosen: the pair and periods the asset's summary leads with.
         const found=await readSummary(assetId,req.signal);
@@ -128,7 +130,7 @@
         if(pair&&inFocus){
           x=pair.x;y=pair.y;summaryNote=pair.note;summaryBand=pair.band;
           if(!focus)focus=pair.focus;
-          if(pair.periods)fallback=pair.periods;
+          if(pair.periods)fallback=summaryPeriods=pair.periods;
         }else x=src.channels[0];
       }
       // 넘겨받은 신호만 있으면 함께 볼 신호를 같은 규칙으로 고른다(전류면 같은 상의 유효전력·전압). 다른 상 전류는 고르지 않는다.
@@ -136,6 +138,8 @@
       if(!src.channels.includes(y)||x===y)y=relationCompanion({channel:x,unit:unitOf(x)},src.channels.filter(c=>c!==x).map(channel=>({channel,unit:unitOf(channel)})))?.channel
         ??src.channels.find(c=>c!==x)??"";
       periods=initialPeriods(fallback);
+      const same=(a:{from:string;to:string},b:{from:string;to:string})=>Date.parse(a.from)===Date.parse(b.from)&&Date.parse(a.to)===Date.parse(b.to);
+      fromSummary=!!summaryPeriods&&same(periods.a,summaryPeriods.a)&&same(periods.b,summaryPeriods.b);
       if(handedOver){summaryNote="";summaryBand=null;}
       listState="ready";
       remember();await compare();
@@ -155,7 +159,7 @@
         let at = "";
     try { at = selectedPeriod(value); } catch { /* An incomplete input is checked when comparing. */ }
     periods={...periods,[n]:{...periods[n],[edge]:at}};
-    relationAbort?.abort();relation=null;resultState="empty";handedOver=null;summaryNote="";summaryBand=null;
+    relationAbort?.abort();relation=null;resultState="empty";handedOver=null;fromSummary=false;summaryNote="";summaryBand=null;
   }
   async function compare(){
     relationAbort?.abort();
@@ -288,10 +292,12 @@
             {#if message}<p class="relationship-summary">{message.headline}</p>{/if}
             {#if matched}
               {@const delta=matched.b.median-matched.a.median}
+              {@const kilo=!!yUnit&&["W","var","VA","Wh"].includes(yUnit)&&Math.abs(matched.a.median)>=1000}
+              {@const share=matched.a.median?Math.abs(delta/matched.a.median)*100:null}
               <div class="same-range-result">
                 <div>
-                  <p class="context">{#if moved}{subject(conditionName)} 비슷한 측정끼리 비교했을 때, {topic(signalName(names,y))} 약 {measure(Math.abs(delta),yUnit,2)} {delta<0?"낮아졌습니다":"높아졌습니다"}.{:else}{signalName(names,y)} · {subject(conditionName)} 비슷한 측정끼리 비교{/if}</p>
-                  <p class="context">비교에 사용한 {conditionName} 범위 {relationRange(matched.low,matched.high)}{xUnit?" "+xUnit:""} · 아래 값은 각 기간의 중앙값</p>
+                  <p class="context">{#if moved}{subject(conditionName)} 비슷한 측정끼리 비교했을 때, {topic(signalName(names,y))} 약 {kilo?measure(Math.abs(delta)/1000,"k"+yUnit,3):measure(Math.abs(delta),yUnit,3)}{share!==null?"("+(share<1?share.toFixed(1):Math.round(share))+"%)":""} {delta<0?"낮아졌습니다":"높아졌습니다"}.{:else}{signalName(names,y)} · {subject(conditionName)} 비슷한 측정끼리 비교{/if}</p>
+                  <p class="context">비교에 사용한 {conditionName} 범위 {measure(matched.low,null)}~{measure(matched.high,xUnit)} · 오른쪽 값은 각 기간의 중앙값</p>
                 </div>
                 <dl class="matched-values">
                   <div><dt>{spanNames.a} · {matched.a.pairs}개</dt><dd>{measure(matched.a.median,yUnit,4)}</dd></div>

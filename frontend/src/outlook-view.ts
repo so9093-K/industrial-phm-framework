@@ -140,10 +140,12 @@ export function apartHeadline(input: {
   const speed = rate === null ? "" : (timed ? "분당 " : "측정마다 ") + measure(Math.abs(timed ? rate * 60 / period : rate), unit) + "씩 " + (up ? "올라" : "내려");
   const window = "최근 " + acquisitionCount(ratePoints, period) + " 동안 ";
   const jumped = jump ? noun + " " + (cadenceDuration(period) ?? "마지막 측정에서") + " " + measure(jump.before, unit) + "에서 " + measure(jump.value, unit) + "까지 크게 " : "";
-  if (jump && fast) return jumped + (up ? "늘었고" : "줄었고") + ", " + window + speed + " 예측이 따라가지 못합니다.";
-  if (jump) return jumped + (up ? "늘어" : "줄어") + " 예측이 따라가지 못합니다.";
-  if (fast) return window + noun + " " + speed + " 예측이 따라가지 못합니다.";
-  return "예측이 최근 측정을 따라가지 못합니다.";
+  // 예측 모델이 최근 측정과 맞지 않으면 그래프는 최근 속도를 이어 그린다. 읽는 사람에게는 그 결과(무엇으로 앞을 가늠하는지)를 말한다.
+  const ahead = rate !== null && ratePoints > 0 ? "앞은 최근 " + acquisitionCount(ratePoints, period) + " 속도로 가늠합니다." : "예측과 맞지 않습니다.";
+  if (jump && fast) return jumped + (up ? "늘었고" : "줄었고") + ", " + window + speed + ", " + ahead;
+  if (jump) return jumped + (up ? "늘어" : "줄어") + ", " + ahead;
+  if (fast) return window + noun + " " + speed + ", " + ahead;
+  return "최근 측정이 예측과 맞지 않아, " + ahead;
 }
 
 /** 처음 열 때 적용할 기준: 정격 전류가 있으면 그것, 전압이면 움직이는 쪽의 공급 전압 허용 한계. 그 밖에는 사람이 고른다. */

@@ -497,7 +497,7 @@
             {@const summary=scoreSummary(result.output)}
             <div class="selected-result"><h3>{place(result.position)}</h3>
               <span class="context">이상 점수 {num(summary.score,"기록 없음")} · 모델 기준선 {num(summary.threshold,"기록 없음")}
-                {#if summary.exceeds !== null} · <strong>{summary.exceeds ? "기준 초과" : "기준 이하"}</strong>{/if}</span>
+                {#if summary.exceeds !== null} · <strong>{summary.exceeds ? "모델 기준선 초과" : "모델 기준선 이하"}</strong>{/if}</span>
             </div>
             {#if reason}<ScoreReason {reason} byLevel={binding.estimatorKind === "isolation-forest-by-level-v1"}
               linkTo={row => reasonLink(result!, row)} onRaw={row => void showSelectedInput(row.feature)}/>{/if}
@@ -518,7 +518,7 @@
           <div class="score" role="group" aria-label={place(result.position)+" 모델 결과"} data-model-position={result.position} data-model-event-start={result.eventStart ?? ""}>
             <div><span>이상 점수</span><strong>{num(summary.score,"기록 없음")}</strong></div>
             <div><span>모델 기준선</span><strong>{num(summary.threshold,"기록 없음")}</strong></div>
-            <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"기준 초과":"기준 이하"}</strong></div>
+            <div><span>판정</span><strong>{summary.exceeds===null?"판단 정보 없음":summary.exceeds?"모델 기준선 초과":"모델 기준선 이하"}</strong></div>
           </div>
           </details>
           {/if}

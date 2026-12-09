@@ -37,7 +37,7 @@ export const NEEDS:Record<GuideId,string>={
   spectrum:"진동 원본 파형 기록 (지금은 XJTU-SY 저장 기록으로 준비)",
   electrical:"R·S·T 3상 전압·전류 열과 각 상의 역할 지정",
   forecast:"같은 신호의 기록 20개 이상 (예측할 기간의 2배 이상 길이)",
-  "ai-question":"전망이나 이상 점수 결과, 그리고 설정된 AI 서버",
+  "ai-question":"저장된 기록과 설정된 AI 서버 (특이사항·분석 화면마다 질문)",
 };
 /** The method an asset's own data offers: model-free departures need a stored time series. */
 export function methodFor(item:Capability,capabilities:Capabilities):string{

@@ -84,10 +84,10 @@ test("the margin reads as the server's headline and one line of where it reaches
 test("a forecast that cannot follow says what the latest measurements did first", () => {
   // 베어링 1-1: 마지막 두 측정 4.34 → 7.27 g, 최근 10회 측정당 +0.381 g(1분마다 측정), 그 전 10회 +0.00795 g.
   const base = {label: "수평 진동 크기 (RMS)", unit: "g", history: [{value: 4.34}, {value: 7.27}], rate: 0.381, earlierRate: 0.00795, ratePoints: 10, period: 60};
-  assert.equal(apartHeadline(base), "진동이 약 1분 만에 4.34 g에서 7.27 g까지 크게 늘었고, 최근 10분 동안 분당 0.381 g씩 올라 예측이 따라가지 못합니다.");
-  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}]}), "최근 10분 동안 진동이 분당 0.381 g씩 올라 예측이 따라가지 못합니다.");
-  assert.equal(apartHeadline({...base, earlierRate: 0.3}), "진동이 약 1분 만에 4.34 g에서 7.27 g까지 크게 늘어 예측이 따라가지 못합니다.");
-  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}], earlierRate: 0.3}), "예측이 최근 측정을 따라가지 못합니다.");
+  assert.equal(apartHeadline(base), "진동이 약 1분 만에 4.34 g에서 7.27 g까지 크게 늘었고, 최근 10분 동안 분당 0.381 g씩 올라, 앞은 최근 10분 속도로 가늠합니다.");
+  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}]}), "최근 10분 동안 진동이 분당 0.381 g씩 올라, 앞은 최근 10분 속도로 가늠합니다.");
+  assert.equal(apartHeadline({...base, earlierRate: 0.3}), "진동이 약 1분 만에 4.34 g에서 7.27 g까지 크게 늘어, 앞은 최근 10분 속도로 가늠합니다.");
+  assert.equal(apartHeadline({...base, history: [{value: 7}, {value: 7.27}], earlierRate: 0.3}), "최근 측정이 예측과 맞지 않아, 앞은 최근 10분 속도로 가늠합니다.");
 });
 
 test("a current outlook starts from the rated current and a voltage outlook from the supply limit it moves toward", () => {

@@ -17,7 +17,7 @@ export const PAGE_INFO: Record<Page, {label: string; description: string}> = {
   assets: {label: "설비·신호", description: "설비별 특이사항과 실측 신호 · 기간 비교 · 이상 점수 · 전망"},
   investigations: {label: "분석 기록", description: "분석 결과별 입력 · 모델 · 분석 시각"},
   maintenance: {label: "정비 검토", description: "특이사항과 분석 결과, 전망에 남긴 판단 · 메모"},
-  system: {label: "운영 관리", description: "로컬 서비스 실행 상태 · 데이터 연결 · 저장소 조회 상태"},
+  system: {label: "운영 관리", description: "데이터 연결 · 서비스 실행 상태 · 저장된 기록"},
 };
 // 화면의 탭 이름과 같은 말. AI 질문 칸 제목·문서 제목도 이 이름을 쓴다.
 export const TAB_INFO: Record<Tab, string> = {

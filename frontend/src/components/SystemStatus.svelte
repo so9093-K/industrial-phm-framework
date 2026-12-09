@@ -37,7 +37,7 @@
 
 <section class="ui-panel" aria-labelledby="runtime-title">
   <h2 id="runtime-title">실행 상태</h2>
-  <p class="context">이 컴퓨터에서 도는 운영 서비스·데이터 수집 서비스·분석 서비스·Web 화면의 상태입니다. 센서 수신이나 설비 상태가 아닙니다.</p>
+  <p class="context">이 컴퓨터에서 도는 운영·데이터 수집·분석 서비스와 Web 화면의 상태입니다.</p>
   {#if runtimeState === "loading"}
     <StatusNotice message="실행 상태를 확인하고 있습니다." />
   {:else if runtimeState === "failed" || !runtime}
@@ -69,7 +69,7 @@
 </section>
 
 <section class="ui-panel" aria-labelledby="stores-title">
-  <h2 id="stores-title">저장소 조회</h2>
+  <h2 id="stores-title">저장된 기록</h2>
   {#if storeState === "loading"}
     <StatusNotice message="저장소를 읽고 있습니다." />
   {:else if !snapshot}
@@ -79,14 +79,14 @@
   {:else if snapshot.systemReadUncertain}
     <StatusNotice kind="uncertain" message="저장소를 모두 읽었는지 확인하지 못했습니다." />
   {:else}
-    <p>저장소를 모두 읽었습니다.</p>
+    <p>저장된 기록을 모두 읽었습니다.</p>
   {/if}
   {#if snapshot}
   <dl class="counts">
     <div><dt>조회 시각</dt><dd>{clock(snapshot.assessedAt)}</dd></div>
     <div><dt>설비</dt><dd>{snapshot.assets.length}{snapshot.truncated ? " (일부)" : ""}</dd></div>
-    <div><dt>CSV 파일 분석 기록</dt><dd>{snapshot.analyses.available ? snapshot.analyses.records.length + (snapshot.analyses.truncated ? " (일부)" : "") : "확인 안 됨"}</dd></div>
-    <div><dt>CSV 파일 분석 검토 요청</dt><dd>{snapshot.reviewInbox.available ? snapshot.reviewInbox.reviews.length + (snapshot.reviewInbox.partial ? " (일부)" : "") : "확인 안 됨"}</dd></div>
+    <div><dt>분석 기록</dt><dd>{snapshot.analyses.available ? snapshot.analyses.records.length + (snapshot.analyses.truncated ? " (일부)" : "") : "확인 안 됨"}</dd></div>
+    <div><dt>정비 검토 요청</dt><dd>{snapshot.reviewInbox.available ? snapshot.reviewInbox.reviews.length + (snapshot.reviewInbox.partial ? " (일부)" : "") : "확인 안 됨"}</dd></div>
   </dl>
   {/if}
 </section>

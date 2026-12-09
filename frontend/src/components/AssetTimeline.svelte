@@ -153,7 +153,7 @@
     {#if finding?.detail}<p class="finding-detail">{finding.detail}</p>{/if}
     {#if finding?.consequence}<p class="finding-detail">{#if finding.verdict}<b class="verdict" title="교체 검토 기준을 넘었거나, 최근 속도로 다음 10회 측정 안에 넘을 때">{finding.verdict}</b>{/if}{finding.consequence}</p>{/if}
     <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
-    <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition+"일 때":""}</p></div>
+    <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition:""}</p></div>
     <!-- 머리 오른쪽에는 이 변화로 할 일(AI 질문·판단 남기기)만 둔다. 무엇을 그릴지 고르는 것은 그래프 도구줄에 있다. -->
     {#if assistant||decisionAction}<div class="head-actions">
       {#if assistant}<button type="button" class="ui-button ai-toggle" aria-pressed={chatting} onclick={()=>rail=chatting?"context":"assistant"}>
@@ -172,8 +172,8 @@
     <!-- 부하 변화의 값은 정지와 여러 운전 단계를 섞은 평균이라, 한 값의 기준선과 범위는 가리키는 것이 없다. -->
     <ul class="legend" aria-label="그래프 읽는 법">
       {#if !focused.shares}<li><i class="band-key"></i>비교 범위</li><li><i class="dash"></i>비교 기간 값</li>{/if}<li><i class="change-key"></i>변화 구간</li>
-      {#if focused.halves}<li><i class="half-key"></i>구간 전반·후반 변화량</li>{/if}
-      {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 중의 값</li>{/if}
+      {#if focused.halves}<li><i class="half-key"></i>변화 구간 앞·뒤 절반의 변화량</li>{/if}
+      {#if focused.condition && focused.matched?.length}<li><i class="dot" style:background={SERIES_COLORS[0]}></i>{focused.condition} 값</li>{/if}
     </ul>
   </div>
   <div class="reading-layout"><div class="plots">

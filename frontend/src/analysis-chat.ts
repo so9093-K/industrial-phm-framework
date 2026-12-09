@@ -1,7 +1,7 @@
 /** 분석 화면에서 이어 가는 AI 조사: 조사 화면이 넘겨 준 특이사항(주소의 summary_change)을 다시 찾는다. */
 import type {EvidenceFocus} from "./change-evidence.ts";
 import type {PlaybackScope} from "./record-playback.ts";
-import {bandName, readRecordFindings, type RecordFindings} from "./record-findings.ts";
+import {runningCondition, readRecordFindings, type RecordFindings} from "./record-findings.ts";
 import {readVibrationFindings, type VibrationFindings} from "./vibration-findings.ts";
 import type {Tab, Method} from "./routes.ts";
 
@@ -28,7 +28,7 @@ export function focusOf(ref: ChangeRef, history: RecordFindings | null, vibratio
     const item = history.intervals.find(row => (row.context?.key ?? row.channel) === ref.key && row.start === ref.start && row.end === ref.end);
     if (!item?.reviewKey) return null;
     const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
-    return {kind: "history", item, record: history, condition: own && item.band != null ? bandName(own, item.band) : null};
+    return {kind: "history", item, record: history, condition: own && item.band != null ? runningCondition(own, item.band) : null};
   }
   if (ref.kind === "vibration" && vibration) {
     const change = vibration.intervals.find(row => row.feature === ref.feature && row.from === ref.from && row.to === ref.to);

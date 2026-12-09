@@ -82,8 +82,8 @@
 </script>
 {#if part === "facts"}
 <aside class="context" aria-label="특이사항과 함께 본 값">
-  <h3>동반 변화 신호</h3>
-  {#if condition}<p class="condition">{condition} 조건 비교</p>{/if}
+  <h3>함께 달라진 신호</h3>
+  {#if condition}<p class="condition">{condition} 값끼리 비교</p>{/if}
   {#if rows.length}
     <!-- 한 줄에 이름과 비교 구간 → 변화 구간. 그림은 왼쪽 그래프가 맡는다. -->
     <dl>{#each rows.slice(0, focus.kind==="vibration"?1:5) as row(label(row))}<div class="fact">

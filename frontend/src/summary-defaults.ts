@@ -46,7 +46,7 @@ export function relationPair(found: RecordFindings, ids: string[]):
   const offered = (channel: string | undefined) => channel !== undefined && ids.includes(channel);
   const periods = first ? departurePeriods(first, found.baseline, found.bucketSeconds) : null;
   const label = (channel: string) => found.signals.find(row => row.channel === channel)?.label ?? channel;
-  const during = periods ? " 기간 A는 변화를 판단한 기록 처음 30%, 기간 B는 변화 구간입니다." : "";
+  const during = periods ? " 비교 기간은 변화를 판단한 기록 처음 30%입니다." : "";
   // 전류 변화를 평균 전류와 짝지으면 같은 전류끼리라 관계가 아무것도 말하지 않는다: 아래에서 다른 종류의 신호와 짝짓는다.
   if (first && main && first.unit !== "A" && first.channel !== main.channel && offered(first.channel) && offered(main.channel)
     && sameRecordPlace(first.context, main.context)) {

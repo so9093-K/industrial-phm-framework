@@ -53,7 +53,7 @@ test("a question is just what the person asked, and a follow-up names the answer
     assert.deepEqual(JSON.parse(String(sent[2].judgement)),judgement.values);
     await askChange("bearing",key,conversation,"이 화면은?",null,signal,null,false,null,"compare",{"중앙값":"1.1 → 2.3 g"},judgement);
     assert.equal(sent[3].judgement,undefined);
-    assert.deepEqual(startersFor(judgement),["지금 교체해야 하나요?","동반 변화 신호를 알려 주세요.","우선 점검 대상을 알려 주세요."]);
+    assert.deepEqual(startersFor(judgement),["지금 교체해야 하나요?","함께 달라진 신호를 알려 주세요.","우선 점검 대상을 알려 주세요."]);
     assert.equal(startersFor(null)[0],"이 변화가 계속되면 어떤 문제가 생길 수 있나요?");
   }finally{globalThis.fetch=original;}
 });

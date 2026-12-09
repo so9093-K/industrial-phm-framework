@@ -120,7 +120,7 @@
     if (!/\.csv$/i.test(chosen.name) || !chosen.size) { fileProblem = true; fileMessage = "비어 있지 않은 .csv 파일을 선택하세요."; return; }
     if (chosen.size > MAX_CSV_BYTES) {
       fileProblem = true;
-      fileMessage = "이 파일은 " + (chosen.size / 1048576).toFixed(1) + "MiB입니다. 화면에서 바로 저장할 수 있는 CSV는 20MiB까지입니다. "
+      fileMessage = "이 파일은 " + (chosen.size / 1048576).toFixed(1) + "MB입니다. 화면에서 바로 저장할 수 있는 CSV는 20MB까지입니다. "
         + "기간을 나눈 파일로 시작하거나, 운영을 멈춘 상태에서 industrial-phm maintenance history backfill로 저장하세요.";
       return;
     }
@@ -332,7 +332,7 @@
 
   {#if table}<p class="context file-message" class:problem={fileProblem} role="status">{fileMessage}</p>{/if}
   <div class="field file-row">
-    <span id="csv-file-label" class:visually-hidden={table!==null}>CSV 파일 (UTF-8 · 20MiB 이하)</span>
+    <span id="csv-file-label" class:visually-hidden={table!==null}>CSV 파일 (UTF-8 · 20MB 이하)</span>
     <span class="file-pick">
       <label class="ui-button" aria-disabled={locked}>{table?"파일 변경":"파일 선택"}
         <input type="file" class="visually-hidden" aria-labelledby="csv-file-label" accept=".csv,text/csv"
