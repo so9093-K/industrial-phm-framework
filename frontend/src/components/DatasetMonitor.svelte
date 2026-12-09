@@ -9,7 +9,7 @@
   import {monitorUrgency, type ReachFact, type Urgency} from "../monitor-urgency";
   import {quantityName} from "../change-story";
   import {clockText, dayText, yearText} from "../date-format";
-  import {elapsedText} from "../time-axis";
+  import {acquisitionAt, elapsedText} from "../time-axis";
   import {readPublicDatasets, type PublicDatasets} from "../public-datasets";
   import AssetName from "./AssetName.svelte";
   import MonitorRow from "./MonitorRow.svelte";
@@ -503,12 +503,13 @@
         {@const urgency = urgencies.get(asset.assetId)}
         {@const card = cards[asset.assetId]}
         {@const at = card?.read?.group && replay(card) ? untilOf(card) : null}
+        {@const period = card?.read?.group?.periodSeconds ?? null}
         <button type="button" aria-pressed={shown?.asset.assetId === asset.assetId} onclick={() => pickAsset(asset.assetId)}>
           <span class="asset-title"><AssetName label={assetOptionLabel(assets,asset.assetId)}/></span>
           <span class="asset-change">{#if urgency}<i class={urgency.tone}></i>{urgency.short ?? urgency.text}{#if urgency.detail}<span class="asset-detail">{urgency.detail}</span>{/if}{:else if change}<i></i>{shortChange(change)}{:else if card?.error}측정 읽기 실패{:else if card?.busy !== false}측정 확인 중{:else}측정 추이 보기{/if}</span>
-          {#if at !== null && card?.read?.group}<small>{card.read.group.axis === "time" ? yearText(at) + " " + clockText(at) : "마지막 측정 " + at + "회"}</small>
+          {#if at !== null && card?.read?.group}<small>{card.read.group.axis === "time" ? yearText(at) + " " + clockText(at) : "마지막 측정 " + (period ? acquisitionAt(at, period) : at + "번째")}</small>
           {:else if asset.lastObservedAt}<small>{asset.flow === "stored-history" ? yearText(Date.parse(asset.lastObservedAt)) + " " : ""}{clockText(Date.parse(asset.lastObservedAt))}</small>
-          {:else if asset.lastPosition}<small>마지막 측정 {asset.lastPosition}회</small>{/if}
+          {:else if asset.lastPosition}<small>마지막 측정 {period ? acquisitionAt(asset.lastPosition, period) : asset.lastPosition + "번째"}</small>{/if}
         </button>
       {/each}
       {/if}

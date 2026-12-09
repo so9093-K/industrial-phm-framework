@@ -36,7 +36,7 @@
   function analysisRefusal(action: Action, cause: unknown): string {
     if (cause instanceof WriteRejected && cause.status === 409) return action === "phase"
       ? "분석할 수 없습니다. 사용 중인 파일 연결, 저장된 측정 이력, 등록한 전압·전류와 R/S/T 근거를 확인하세요."
-      : "분석할 수 없습니다. 사용 중인 파일 연결, 파일 읽기 확인과 1MiB 이하 원본인지 확인하세요.";
+      : "분석할 수 없습니다. 사용 중인 파일 연결, 파일 읽기 확인과 1MB 이하 원본인지 확인하세요.";
     if (cause instanceof WriteRejected && cause.status === 400) return action === "phase"
       ? "3상 분석에 쓸 표본이 없습니다. 같은 시각의 R/S/T 측정값이 모두 있는지 확인하세요."
       : "분석할 수 없습니다. 시간대가 있는 시각, 서로 다른 값이 있는 표본 두 개 이상, 유한한 수치를 확인하세요.";

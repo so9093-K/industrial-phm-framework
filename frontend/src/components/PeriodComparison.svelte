@@ -23,7 +23,7 @@
     defaultPeriods, readProfile, readSources, validatePeriods, NoHistoryError,
     type CompareOperation, type Periods, type ProfileResult, type ProfileSeries, type SourceHistory,
   } from "../comparison";
-  import {bandName, bandRange, levelColors, percent, shareChanges} from "../record-findings";
+  import {bandName, bandRange, levelColors, percent, runningCondition, shareChanges} from "../record-findings";
 
   type Props = {assetId: string};
   let {assetId}: Props = $props();
@@ -70,10 +70,11 @@
     const phase = /^([RST])상\s*전류$/u.exec(row.channel);
     const quantityLabel = phase ? phase[1] + "상 전류" : undefined;
     const conditionAsContext = quantityLabel !== undefined;
-    const loadSignal = operation?.label.replace(/\s/g, "") === "전류평균" ? "세 상의 평균 전류" : operation?.label;
+    const single = operation?.names.levels.length === 1;
     const condition = level === null || !operation ? null : conditionAsContext
-      ? `비교 조건 · ${loadSignal} ${bandRange(operation.names, level)}인 측정끼리`
+      ? `비교 조건 · ${runningCondition(operation.names, level)} 측정끼리`
       : level === 0 ? `전류 ${bandRange(operation.names, level)}인 정지 구간에서 비교`
+      : single ? "운전 중 값끼리 비교"
       : `전류 ${bandName(operation.names, level).replace(/ 운전$/, "")}인 운전 상태에서 비교`;
     const load = level === null && operation?.shares.a && operation.shares.b && sameLoadSignal(row, operation)
       ? loadFinding(operation.names, {a: operation.shares.a, b: operation.shares.b}, {a: a.median, b: b.median}, unit) : null;
@@ -337,8 +338,8 @@
       {#if compareState!=="empty"}<button type="button" class="ui-button" disabled={!!formError}
         onclick={()=>{focus=null;remember();close();void compare();}}>다른 출처의 기록 보기</button>{/if}{/if}
     <div class="period-summary" role="group" aria-label="현재 비교 기간">
-      <p><strong>{names.a} · {handedOver === "summary" ? "기록 처음 30%" : "비교 기간"}</strong><span>{showTime(periods.a.from)} ~ {showTime(periods.a.to)} (KST)</span></p>
-      <p><strong>{names.b}</strong><span>{showTime(periods.b.from)} ~ {showTime(periods.b.to)} (KST)</span></p>
+      <p><strong>{names.a} · {handedOver === "summary" ? "기록 처음 30%" : "비교 기간"}</strong><span>{showTime(periods.a.from)} ~ {showTime(periods.a.to)}</span></p>
+      <p><strong>{names.b}</strong><span>{showTime(periods.b.from)} ~ {showTime(periods.b.to)}</span></p>
     </div>
 
     {#if handedOver && handedOver !== "summary"}

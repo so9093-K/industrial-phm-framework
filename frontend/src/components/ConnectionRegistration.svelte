@@ -47,7 +47,7 @@
     csvChanged(); csvFile = null;
     if (!chosen) return;
     if (!/\.csv$/i.test(chosen.name) || !chosen.size || chosen.size > MAX_CSV_BYTES) {
-      csvFailed = true; csvMessage = "20MiB 이하의 비어 있지 않은 .csv 파일을 선택하세요."; return;
+      csvFailed = true; csvMessage = "20MB 이하의 비어 있지 않은 .csv 파일을 선택하세요."; return;
     }
     csvFile = chosen;
     try {
@@ -152,11 +152,11 @@
 </script>
 
 <section class="ui-panel" aria-labelledby="register-title">
-  <h2 id="register-title">OPC UA · 작업공간 CSV 연결</h2>
+  <h2 id="register-title">자동으로 데이터 받기</h2>
   {#if !writable}<p class="context">보기 전용이라 연결을 등록할 수 없습니다. 운영을 시작하면 할 수 있습니다.</p>{/if}
 
   <details>
-    <summary>작업공간 안 CSV · 3상 역할 지정</summary>
+    <summary>서버의 CSV 파일 · 3상 역할 지정</summary>
     <p class="context">작업공간 안의 CSV 경로를 쓰거나, 3상 불평형 분석을 위해 전압·전류의 R/S/T 역할과 근거를 함께 등록합니다. 등록만 하며 읽기·저장·분석은 따로 합니다.</p>
     <div class="grid">
       <label class="field">연결 ID<input maxlength="128" autocomplete="off" bind:value={csv.sourceId} oninput={csvChanged} /></label>
@@ -164,7 +164,7 @@
       <label class="field">설비<input maxlength="128" autocomplete="off" bind:value={csv.assetId} oninput={csvChanged} /></label>
       <label class="field">측정 위치 (선택)<input maxlength="128" autocomplete="off" bind:value={csv.pointId} oninput={csvChanged} /></label>
       <div class="field wide">
-        <span id="workspace-csv-file-label">내 컴퓨터의 CSV (선택 · 20MiB 이하)</span>
+        <span id="workspace-csv-file-label">내 컴퓨터의 CSV (선택 · 20MB 이하)</span>
         <span class="file-pick">
           <label class="ui-button">파일 선택
             <input type="file" class="visually-hidden" aria-labelledby="workspace-csv-file-label" accept=".csv,text/csv"

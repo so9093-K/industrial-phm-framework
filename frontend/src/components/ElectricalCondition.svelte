@@ -276,7 +276,7 @@
         <p class="result-statement">{coverage.different
           ? "세 상의 전류·전압 패턴이 비교 기간과 달랐던 때가 있었습니다."
           : "세 상의 전류·전압 패턴은 비교 기간과 같은 범위에 있었습니다."}</p>
-        <p class="evidence">분석한 {windowSeconds < 2 * 86_400 ? Math.round(windowSeconds / 3600) + "시간" : elapsedText(windowSeconds)}{#if coverage.different}{" 중 약 "}{elapsedText(Math.max(pointSeconds, coverage.different * pointSeconds))}{analyzed.pattern.percent === null ? "" : " (" + measured(analyzed.pattern.percent, "%") + ")"}{/if}</p>
+        <p class="evidence">분석한 {windowSeconds < 2 * 86_400 ? Math.round(windowSeconds / 3600) + "시간" : elapsedText(windowSeconds)}{#if coverage.different}{" 중 약 "}{elapsedText(Math.max(pointSeconds, coverage.different * pointSeconds))}{analyzed.pattern.percent === null ? "" : " (" + (analyzed.pattern.percent >= 1 ? Math.round(analyzed.pattern.percent) + "%" : measured(analyzed.pattern.percent, "%")) + ")"}{/if}</p>
         {#if coverage.unscored > 0}
           <p class="context">{unscored ?? `비교할 수 없었던 시점 ${coverage.unscored.toLocaleString("ko-KR")}개`}</p>
         {/if}

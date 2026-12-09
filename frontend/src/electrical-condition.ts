@@ -1,4 +1,4 @@
-import {dateTime as kstTime, dateTimeRange, kstInput, kstInstant} from "./date-format.ts";
+import {clockText as kstTime, dateTimeRange, kstInput, kstInstant} from "./date-format.ts";
 import {currentPlayback, scopedUrl} from "./record-playback.ts";
 /** Load, voltage/current unbalance and the reference-pattern score of a 3-phase asset, for a
  * recent period against an earlier one, as the server measured them. Changed operating
@@ -170,8 +170,11 @@ export const EXCLUDED_TEXT:Record<string,string>={
 };
 
 
+/** 화면의 수치는 네 자리까지 읽는다('212.8 V', '0.47%'). 다섯 자리 전압('212.75 V')은 1 V 단위의 불평형을 읽는 데 남는다. */
 export function measured(value:number|null,unit=""):string{
-  return value===null?"분석값 없음":value.toLocaleString("ko-KR",{maximumFractionDigits:2})+unit;
+  if(value===null)return "분석값 없음";
+  const shown=Math.abs(value)>=1000?Math.round(value):Number(value.toPrecision(4));
+  return shown.toLocaleString("ko-KR",{maximumFractionDigits:2})+unit;
 }
 
 /** Runs of consecutive values to draw as one line; a missing value or a time gap longer than

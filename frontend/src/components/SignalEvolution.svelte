@@ -21,7 +21,16 @@
   const limit=$derived(Math.max(Math.abs(data.rate),Math.abs(data.earlierRate??0),1e-12));
   // 측정 간격을 알면 '측정 1회당'을 '1분당'으로 바꿔 적는다.
   const suffix=$derived((unit?unit+"/":"/")+(timed?"분":{acquisition:"회",hour:"시간",day:"일"}[data.rateUnit]));
-  const rate=(v:number)=>{const per=timed?v*60/period!:v;return (per>0?"+":"")+measure(per,suffix);};
+  const per=(v:number)=>timed?v*60/period!:v;
+  // 두 속도는 큰 쪽의 세 자리에 맞춘 같은 자릿수로 적는다('+0.008 g/분'과 '+0.381 g/분'). 따로 세 자리면 '+0.00795'처럼 작은 쪽이 더 정밀해 보인다.
+  const top=$derived(Math.max(Math.abs(per(data.rate)),Math.abs(per(data.earlierRate??0))));
+  const decimals=$derived(top>0&&top<1000?Math.max(0,2-Math.floor(Math.log10(top))):null);
+  const rate=(v:number)=>{
+    const value=per(v);
+    if(decimals===null)return (value>0?"+":"")+measure(value,suffix);
+    const shown=Number(value.toFixed(decimals))||0;
+    return (shown>0?"+":"")+shown.toLocaleString("ko-KR",{minimumFractionDigits:decimals,maximumFractionDigits:decimals})+" "+suffix;
+  };
   const relative=$derived(versusStart(data.recentMedian,data.baselineMedian,unit));
   // AI 질문에 이 칸이 보여 준 속도를 같은 말로 넘긴다.
   exposeAnalysis(()=>({"측정값 변화 속도":rows.map(row=>row.name+" "+(row.value===null?"비교할 기록 부족":rate(row.value))).join(" · ")

@@ -335,7 +335,7 @@
       <p class="context">그릴 점수가 없습니다{summary?.skipped ? " · 분석에서 제외된 측정 " + summary.skipped + "회" : ""}.</p>
     {/if}
     {#if !inChange || showWhole}
-    <p class="context">분석 {summary?.analyzed}회 · 모델 기준선 초과 {summary?.exceeded}회 · 초과 구간 {trend.intervals.length}개{summary?.open ? " (진행 중 " + summary.open + "개)" : ""}{summary?.unjudged ? " · 판정하지 않은 부하 " + summary.unjudged.toLocaleString("ko-KR") + "회" : ""}{summary?.skipped ? " · 분석에서 제외 " + summary.skipped + "회" : ""}{trend.truncated ? " · 기록이 많아 앞부분만 읽었습니다" : ""}</p>
+    <p class="context">분석 {summary?.analyzed}회 · 모델 기준선 초과 {summary?.exceeded}회{trend.intervals.length ? " · 초과 구간 " + trend.intervals.length + "개" : ""}{summary?.open ? " (진행 중 " + summary.open + "개)" : ""}{summary?.unjudged ? " · 판정하지 않은 부하 " + summary.unjudged.toLocaleString("ko-KR") + "회" : ""}{summary?.skipped ? " · 분석에서 제외 " + summary.skipped + "회" : ""}{trend.truncated ? " · 기록이 많아 앞부분만 읽었습니다" : ""}</p>
     {#if isTimeWindow(binding.stepKind)}<ModelOperation bindingId={binding.bindingId} levels={binding.levels ?? null} />{/if}
     {/if}
     {#if trend.intervals.length}

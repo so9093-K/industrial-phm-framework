@@ -293,5 +293,5 @@ def test_signals_that_moved_with_a_csv_change_keep_their_registered_units(
     intervals = record_findings(workspace, "1호 펌프")["intervals"]
     moved = [row for change in intervals for row in change["related"]]
     assert moved
-    # 요약의 '동반 변화 신호'가 'S상전류 42.8 → 54.9'처럼 단위 없이 보였다.
+    # 요약의 '함께 달라진 신호'가 'S상전류 42.8 → 54.9'처럼 단위 없이 보였다.
     assert {(row["channel"], row["unit"]) for row in moved} <= set(declared.items())

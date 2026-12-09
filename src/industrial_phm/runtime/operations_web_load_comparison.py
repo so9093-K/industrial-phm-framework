@@ -81,6 +81,9 @@ def load_comparison_for_answer(result: dict[str, Any]) -> dict[str, Any]:
     # 미만'이라 했고, 부하만 따로 주었더니 그 11 A를 지금 전류 64 A와 견주었다.
     typical = float(f"{level['typical']:.2g}")
     condition = f"약 {typical:,.0f} A 운전" if typical >= 10 else f"약 {typical:g} A 운전"
+    # 운전 수준이 하나면 화면처럼 '운전 중'이다. 대표 전류로 부르면 변화 구간 값과 어긋난다.
+    if len(profile["operation"]["levels"]) == 1:
+        condition = "운전"
     change = row["comparison"]["median_change"]
     return {
         "신호": row["label"],

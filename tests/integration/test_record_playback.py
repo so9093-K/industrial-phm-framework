@@ -110,10 +110,9 @@ def test_later_load_and_voltage_do_not_rewrite_a_replayed_investigation(
     facts = load_comparison_for_answer(comparison)
     # 대화의 차트처럼 화면의 말로: 두 중앙값과 그 차이. 견준 부하는 카드처럼 값의 이름에 단다
     # (따로 두었더니 모델이 그 전류를 지금 전류와 견주었다).
-    compared_load = next(
-        key for key in facts if key.startswith("비교 기간 → 변화 구간 중앙값 (약 ")
-    )
-    assert compared_load.endswith(" A 운전 중인 측정끼리)")
+    # 운전 수준이 하나면 화면처럼 '운전 중'이다.
+    compared_load = next(key for key in facts if key.startswith("비교 기간 → 변화 구간 중앙값 ("))
+    assert compared_load == "비교 기간 → 변화 구간 중앙값 (운전 중인 측정끼리)"
     assert facts[compared_load].startswith("220 → 230 V (10 V 높음")
     model_started = Event()
     finish_answer = Event()

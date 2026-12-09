@@ -30,7 +30,7 @@
   import {assetTabUrl, summarySelectionUrl} from "../routes";
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
-  import {changeValue, copiedGroups, findingLinks, readRecordFindings, bandName, bandRange, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
+  import {changeValue, copiedGroups, findingLinks, readRecordFindings, runningCondition, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
   import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
@@ -227,14 +227,8 @@
   });
   const magnitude = (reference: number | null, typical: number | null, unit: string | null) =>
     reference != null && typical != null ? changeValue(reference, null) + " → " + changeValue(typical, unit) + " · " + versusStart(typical, reference, unit) : "";
-  function operatingCondition(operation: Operation | undefined, item: FoundInterval) {
-    if (!operation || item.band == null) return null;
-    if (item.band > 0 && operation.levels.length === 1) {
-      const signal = operation.label.replace(/\s/g, "") === "전류평균" ? "평균 전류" : operation.label;
-      return signal + " " + bandRange(operation,item.band);
-    }
-    return bandName(operation,item.band);
-  }
+  const operatingCondition = (operation: Operation | undefined, item: FoundInterval) =>
+    operation && item.band != null ? runningCondition(operation, item.band) : null;
   function historyLane(history: RecordFindings, item: FoundInterval, focused: boolean): TimelineLane {
     const own = item.operation ? history.operation.find(entry => entry.key === item.operation?.key) : undefined;
     const kind = item.overviewKind ?? "all";
