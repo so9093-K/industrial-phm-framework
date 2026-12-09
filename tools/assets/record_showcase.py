@@ -54,6 +54,21 @@ addEventListener('DOMContentLoaded', () => {
 """
 
 
+# 답이 든 대화창만 움직인다(페이지는 그대로).
+# edge가 "end"면 답 끝을, "start"면 답 첫 줄을 창에 맞춘다.
+# 답이 창에 다 들어가는지와, 질문 말풍선이 아직 창 안에 보이는지 돌려준다.
+_SCROLL_ANSWER = """(reply, [question, edge]) => {
+  let box = reply.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!box) return {fits: true, asked: true};
+  const outer = box.getBoundingClientRect(), inner = reply.getBoundingClientRect();
+  if (edge === "start") box.scrollTop += inner.top - outer.top - 8;
+  else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom + 8;
+  const top = question ? question.getBoundingClientRect().top : outer.top;
+  return {fits: inner.height + 16 <= outer.height, asked: top >= box.getBoundingClientRect().top};
+}"""
+
+
 @dataclass
 class Clip:
     """Frames of one clip and the wall-clock spans to play faster."""
@@ -102,10 +117,29 @@ class Recorder:
         self.clip.zooms.append((start, time.monotonic(), (x, y, width, height)))
 
     async def answer(self, area: Any, seconds: float = 8.0) -> str:
-        """Let the AI's latest answer be read: enlarge the question and its answer together."""
+        """Let the AI's latest answer be read whole: enlarge it, with its question when it fits.
+
+        An answer with its reasons listed can be taller than the chat window: the window is
+        scrolled to the answer's end, and the question is enlarged with it only while it still
+        shows above the answer.
+        """
         await self.hold(1.0)
         question, reply = area.locator(".me").last, area.locator(".ai").last
-        await self.focus([question, reply], seconds)
+        asked = await question.element_handle()
+        shown = await reply.evaluate(_SCROLL_ANSWER, [asked, "end"])
+        box = await reply.bounding_box()
+        if box:
+            # 누른 자리에 남은 커서가 답 글자를 가리지 않게 답 왼쪽으로 옮긴다.
+            await self.page.mouse.move(box["x"] - 30, box["y"] + 20, steps=12)
+        await self.hold(0.4)
+        if shown["fits"]:
+            await self.focus([question, reply] if shown["asked"] else [reply], seconds)
+        else:
+            # 창보다 긴 답: 첫 줄(답)부터 읽히게 위를 먼저 보이고, 이어 끝(할 일)까지 내린다.
+            await reply.evaluate(_SCROLL_ANSWER, [asked, "start"])
+            await self.focus([reply], seconds / 2)
+            await reply.evaluate(_SCROLL_ANSWER, [asked, "end"])
+            await self.focus([reply], seconds / 2)
         return await reply.inner_text()
 
     async def click(self, target: Any) -> None:
