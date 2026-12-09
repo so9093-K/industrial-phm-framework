@@ -12,7 +12,7 @@ The outlook joins what the record already shows with forecasts of what comes nex
 Several forecasts are compared side by side, because the margin depends on how the record is
 read: the chosen settings, only the recent part of the record, a forecast that follows trend
 changes more readily, and the recent rate carried on from the last value. Every number is
-computed here; the Web and the AI briefing only word it.
+computed here; the Web and the AI only word it.
 """
 
 from __future__ import annotations

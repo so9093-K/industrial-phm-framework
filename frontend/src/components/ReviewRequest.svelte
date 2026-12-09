@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from "svelte";
-  import {BriefingEvidenceChanged, readPermission, type BriefingProjection} from "../outlook-briefings";
+  import {OutlookEvidenceChanged, type OutlookProjection} from "../outlook-version";
+  import {readPermission} from "../session";
   import {captureUrl, confirmCapture, readCaptures, readProjectionCapture, matchesProjection, recordReview, CaptureRejected, type Capture} from "../outlook-captures";
   import StatusNotice from "./StatusNotice.svelte";
   import {OutcomeUnknown} from "../review-writes";
@@ -9,7 +10,7 @@
 
   /** Restore the shown result's durable review before offering actions. New captures are
    * recomputed by the supervisor; the browser only names the current selection. */
-  type Props = {projection: BriefingProjection; onEvidenceChanged: (message: string) => void};
+  type Props = {projection: OutlookProjection; onEvidenceChanged: (message: string) => void};
   let {projection, onEvidenceChanged}: Props = $props();
   let writable = $state(false);
   let saving = $state(false);
@@ -63,7 +64,7 @@
       await reload(pending.signal);
     } catch (cause: unknown) {
       if (pending.signal.aborted) return;
-      if (cause instanceof BriefingEvidenceChanged || cause instanceof CaptureRejected) {
+      if (cause instanceof OutlookEvidenceChanged || cause instanceof CaptureRejected) {
         onEvidenceChanged(cause instanceof CaptureRejected ? cause.message
           : "저장하는 사이 데이터나 계산 조건이 바뀌어 결과를 저장하지 못했습니다. 다시 계산하세요.");
         return;
@@ -101,7 +102,7 @@
         const saved = await ensureCapture(signal);
         return await recordReview(saved, action, note, eventId, signal, decision);
       } catch (cause) {
-        if (cause instanceof BriefingEvidenceChanged || cause instanceof CaptureRejected)
+        if (cause instanceof OutlookEvidenceChanged || cause instanceof CaptureRejected)
           onEvidenceChanged(cause.message);
         throw cause;
       }

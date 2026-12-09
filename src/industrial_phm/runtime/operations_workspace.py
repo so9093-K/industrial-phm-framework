@@ -84,11 +84,6 @@ class OperationsWorkspace:
         return self.root / "phm-explanations.sqlite"
 
     @property
-    def outlook_briefing_path(self) -> Path:
-        """AI briefings of condition outlooks; the outlook itself is computed when read."""
-        return self.root / "outlook-briefings.sqlite"
-
-    @property
     def change_review_path(self) -> Path:
         """Immutable major changes and their human review history."""
         return self.root / "change-reviews.sqlite"
@@ -163,7 +158,6 @@ class OperationsWorkspace:
             self.acquisition_snapshot_path,
             self.phm_analysis_path,
             self.phm_explanation_path,
-            self.outlook_briefing_path,
             self.outlook_capture_path,
             self.change_review_path,
             self.finding_state_path,

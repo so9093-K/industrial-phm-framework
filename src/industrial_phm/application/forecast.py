@@ -113,8 +113,8 @@ def _predict(model: Any, times: Sequence[datetime]) -> Any:
     """Predict with a fixed draw, so the same model and times always give the same interval.
 
     Prophet samples its interval from numpy's global generator. Unseeded, one selection gave a
-    different earliest reach on each request, so a recalculation, a capture and an AI briefing
-    of the same measurements disagreed. The lock keeps concurrent requests from sharing the
+    different earliest reach on each request, so a recalculation and a saved capture of the
+    same measurements disagreed. The lock keeps concurrent requests from sharing the
     generator, and the caller's generator state is restored afterwards.
     """
     with _PREDICT_LOCK:

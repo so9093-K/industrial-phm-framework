@@ -157,7 +157,7 @@
     if (!card || !read || !group || !lead || !lead.up || replay(card) || !ongoing(group, [lead])) return null;
     if (group.axis === "acquisition" && lead.reviewLimit)
       return {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "review" as const, series: lead.channel, record: null,
-        limit: lead.reviewLimit.value, period: group.periodSeconds};
+        limit: lead.reviewLimit.value, basis: {highest: lead.reviewLimit.highest, multiple: lead.reviewLimit.multiple}, period: group.periodSeconds};
     const rated = read.nameplate?.ratedCurrentA;
     return group.axis === "time" && group.unit === "A" && rated && lead.kind !== "operation"
       ? {key: assetId + ":" + lead.channel + ":" + lead.to, kind: "rated" as const, series: lead.channel, record: null, limit: rated, period: null} : null;

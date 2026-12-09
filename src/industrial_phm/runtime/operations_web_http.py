@@ -64,10 +64,6 @@ from industrial_phm.runtime.operations_web_forecast import (
     handle_forecast_read,
 )
 from industrial_phm.runtime.operations_web_outlook import OUTLOOK_ROUTE, handle_outlook_read
-from industrial_phm.runtime.operations_web_outlook_briefing import (
-    BRIEFINGS_ROUTE,
-    handle_briefings_read,
-)
 from industrial_phm.runtime.operations_web_outlook_capture import (
     CAPTURES_ROUTE,
     handle_outlook_captures_read,
@@ -435,10 +431,6 @@ def create_operations_web_read_server(
                     OperationsWorkspace(root), parts.path, parts.query
                 )
                 self._send_json(status, forecast)
-                return
-            if parts.path == BRIEFINGS_ROUTE:
-                status, briefings = handle_briefings_read(OperationsWorkspace(root), parts.query)
-                self._send_json(status, briefings)
                 return
             if parts.path == CHANGE_REVIEWS_ROUTE:
                 status, reviews = handle_change_reviews_read(OperationsWorkspace(root), parts.query)

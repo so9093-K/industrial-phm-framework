@@ -8,7 +8,8 @@
   import {clockText} from "../date-format";
   import {OutcomeUnknown} from "../writes";
   import {keepQuestionDraft, questionDraft} from "../question-drafts";
-  import {answerParts, freshLink} from "../answer-text";
+  import {freshLink} from "../answer-text";
+  import AnswerBody from "./AnswerBody.svelte";
   import AssetName from "./AssetName.svelte";
   import ChangeLoadComparison from "./ChangeLoadComparison.svelte";
   import type {MonitorQuestion} from "../monitor-activity";
@@ -142,7 +143,7 @@
     {#each thread as row, index (row.id)}
       <p class="me">{row.question}{#if row.pointed}<small>{row.pointed}에서</small>{/if}</p>
       <div class="msg answer" class:charted={row.comparison?.status === "ready"}>
-        {#if row.status === "complete" && row.answer}<p>{#each answerParts(row.answer.summary) as part, at (at)}{#if part.emphasis}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</p>{/if}
+        {#if row.status === "complete" && row.answer}<AnswerBody text={row.answer.summary}/>{/if}
         {#if row.comparison}<ChangeLoadComparison {assetId} {origin} {conversation} result={row.comparison}/>{/if}
         {#if row.status === "complete" && row.analysis && analyses[row.analysis] && freshLink(thread, index)}
           <a class="opened" href={withConversation(analyses[row.analysis].href, conversation)} onclick={onPause}>{analyses[row.analysis].label} →</a>{/if}
@@ -187,10 +188,9 @@
   .log{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:38dvh;padding-right:2px;overscroll-behavior:contain}
   .log:empty{display:none}
   p{margin:0;line-height:1.5;overflow-wrap:anywhere}
-  .answer b{font-weight:700;font-variant-numeric:tabular-nums}
   .msg{align-self:flex-start;max-width:96%;padding:7px 10px;border-radius:4px 12px 12px 12px;background:#f2f5f7;color:var(--color-ink)}
   .me{align-self:flex-end;max-width:88%;padding:6px 10px;border-radius:12px 4px 12px 12px;background:var(--color-surface-selected)}
-  .answer{display:grid;gap:5px;white-space:pre-wrap}
+  .answer{display:grid;gap:5px}
   .answer.charted{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
   .note{font-size:var(--font-label);color:var(--color-ink-muted)}
   .typing{display:flex;align-items:center;gap:4px;font-size:var(--font-label);color:var(--color-ink-muted)}

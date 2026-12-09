@@ -23,7 +23,7 @@
   import {reachText} from "../reach";
   import {num} from "../format";
   import {assetTabUrl} from "../routes";
-  import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
+  import {exposeAnalysis,type AnalysisReadout} from "../analysis-readout.svelte";
   import OutlookChart from "./OutlookChart.svelte";
   import {apartHeadline,crossedSince,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
@@ -174,6 +174,26 @@
     }
     return null;
   }
+  // AI 질문에 이 화면이 보여 준 결론·기준 도달·마지막 측정을 같은 말로 넘긴다(대화창은 다른 분석 화면과 같다).
+  exposeAnalysis(():AnalysisReadout|null=>{
+    const shown=outlook;
+    if(!shown)return null;
+    const period=periodOf(shown),last=shown.history.at(-1)??null;
+    const feature=options?.features.find(item=>item.id===shown.featureId)?.label??shown.featureId;
+    const out:AnalysisReadout={"조회 범위":feature+(last?" · "+place(last.ordinal,period)+" 이후":"")+" 측정 "+shown.horizonCount+"회 전망"};
+    const headline=outlookHeadline(shown);
+    if(headline)out["전망"]=headline;
+    for(const [key,label] of [["management","관리 기준"],["end","종료 기준"]] as const){
+      const value=shown.conditions[key],told=shown.readings[key];
+      if(value===null||!told)continue;
+      const own=key==="management"&&isReview(value,shown.conditions.direction)?review!.limit:null;
+      const name=(own?"교체 검토 기준 ":label+" ")+measure(value,shown.unit)
+        +(own?" (비교 기간 최대 "+measure(own.highest,shown.unit)+"의 "+own.multiple+"배 · 예시 기준)":"");
+      out[name]=told.state==="already"?"이미 넘음":told.lead+told.when+(told.place?" ("+told.place+")":"")+(told.spread?" · 계산 방식에 따라 "+told.spread:"");
+    }
+    if(last)out["마지막 측정"]=measure(last.value,shown.unit)+" · "+place(last.ordinal,period);
+    return out;
+  });
   const reviewMeaning="이 정도로 흔들림이 커지면 베어링 상태를 다시 점검하고 교체가 필요한지 살펴봅니다.";
   const scenarioLabel=(id:string)=>({current:"기본 설정",recent:"최근 구간 중심",responsive:"변화에 민감",linear:"최근 속도 유지"} as Record<string,string>)[id]??id;
   onMount(()=>{void loadOptions();return()=>{listAbort?.abort();resultAbort?.abort();};});
@@ -250,16 +270,10 @@
           horizon:place(outlook.forecast.at(-1)!.ordinal,period),checks:outlook.checks??[]})}
       {@const headline=outlookHeadline(outlook)}
       {@const reviewBasis=isReview(outlook.conditions.management,outlook.conditions.direction)
-        ? measure(outlook.conditions.management!,outlook.unit)+"은 교체 검토를 위한 예시 기준입니다." : ""}
+        ? measure(outlook.conditions.management!,outlook.unit)+"은 비교 기간 최대 "+measure(review!.limit.highest,outlook.unit)+"의 "+review!.limit.multiple+"배로 정한 교체 검토 예시 기준입니다." : ""}
       {@const apartReason=apart?apartHeadline({label:options.features.find(item=>item.id===displayFeature)?.label ?? displayFeature,unit:outlook.unit,
         history:outlook.history,rate:outlook.evolution?.rate ?? null,earlierRate:outlook.evolution?.earlierRate ?? null,ratePoints:outlook.evolution?.ratePoints ?? 0,period}):null}
       {@const statement=headline??apartReason??told?.headline}
-      {@const lastValue=outlook.history.at(-1)?.value}
-      {@const overview=[
-        lastValue!==undefined&&statement!==apartReason?"마지막 측정값은 "+measure(lastValue,outlook.unit)+"였습니다.":"",
-        statement,
-        reviewBasis?reviewBasis+" "+reviewMeaning:""
-      ].filter(Boolean).join(" ")}
       <section class="result" aria-labelledby="acq-result-title">
         {#if statement}<p class="result-statement">{statement}</p>{/if}
         {#if headline && reviewBasis}<p class="review-meaning"><strong>{reviewBasis}</strong> {reviewMeaning}</p>{/if}
@@ -333,17 +347,10 @@
             <dt>측정 간격 근거 (time_basis)</dt><dd>{outlook.timeBasis} · {num(outlook.effectivePeriod)}초</dd>
             <dt>예측·기준 탐색 범위</dt><dd>예측 {outlook.horizonCount}회 · 기준 탐색 {outlook.searchCount}회 (최대 #{outlook.searchUntil})</dd>
             <dt>계산 데이터 버전 (measurement_version)</dt><dd>{outlook.measurementVersion}</dd>
-            <dt>해설 근거 버전 (data_version)</dt><dd>{outlook.dataVersion}</dd>
           </dl>
         </details>
         </TaskDialog>
         {#key outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis}
-          <OutlookBriefingPanel projection={outlook} {overview} onEvidenceChanged={()=>{
-            resultAbort?.abort();
-            outlook=null;
-            resultState="mismatch";
-            message="해설을 확인하는 사이 데이터나 적용 모델, 측정 간격이 바뀌었습니다. 다시 계산하세요.";
-          }}/>
           <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && outlook ? outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis : null}><summary>판단·메모 남기기</summary>
             {#if reviewSelection === outlook.measurementVersion+":"+outlook.dataVersion+":"+outlook.bindingId+":"+outlook.timeBasis}<ReviewRequest projection={outlook} onEvidenceChanged={reason=>{
             resultAbort?.abort();

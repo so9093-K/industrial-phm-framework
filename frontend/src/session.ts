@@ -24,3 +24,8 @@ export async function readWriteSession(signal:AbortSignal):Promise<WriteSession>
   }
   return parseWriteSession(await response.json() as unknown);
 }
+
+/** 이 화면에서 기록을 남길 수 있는지(보기 전용이 아닌지). */
+export async function readPermission(signal: AbortSignal): Promise<boolean> {
+  return (await readWriteSession(signal)).writable;
+}

@@ -23,7 +23,6 @@ from industrial_phm.runtime.operations_web_opcua import (
     diagnose_local_opcua,
     register_local_opcua,
 )
-from industrial_phm.runtime.operations_web_outlook_briefing import request_outlook_briefing
 from industrial_phm.runtime.operations_web_outlook_capture import (
     capture_outlook,
     review_captured_outlook,
@@ -70,7 +69,6 @@ WEB_SOURCE_ACTION_ROUTES: frozenset[str] = frozenset(
         "/api/v1/phm/reviews/request",
         "/api/v1/phm/bindings/create",
         HISTORY_MODEL_BUILD_ROUTE,
-        "/api/v1/outlook/briefings/request",
         CHANGE_REVIEWS_ROUTE + "/confirm",
         CHANGE_REVIEWS_ROUTE + "/action",
         "/api/v1/outlook/captures/confirm",
@@ -92,8 +90,6 @@ WEB_SUPERVISOR_ONLY_ACTION_ROUTES = frozenset(
         "/api/v1/analysis/file",
         "/api/v1/phm/explanations/request",
         "/api/v1/phm/reviews/request",
-        # Briefings ask the configured model in the supervisor's background.
-        "/api/v1/outlook/briefings/request",
         CHANGE_REVIEWS_ROUTE + "/confirm",
         CHANGE_REVIEWS_ROUTE + "/action",
         "/api/v1/outlook/captures/confirm",
@@ -133,8 +129,6 @@ def execute_web_source_action(
         return connect_web_phm_model(root, payload)
     if route == HISTORY_MODEL_BUILD_ROUTE:
         return build_web_history_model(root, payload)
-    if route == "/api/v1/outlook/briefings/request":
-        return request_outlook_briefing(root, payload)
     if route == CHANGE_REVIEWS_ROUTE + "/confirm":
         return capture_change(root, payload)
     if route == CHANGE_REVIEWS_ROUTE + "/action":

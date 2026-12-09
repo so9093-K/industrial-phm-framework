@@ -24,6 +24,7 @@ from industrial_phm.application.criterion_reach import (
     criterion_applies,
     judgement,
     reading,
+    rounded,
 )
 from industrial_phm.application.forecast import (
     DEFAULT_CHANGEPOINT_PRIOR_SCALE,
@@ -34,7 +35,7 @@ from industrial_phm.application.forecast import (
     backtest,
     limit_reach,
 )
-from industrial_phm.application.outlook_text import outlook_facts, outlook_sentences
+from industrial_phm.application.outlook_text import outlook_sentences
 from industrial_phm.application.phm_analysis import (
     PhmAnalysisError,
     PhmBinding,
@@ -108,6 +109,15 @@ def outlook_arguments(params: dict[str, str]) -> dict[str, Any]:
     )
     seasonality = params.get("seasonality", "auto")
     criterion = params.get("criterion") or None
+    # 교체 검토 기준이 무엇에서 나왔는지(비교 기간 최대값과 배수): 판단이 그 근거를 말한다.
+    highest, multiple = params.get("review_highest"), params.get("review_multiple")
+    if bool(highest) != bool(multiple):
+        raise ValueError("review basis needs its highest value and multiple")
+    basis = (
+        {"highest": _finite(highest), "multiple": _finite(multiple)}
+        if highest and multiple
+        else None
+    )
     if (
         not 0.001 <= prior <= 0.5
         or not 0.5 <= change_range <= 0.95
@@ -115,6 +125,11 @@ def outlook_arguments(params: dict[str, str]) -> dict[str, Any]:
         or (assumed is not None and (kind != "acquisition" or not 1 <= assumed <= 86400))
         or seasonality not in {"auto", "off"}
         or criterion not in {None, "rated", "review"}
+        or (basis is not None and (criterion != "review" or "management" not in limits))
+        or (
+            basis is not None
+            and rounded(basis["multiple"] * basis["highest"]) != limits["management"]
+        )
     ):
         raise ValueError("forecast setting out of range")
     return {
@@ -130,6 +145,7 @@ def outlook_arguments(params: dict[str, str]) -> dict[str, Any]:
         "assumed_period_seconds": assumed,
         "record_selector": record_selection(params),
         "criterion": criterion,
+        "basis": basis,
     }
 
 
@@ -171,6 +187,7 @@ def condition_outlook(
     assumed_period_seconds: float | None = None,
     record_selector: dict[str, str] | None = None,
     criterion: CriterionKind | None = None,
+    basis: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Degradation indicator, remaining margin under four readings, and the evidence used.
 
@@ -312,8 +329,8 @@ def condition_outlook(
         feature=series,
     )
     anomaly = models[0] if models else None
-    # The AI briefing must be tied to the exact observations and anomaly evidence
-    # that produced this outlook, not merely the same selected form fields.
+    # A saved outlook must be tied to the exact observations and anomaly evidence
+    # that produced it, not merely the same selected form fields.
     revision = hashlib.sha256(
         json.dumps(
             {
@@ -360,7 +377,7 @@ def condition_outlook(
         "offset_unit": "acquisition" if acquisitions else "second",
         "scenarios": scenarios,
         # The model with the most results first; every model is kept so one that stays quiet
-        # is never the only model the briefing hears about.
+        # is never the only model shown.
         "anomaly_model": anomaly,
         "anomaly_models": models,
         # 정격(공개 데이터의 설비 정보): 전류 전망은 정격 전류를 기본 기준으로 삼는다.
@@ -376,10 +393,9 @@ def condition_outlook(
         criterion = "rated"
     # 요약·모니터링·전망 화면·저장 기록·AI가 읽는 하나의 기준 도달.
     body["reading"] = {name: reading(body, name) for name in ("management", "end")}
-    body["judgement"] = judgement(body, criterion) if criterion is not None else None
-    # The screen's sentences and the facts an AI briefing may use, worded once.
+    body["judgement"] = judgement(body, criterion, basis) if criterion is not None else None
+    # The screen's sentences, worded once for the screen and its saved records.
     body["sentences"] = outlook_sentences(body)
-    body["facts"] = outlook_facts(body)
     return body
 
 

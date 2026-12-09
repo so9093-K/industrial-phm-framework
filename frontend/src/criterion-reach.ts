@@ -8,7 +8,8 @@ export type ScreenJudgement = {values: Record<string, string>; question: string}
 /** rated: 정격 전류. review: 진동 크기의 교체 검토 기준. */
 export type CriterionKind = "rated" | "review";
 /** 무엇을 어떤 기준과 견주는가. record는 시계열 기록의 출처(없으면 서버가 고르는 기본 기록). */
-export type CriterionAsk = {kind: CriterionKind; series: string; record: string | null; limit: number};
+/** basis: 교체 검토 기준이 무엇에서 나왔는지(비교 기간 최대값·배수). 판단이 그 근거를 말한다. */
+export type CriterionAsk = {kind: CriterionKind; series: string; record: string | null; limit: number; basis?: {highest: number; multiple: number}};
 
 /** 그래프는 at·value·last·lastValue·place로 도달 점선을 긋고(시계열은 ms, 진동은 측정 순번),
  * 문장·카드·AI는 서버가 쓴 말(sentence·status·brief·judgement)을 그대로 쓴다. */
@@ -62,11 +63,12 @@ const KEEP_MS = 60_000;
 
 /** 지금 속도로 기준에 언제 닿는가. 서버가 예측을 하나 골라(예측이 최근 측정을 따라가지 못하면 최근 속도) 읽는다. */
 export async function criterionReach(assetId: string, ask: CriterionAsk, signal: AbortSignal): Promise<CriterionReach | null> {
-  const key = [assetId, ask.kind, ask.series, ask.record ?? "", ask.limit].join("\u0000");
+  const key = [assetId, ask.kind, ask.series, ask.record ?? "", ask.limit, ask.basis ? ask.basis.highest + "x" + ask.basis.multiple : ""].join("\u0000");
   const known = kept.get(key);
   if (known && Date.now() - known.at < KEEP_MS) return known.reach;
   const query = new URLSearchParams({asset_id: assetId, kind: ask.kind === "rated" ? "history" : "acquisition", series: ask.series,
-    direction: "upper", management_limit: String(ask.limit), criterion: ask.kind, ...(ask.record ? {record_key: ask.record} : {})});
+    direction: "upper", management_limit: String(ask.limit), criterion: ask.kind, ...(ask.record ? {record_key: ask.record} : {}),
+    ...(ask.basis ? {review_highest: String(ask.basis.highest), review_multiple: String(ask.basis.multiple)} : {})});
   const response = await fetch(scopedUrl("/api/v1/outlook?" + query, currentPlayback()), {signal, cache: "no-store", credentials: "same-origin"});
   // 전망할 수 없는 기록(측정이 적음 등)은 도달 시점이 없는 것이지 실패가 아니다.
   if (response.status === 404 || response.status === 422) {

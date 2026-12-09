@@ -25,7 +25,7 @@
   import {reachText} from "../reach";
   import {num} from "../format";
   import {assetTabUrl} from "../routes";
-  import OutlookBriefingPanel from "./OutlookBriefingPanel.svelte";
+  import {exposeAnalysis,type AnalysisReadout} from "../analysis-readout.svelte";
   import OutlookChart from "./OutlookChart.svelte";
   import {criterionLabel,crossedSince,defaultLimit,investigatedChange,limitSuggestions,reachAt,reachSentence,reachSummary,type OutlookPoint} from "../outlook-view";
   import ReviewRequest from "./ReviewRequest.svelte";
@@ -43,6 +43,27 @@
   let resultState: State = $state("empty");
   let options: Options | null = $state(null);
   let projection: Projection | null = $state(null);
+  // AI 질문에 이 화면이 보여 준 결론·기준 도달·마지막 측정을 같은 말로 넘긴다(대화창은 다른 분석 화면과 같다).
+  exposeAnalysis((): AnalysisReadout | null => {
+    const shown = projection;
+    if (!shown || !shown.future.length) return null;
+    const unit = shown.unit ?? names.get(shown.channel)?.unit ?? null;
+    const last = shown.history?.at(-1) ?? null;
+    const out: AnalysisReadout = {
+      "조회 범위": signalName(names, shown.channel) + " · " + (last ? clockText(Date.parse(last.at)) + "부터 " : "") + clockText(Date.parse(shown.future.at(-1)!.at)) + "까지 전망",
+    };
+    const headline = projectionHeadline(shown);
+    if (headline) out["전망"] = headline;
+    for (const [key, label] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
+      const value = shown.conditions[key], told = shown.readings[key];
+      if (value === null || !told) continue;
+      const name = key === "management" ? criterionLabel(suggestions, value, shown.conditions.direction, label + " " + measure(value, unit)) : label + " " + measure(value, unit);
+      out[name] = told.state === "already" ? "이미 넘음"
+        : told.lead + told.when + (told.place ? " (" + told.place + ")" : "") + (told.spread ? " · 계산 방식에 따라 " + told.spread : "");
+    }
+    if (last) out["마지막 측정"] = measure(last.value, unit) + " · " + clockText(Date.parse(last.at));
+    return out;
+  });
   function projectionHeadline(p: Projection): string | null {
     // 정격 전류에 닿는 때는 요약 화면과 같은 서버 문장으로 말한다.
     if (p.judgement) return p.judgement;
@@ -444,17 +465,10 @@
             <dt>데이터 출처 · 측정 위치 · 단위</dt><dd>{projection.sourceId} · {projection.pointId ?? "미확인"} · {projection.unit ?? "미확인"}</dd>
             <dt>사용한 기록</dt><dd>{clock(projection.record.first)} ~ {clock(projection.record.last)} · {projection.record.points}개</dd>
             <dt>계산 데이터 버전 (measurement_version)</dt><dd>{projection.measurementVersion}</dd>
-            <dt>해설 근거 버전 (data_version)</dt><dd>{projection.dataVersion}</dd>
           </dl>
         </details>
         </TaskDialog>
         {#key projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel}
-          <OutlookBriefingPanel {projection} overview={[headline,movementSummary].filter(Boolean).join(" ") || told?.headline || "앞으로 어느 쪽으로 달라질지 판단하기 어렵습니다."} onEvidenceChanged={()=>{
-            requestProjection?.abort();
-            projection=null;
-            resultState="unverified";
-            error="해설을 확인하는 사이 데이터가 바뀌었습니다. 다시 계산하세요.";
-          }}/>
           <details class="optional-review" ontoggle={(event)=>reviewSelection=event.currentTarget.open && projection ? projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel : null}><summary>판단·메모 남기기</summary>
             {#if reviewSelection === projection.measurementVersion+":"+projection.dataVersion+":"+projection.channel}<ReviewRequest {projection} onEvidenceChanged={message=>{
             requestProjection?.abort();

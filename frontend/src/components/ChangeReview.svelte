@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from "svelte";
   import {captureChange, readChangeReviews, reviewChange, type ChangeCapture} from "../change-reviews";
-  import {readPermission} from "../outlook-briefings";
+  import {readPermission} from "../session";
   import ReviewActions from "./ReviewActions.svelte";
   import StatusNotice from "./StatusNotice.svelte";
   let {assetId, finding, saved = null, onSaved = () => {},onCommitted=()=>{},draftNote=null}: {assetId:string;finding:{reviewKey?:string};saved?:ChangeCapture|null;onSaved?:(capture:ChangeCapture)=>void;onCommitted?:(capture:ChangeCapture)=>void;draftNote?:{sequence:number;text:string}|null} = $props();

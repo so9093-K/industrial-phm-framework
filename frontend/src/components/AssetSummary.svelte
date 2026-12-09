@@ -402,7 +402,8 @@
     if (!shown || scope || !baseFinding?.consequence) return null;
     if (shown.kind === "vibration") {
       const limit = shown.change.reviewLimit;
-      return limit ? {key: "v:" + shown.change.feature + ":" + limit.value, kind: "review", series: shown.change.feature, record: null, limit: limit.value} : null;
+      return limit ? {key: "v:" + shown.change.feature + ":" + limit.value, kind: "review", series: shown.change.feature, record: null, limit: limit.value,
+        basis: {highest: limit.highest, multiple: limit.multiple}} : null;
     }
     const rated = shown.record.nameplate?.ratedCurrentA;
     return rated ? {key: "h:" + shown.item.channel + ":" + (shown.item.context?.key ?? "") + ":" + rated, kind: "rated", series: shown.item.channel,
