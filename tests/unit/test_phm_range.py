@@ -13,7 +13,6 @@ from industrial_phm.application.phm_range import (
     rank_correlation,
     series_shape,
 )
-from industrial_phm.genai.phm_answer import answer_input, text_issues, verified_summary
 from industrial_phm.models.package import StepKind
 from tests.support.phm import analyze, deliver, phm_workspace
 
@@ -104,39 +103,6 @@ def test_a_long_range_is_sampled_over_its_whole_length(stored: dict[str, Any]) -
     assert (span["analyzed_first"], span["analyzed_last"]) == (1, 8)
 
 
-def test_since_when_is_answered_with_the_level_shift_label(stored: dict[str, Any]) -> None:
-    context = {**stored["context"], "question": "언제부터 신호가 달라졌어?"}
-    payload = answer_input(context)
-    assert payload["positions"] == {"compared": "#1", "selected": "#8"}
-    assert payload["range"]["level_shifts"][0] == {
-        "name": "이상 점수",
-        "at": "#5",
-        "change": "높아짐",
-    }
-    vague = "이상 점수가 증가했고 수평 진동 크기 (RMS)가 함께 커졌습니다."
-    assert "#5" in text_issues(vague, payload, field="summary")[-1]
-    cited = "이상 점수가 증가했고 #5에서 수준이 높아졌습니다."
-    assert text_issues(cited, payload, field="summary") == []
-    payload["range"]["level_shifts"].append({"name": "x", "at": "#10", "change": "높아짐"})
-    both = "이상 점수가 증가했고 #1 이후 #10에서 수준이 높아졌습니다."
-    assert text_issues(both, payload, field="summary") == []
-    summary, _, _ = verified_summary(payload)
-    assert "#5에서 높아졌습니다." in summary
-
-
-def test_period_words_follow_the_range(stored: dict[str, Any]) -> None:
-    payload = answer_input(stored["context"])
-    payload["range"]["primary"]["trend"] = "꾸준히 증가"
-    assert text_issues("이상 점수가 꾸준히 증가했습니다.", payload, field="summary") == []
-    payload["range"]["primary"]["trend"] = "대체로 증가"
-    assert text_issues("이상 점수가 증가하는 추세입니다.", payload, field="summary") == []
-    steady = text_issues("이상 점수가 꾸준히 증가했습니다.", payload, field="summary")
-    assert steady and "대체로 증가" in steady[0]
-    payload["range"]["primary"]["trend"] = "오르내림"
-    issue = text_issues("이상 점수가 증가하는 추세입니다.", payload, field="summary")
-    assert issue and "오르내림" in issue[0]
-
-
 def test_spike_omitted_from_the_flow_sample_is_still_the_exact_largest_change(
     stored: dict[str, Any],
     tmp_path,
@@ -200,60 +166,3 @@ def test_spike_omitted_from_the_flow_sample_is_still_the_exact_largest_change(
         "anomaly-a", 2501, 2504, output_key="score", features=["sparse"]
     )
     assert missing["sparse"]["pairs"] == 0 and missing["sparse"]["delta"] is None
-
-
-def test_a_picked_point_names_what_happened_there_and_before_vs_after(
-    stored: dict[str, Any],
-) -> None:
-    from industrial_phm.application.phm_range import focus_point
-
-    store = stored["store"]
-    rms = "feature.Horizontal_vibration_signals.rms"
-    span = range_analysis(store, "anomaly-a", StepKind.ACQUISITION_SNAPSHOT, 1, 8, [rms])
-    focus = focus_point(store, "anomaly-a", StepKind.ACQUISITION_SNAPSHOT, span, 5, [rms])
-    assert focus["label"] == "#5"
-    assert {(e["series"], e["event"]) for e in focus["events"]} >= {("primary", "level_shift")}
-    before, after = focus["before_after"]["primary"].values()
-    assert after > before
-    with pytest.raises(ValueError, match="inside the selected range"):
-        focus_point(store, "anomaly-a", StepKind.ACQUISITION_SNAPSHOT, span, 1, [rms])
-
-    context = {**stored["context"], "focus": focus, "question": "이 지점 전후로 무엇이 달라졌어?"}
-    payload = answer_input(context)
-    assert payload["focus"]["at"] == "#5"
-    assert "이상 점수 수준이 이 지점에서 높아짐" in payload["focus"]["events"]
-    assert {"name": "이상 점수", "after_vs_before": "증가"} in payload["focus"]["before_after"]
-    missing = text_issues("이상 점수가 증가했습니다.", payload, field="summary")
-    assert any("#5" in issue for issue in missing)
-    summary, _, _ = verified_summary(payload)
-    assert summary.startswith("#5(이상 점수 수준이 이 지점에서 높아짐)을 기준으로 보면")
-    copied = text_issues(
-        "focus.at의 지점을 기준으로 #5 이상 점수가 증가했습니다.", payload, field="summary"
-    )
-    assert any("필드 이름" in issue for issue in copied)
-
-
-def test_focus_keeps_the_clicked_signal_when_multiple_signals_change_at_one_point(
-    stored: dict[str, Any],
-) -> None:
-    from industrial_phm.application.phm_range import focus_point
-
-    rms = "feature.Horizontal_vibration_signals.rms"
-    span = range_analysis(stored["store"], "anomaly-a", StepKind.ACQUISITION_SNAPSHOT, 1, 8, [rms])
-    focus = focus_point(
-        stored["store"], "anomaly-a", StepKind.ACQUISITION_SNAPSHOT, span, 5, [rms], series=rms
-    )
-    assert focus["series"] == rms
-    assert focus["events"] and all(event["series"] == rms for event in focus["events"])
-    context = {**stored["context"], "focus": focus}
-    assert answer_input(context)["focus"]["selected_series"] == "수평 진동 크기 (RMS)"
-    with pytest.raises(ValueError, match="focus series"):
-        focus_point(
-            stored["store"],
-            "anomaly-a",
-            StepKind.ACQUISITION_SNAPSHOT,
-            span,
-            5,
-            [rms],
-            series="unknown",
-        )

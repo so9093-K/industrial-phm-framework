@@ -8,10 +8,7 @@ import pytest
 
 from industrial_phm.application.acquisition_snapshot import SqliteAcquisitionSnapshotRepository
 from industrial_phm.application.phm_analysis import SqlitePhmAnalysisStore
-from industrial_phm.application.phm_explanation import (
-    explanation_context,
-    operator_explanation_context,
-)
+from industrial_phm.application.phm_explanation import explanation_context
 from industrial_phm.runtime.operations_web_phm_explanation import request_phm_explanation
 from tests.support.phm import analyze, deliver, phm_workspace
 
@@ -34,7 +31,7 @@ def test_selected_comparison_uses_real_input_and_matching_models_without_modifyi
         compare_position=1,
         question="어느 진동이 달라졌나요?",
     )
-    sent = operator_explanation_context(context)
+    sent = context
     comparison = sent["signal_comparison"]
     rms = next(
         row
@@ -115,22 +112,10 @@ def test_related_model_requires_same_input_digest_not_only_same_position(
     assert context["related_models"] == []
 
 
-@pytest.mark.parametrize(
-    "extra",
-    [
-        {"question": " "},
-        {"question": "x" * 601},
-        {"question": 42},
-        {"compare_position": True},
-        {"compare_position": "1"},
-        {"unexpected": 1},
-    ],
-)
-def test_request_rejects_invalid_question_without_starting_a_job(
-    tmp_path: Path, extra: dict
-) -> None:
+def test_a_model_result_alone_is_not_asked_without_a_change(tmp_path: Path) -> None:
+    # 모델 결과를 따로 해설하던 요청은 대화창으로 합쳤다: 변화 없이 묻는 요청은 받지 않는다.
     with pytest.raises(ValueError):
-        request_phm_explanation(tmp_path, {"binding_id": "anomaly-a", "position": 3, **extra})
+        request_phm_explanation(tmp_path, {"binding_id": "anomaly-a", "position": 3})
     assert not (tmp_path / "phm-explanations.sqlite").exists()
 
 

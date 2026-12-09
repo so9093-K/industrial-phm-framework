@@ -27,7 +27,6 @@ export type ModelExplanation={
 };
 export type ModelReview={findingId:string|null;status:ReviewStatus|null};
 
-export const DEFAULT_QUESTION="이전 측정과 비교해 어떤 측정값이 함께 변했는지 설명해 주세요.";
 const RELATIONS:readonly Relation[]=["increased","decreased","unchanged"];
 const SOURCES:readonly AnswerSource[]=["model","model-trimmed","verified-comparison"];
 
@@ -120,30 +119,6 @@ export async function readModelExplanations(
     "해설을 불러오지 못했습니다."),binding,run);
 }
 
-export async function requestModelExplanation(
-  binding:ModelBinding,run:ModelRun,comparePosition:number|null,question:string,
-  parentId:string|null,signal:AbortSignal,focus:Focus|null=null,
-):Promise<string>{
-  const asked=question.trim();
-  if(!asked||asked.length>600)throw new Error("질문은 1~600자로 입력하세요.");
-  const payload:Record<string,unknown>={binding_id:binding.bindingId,position:run.position,question:asked};
-  if(comparePosition!==null)payload.compare_position=comparePosition;
-  if(parentId!==null)payload.parent_id=parentId;
-  if(focus){
-    if(comparePosition===null||focus.position<=comparePosition||focus.position>run.position)throw new Error("질문 기준 지점이 비교 구간 밖입니다.");
-    payload.focus_position=focus.position;
-    if(focus.series!==null)payload.focus_series=focus.series;
-  }
-  const result=await postReviewWrite("/api/v1/phm/explanations/request",payload,signal,(status)=>{
-    if(status===400)
-      throw new Error("해설을 요청하지 못했습니다. 동시에 만들 수 있는 해설 수를 넘었거나 비교 조건이 맞지 않습니다.");
-  });
-  if(result.binding_id!==binding.bindingId||result.position!==run.position
-    ||typeof result.explanation_id!=="string")
-    throw new OutcomeUnknown("해설 요청 응답의 대상이 요청과 다릅니다.");
-  return result.explanation_id;
-}
-
 export function parseModelReview(raw:unknown):ModelReview{
   const root=object(raw);
   if(!root||(root.finding_id!==null&&typeof root.finding_id!=="string"))
@@ -162,11 +137,10 @@ export async function readModelReview(
 }
 
 /** Asks for a human review of this exact stored result; the same request is idempotent. */
-export async function requestModelReview(
-  binding:ModelBinding,run:ModelRun,explanationId:string|null,signal:AbortSignal,
-):Promise<string>{
+export async function requestModelReview(binding:ModelBinding,run:ModelRun,signal:AbortSignal):Promise<string>{
+  // 모델 결과의 AI 해설은 대화창으로 옮겼다. 검토는 해설 없이 결과 자체에 남긴다.
   const result=await postReviewWrite("/api/v1/phm/reviews/request",
-    {binding_id:binding.bindingId,position:run.position,explanation_id:explanationId},signal);
+    {binding_id:binding.bindingId,position:run.position,explanation_id:null},signal);
   if(result.analysis_run_id!==run.runId||typeof result.finding_id!=="string")
     throw new OutcomeUnknown("검토 요청 응답의 대상이 요청과 다릅니다. 정비 검토함에서 확인하세요.");
   return result.finding_id;

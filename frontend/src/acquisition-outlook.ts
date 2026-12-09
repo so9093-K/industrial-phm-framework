@@ -29,6 +29,8 @@ export type AcquisitionProjection={
   readings:Readings;
   /** 교체 검토 기준에 닿는 때와 그 뜻(요약 화면과 같은 문장). 닿지 않으면 null. */
   judgement:string|null;
+  /** 요약과 같은 판단('교체 권장'). 없으면 null. */
+  verdict:string|null;
 };
 export class AcquisitionOutlookUnavailable extends Error {}
 export class AcquisitionVersionMismatch extends Error {}

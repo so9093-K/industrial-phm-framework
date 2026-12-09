@@ -42,6 +42,8 @@ export type Projection = {
   readings: Readings;
   /** 정격 전류·교체 검토 기준에 닿는 때와 그 뜻(요약 화면과 같은 문장). 닿지 않으면 null. */
   judgement: string | null;
+  /** 요약과 같은 판단('교체 권장'). 없으면 null. AI가 전망 화면에서도 같은 판단으로 답한다. */
+  verdict: string | null;
 };
 export class ProjectionUnavailable extends Error {}
 export class MeasurementVersionMismatch extends Error {}
@@ -139,11 +141,12 @@ function parseReading(raw: unknown): Reading | null {
     spread: item.spread === null ? null : readingText(item.spread)};
 }
 /** 서버 전망의 reading(관리 기준·종료 기준마다 하나)과 judgement 문장. */
-export function parseReadings(outlook: Record<string, unknown>): {readings: Readings; judgement: string | null} {
+export function parseReadings(outlook: Record<string, unknown>): {readings: Readings; judgement: string | null; verdict: string | null} {
   const readings = object(outlook.reading), judged = outlook.judgement === null || outlook.judgement === undefined ? null : object(outlook.judgement);
   if (!readings) throw new Error("기준 도달 읽기가 빠져 있습니다.");
   return {readings: {management: parseReading(readings.management), end: parseReading(readings.end)},
-    judgement: judged ? readingText(judged.sentence, 600) : null};
+    judgement: judged ? readingText(judged.sentence, 600) : null,
+    verdict: judged && judged.verdict !== null && judged.verdict !== undefined ? readingText(judged.verdict, 40) : null};
 }
 export function parsePairedProjection(
   forecastValue: unknown, outlookValue: unknown,

@@ -171,11 +171,16 @@
     if (profileState !== "ready" || !profile) return null;
     const shown = profile;
     const number = (value: number | null) => value === null ? "측정 없음" : label(value) + (shown.unit ? " " + shown.unit : "");
+    // 화면의 결론과 그 아래 한 줄(진동이 아직 커지는지와 그 뜻)을 그대로 넘긴다.
+    const finding = facts?.finding, rising = growing;
     return {
-      "조회 범위": `${names.a} ${shown.spans.a.from}–${shown.spans.a.to}번째 · ${names.b} ${shown.spans.b.from}–${shown.spans.b.to}번째 측정`,
+      ...(finding ? {"결론": finding.headline + (finding.evidence ? " " + finding.evidence : "")} : {}),
+      ...(rising ? {"기록 끝": rising} : {}),
+      // 화면처럼 지난 시간으로 넘긴다(AI가 '1–37번째 측정'이라고 말하지 않게).
+      "조회 범위": `${names.a} ${acquisitionSpan(shown.spans.a.from, shown.spans.a.to, period)} · ${names.b} ${acquisitionSpan(shown.spans.b.from, shown.spans.b.to, period)}`,
       "비교한 진동 특징": shown.label,
-      [names.a]: `${shown.spans.a.from}–${shown.spans.a.to}번째 측정 · 중앙값 ${number(shown.a.median)} · 유효 ${shown.a.usable}회`,
-      [names.b]: `${shown.spans.b.from}–${shown.spans.b.to}번째 측정 · 중앙값 ${number(shown.b.median)} · 유효 ${shown.b.usable}회`,
+      [names.a]: `${acquisitionSpan(shown.spans.a.from, shown.spans.a.to, period)} · 중앙값 ${number(shown.a.median)} · 유효 ${shown.a.usable}회`,
+      [names.b]: `${acquisitionSpan(shown.spans.b.from, shown.spans.b.to, period)} · 중앙값 ${number(shown.b.median)} · 유효 ${shown.b.usable}회`,
     };
   });
 </script>

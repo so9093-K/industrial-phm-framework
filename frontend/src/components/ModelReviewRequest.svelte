@@ -8,9 +8,9 @@
   import StatusNotice from "./StatusNotice.svelte";
 
   /** Record a decision here, or defer this exact stored result to the existing review queue. */
-  type Props = {binding: ModelBinding; run: ModelRun; explanationId: string | null; writable: boolean;
+  type Props = {binding: ModelBinding; run: ModelRun; writable: boolean;
     subject?: string};
-  let {binding, run, explanationId, writable, subject = ""}: Props = $props();
+  let {binding, run, writable, subject = ""}: Props = $props();
   let review: FindingReview | null = $state(null);
   let loading = $state(true);
   let readFailed = $state(false);
@@ -40,7 +40,7 @@
   }
   async function ensureReview(signal: AbortSignal): Promise<FindingReview> {
     if (review) return review;
-    const findingId = await requestModelReview(binding, run, explanationId, signal);
+    const findingId = await requestModelReview(binding, run, signal);
     const found = await exact(findingId, signal);
     if (!signal.aborted) review = found;
     return found;

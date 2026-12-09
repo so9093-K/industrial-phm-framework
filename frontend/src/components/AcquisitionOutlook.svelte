@@ -181,6 +181,8 @@
     const period=periodOf(shown),last=shown.history.at(-1)??null;
     const feature=options?.features.find(item=>item.id===shown.featureId)?.label??shown.featureId;
     const out:AnalysisReadout={"조회 범위":feature+(last?" · "+place(last.ordinal,period)+" 이후":"")+" 측정 "+shown.horizonCount+"회 전망"};
+    // 요약과 같은 판단: 없으면 전망 화면의 AI가 '교체 권장'을 모르고 '지켜보라'로 답했다.
+    if(shown.verdict)out["판단"]=shown.verdict;
     const headline=outlookHeadline(shown);
     if(headline)out["전망"]=headline;
     for(const [key,label] of [["management","관리 기준"],["end","종료 기준"]] as const){

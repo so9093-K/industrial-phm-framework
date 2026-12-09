@@ -236,7 +236,11 @@
     const load = operation;
     const loadChanges = load && level === null && compared.series.some(row => sameLoadSignal(row, load))
       ? shareChanges(load.names, {baseline:load.shares.a,interval:load.shares.b}) : [];
+    // 화면의 결론 문장을 그대로 넘긴다. 없으면 AI가 배수를 스스로 셈해 화면(1.9배)과 다르게(1.8배) 말했다.
+    const first = compared.series[0], told = facts(first, first.unit ?? names_.get(first.channel)?.unit ?? null);
+    const headline = told.load?.headline ?? told.finding?.headline ?? null;
     return {
+      ...(headline ? {"결론": headline + (told.finding?.evidence && !told.load ? " " + told.finding.evidence : "")} : {}),
       "조회 범위": names.a + " " + showTime(compared.periods.a.from) + " ~ " + showTime(compared.periods.a.to)
         + " · " + names.b + " " + showTime(compared.periods.b.from) + " ~ " + showTime(compared.periods.b.to),
       "비교 신호": signalName(names_, compared.channel),
