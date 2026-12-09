@@ -672,8 +672,12 @@ def _import_xjtu(
         step("models")
         revision = _code_revision()
         evidence = Path(os.environ.get("INDUSTRIAL_PHM_EVIDENCE_DIR", "docs/research/results"))
-        if revision is None or not evidence.is_dir():
+        if not evidence.is_dir():
             raise DatasetImportError("models-unavailable")
+        if revision is None:
+            # 모델에는 만든 코드의 커밋을 남긴다.
+            # 커밋하지 않은 변경이 있으면 그 커밋을 정할 수 없다.
+            raise DatasetImportError("code-revision-unknown")
         preset = XjtuModelDemoConfig(
             source=item.path,
             workspace=workspace.root,

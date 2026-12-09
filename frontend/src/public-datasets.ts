@@ -92,7 +92,8 @@ export function datasetFacts(item: PublicDataset): string {
 }
 
 const FAILURE: Record<string, string> = {
-  "models-unavailable": "이상 탐지 모델을 준비할 근거 파일이나 코드 버전을 찾지 못했습니다.",
+  "models-unavailable": "이상 탐지 모델을 준비할 근거 파일을 찾지 못했습니다.",
+  "code-revision-unknown": "코드에 커밋하지 않은 변경이 있어, 모델에 남길 코드 버전을 정하지 못했습니다. 변경을 커밋하거나 되돌린 뒤 운영을 다시 시작하면 가져올 수 있습니다.",
   "source-incomplete": "XJTU-SY 베어링 15개가 모두 있어야 모델을 준비할 수 있습니다.",
   "reader-unavailable": "AI-Hub 원천 기록을 읽는 구성 요소가 설치되지 않았습니다.",
   "dataset-unavailable": "데이터 파일을 읽지 못했습니다.",

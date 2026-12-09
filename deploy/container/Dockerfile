@@ -1,6 +1,11 @@
 # syntax=docker/dockerfile:1
+# 빌드와 실행이 같은 Python을 쓴다. 판을 고정해야 같은 커밋이 언제 빌드해도 같은 실행 환경이 된다.
+ARG PYTHON_IMAGE=python:3.14.11-slim-trixie
 FROM node:22.23.3-bookworm-slim AS node
-FROM ghcr.io/astral-sh/uv:0.12.13-python3.14-trixie-slim AS build
+FROM ghcr.io/astral-sh/uv:0.12.13 AS uv
+FROM ${PYTHON_IMAGE} AS build
+COPY --from=uv /uv /uvx /usr/local/bin/
+ENV UV_PYTHON_DOWNLOADS=never
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
@@ -12,7 +17,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv --mount=type=cache,target=/root/.npm \
     UV_LINK_MODE=copy uv sync --locked --no-dev --no-editable --extra operations
 
-FROM python:3.14-slim-trixie AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH="/opt/industrial-phm/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin phm \
