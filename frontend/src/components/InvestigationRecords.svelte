@@ -231,7 +231,7 @@
 
 <section class="ui-panel" aria-labelledby="applied-models-title">
   <h2 id="applied-models-title">적용한 이상 탐지 모델</h2>
-  <p class="context">이상 점수와 AI 해설은 설비 화면의 이상 징후 탭에서 볼 수 있습니다.</p>
+  <p class="context">이상 점수는 설비 화면의 이상 점수 탭에서 볼 수 있습니다.</p>
   {#if bindingState === "loading"}
     <StatusNotice message="적용한 모델을 확인하고 있습니다." />
   {:else if bindingState === "failed"}

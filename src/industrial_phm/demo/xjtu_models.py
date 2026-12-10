@@ -27,6 +27,13 @@ from industrial_phm.runtime import (
 from industrial_phm.runtime.operations_config import write_operations_runtime_config
 
 XJTU_DEMO_SOURCE_ID = "xjtu-sy-replay"
+
+
+def is_xjtu_source(source_id: str) -> bool:
+    """Whether a source ID is a replayed public XJTU-SY bearing record."""
+    return source_id == XJTU_DEMO_SOURCE_ID or source_id.startswith(XJTU_DEMO_SOURCE_ID + "-")
+
+
 XJTU_DEMO_DEFAULT_SOURCE = Path("data/interim/xjtu-sy/XJTU-SY_Bearing_Datasets")
 IFOREST_RECIPE = "xjtu-sy-iforest-fold-1-finalized-v1"
 

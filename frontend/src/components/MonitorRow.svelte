@@ -3,7 +3,7 @@
   import {clockText, dayText, yearText} from "../date-format";
   import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
   import {measure} from "../chart-axis";
-  import {lastJump, measurementName, plainLabel, quantityName, rise, subject, vibrationDirection} from "../change-story";
+  import {lastJump, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
   import {changeRange, shareText, type ChangeActivity, type MonitorChatPoint} from "../monitor-activity";
   import {legendName, levelColors, nameplateText, ratedLine, sharesAt, sharesText} from "../record-findings";
@@ -59,13 +59,13 @@
     : null);
   const plotName = $derived(rms ? "베어링 진동" : phases && group.series.length > 1
     ? new Set(group.series.map(row => row.channel[0])).size === 3 ? "3상 전압" : "상별 전압"
-    : measurementName(plainLabel(group.label, group.focus)));
-  const changeName = $derived(lead ? measurementName(plainLabel(lead.label, lead.channel)) : null);
+    : group.label);
+  const changeName = $derived(lead ? lead.label : null);
   const changedPhase = $derived(phases ? /^([RST])상\s*전압$/u.exec(changeName ?? "")?.[1] : undefined);
   const plotGroup = $derived({...group, label: plotName});
   const plotSeries = $derived(series.map(row => {
     const direction = rms ? vibrationDirection(row.label) : null;
-    return {...row, label: direction ? direction + " 진동" : measurementName(row.label)};
+    return {...row, label: direction ? direction + " 진동" : row.label};
   }));
   // 변화 구간이 기록 끝(재생 중이면 판정한 위치)에 닿는지에 따라 강조를 조절한다.
   const judgedUntil = $derived(replaying ? analyzed ?? until ?? group.record.to : group.record.to);
@@ -261,7 +261,7 @@
               <dd title={point?"":"해당 구간에 측정값 없음"}>{point?measure(point.value,group.unit,group.unit==="V"?4:3):"—"}</dd></div>
           {/each}
           {#if operation}<div class="load"><dt>부하</dt><dd title={readShares?"":"해당 구간에 측정값 없음"}>{readShares?sharesText(operation,readShares):"—"}</dd></div>
-          {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{measurementName(companion.label)}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
+          {:else if companion}<div class="load"><dt><i aria-hidden="true" style:--series="var(--color-ink-muted)"></i>{companion.label}</dt><dd title={loadPoint?"":"해당 구간에 측정값 없음"}>{loadPoint?measure(loadPoint.value,companion.unit,3):"—"}</dd></div>{/if}
         </dl>
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
@@ -276,7 +276,7 @@
         <OperationLane {operation} {lo} hi={shownHi} until={replaying ? until : null} height={Math.max(28, loadHeight - 14)} guide={cursor} {picked}
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}
-        <p class="load-label">{measurementName(companion.label)}</p>
+        <p class="load-label">{companion.label}</p>
         <TrendChart weekends group={companion} series={load} {lo} hi={shownHi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
           formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>

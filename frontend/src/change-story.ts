@@ -34,22 +34,6 @@ export type ChangeFacts = {
   reference: number | null; typical: number | null; referenceSpread?: number | null;
 };
 
-const PLAIN_FEATURES: [suffix: string, term: RegExp, plain: string][] = [
-  [".rms", / RMS$/, " 크기 (RMS)"], [".excess_kurtosis", / 초과 첨도$/, " 충격성 (첨도)"],
-  [".skewness", / 왜도$/, " 치우침 (왜도)"], [".crest_factor", / 파고율$/, " 피크 배율 (파고율)"],
-];
-/** 진동 특징 이름은 쉬운 말을 앞에, 계산 이름을 괄호에 둔다: "수직 진동 초과 첨도" → "수직 진동 충격성 (첨도)". */
-export function plainLabel(label: string, feature?: string | null): string {
-  const found = feature ? PLAIN_FEATURES.find(([suffix]) => feature.endsWith(suffix)) : undefined;
-  return found ? label.replace(found[1], found[2]) : label;
-}
-
-/** Short display names. Source channels and feature IDs keep their recorded values. */
-/** 화면의 신호 이름은 기록의 이름 그대로다(R상전압, 전류평균). 화면마다 띄어쓰기나 어순이 다르면 다른 신호로 읽힌다. */
-export function measurementName(label: string): string {
-  return label;
-}
-
 /** 현상 문장의 주어: 신호 이름에서 사람이 부르는 양. R상전압 → 전압, 전류평균 → 전류,
  * 수평 진동 크기 (RMS) → 진동. 어느 신호인지는 문장 아래 줄에 적는다. */
 export function quantityName(label: string): string {

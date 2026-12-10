@@ -63,7 +63,6 @@ PHM_READ_ROUTES = frozenset(
         "/api/v1/phm/series",
         "/api/v1/phm/snapshot",
         "/api/v1/phm/window",
-        "/api/v1/phm/explanations",
         "/api/v1/phm/change-explanations",
         "/api/v1/phm/review",
         "/api/v1/phm/operation",
@@ -122,14 +121,13 @@ def handle_phm_read(
                 "explanations": records,
             }
         binding_id = _required_id(params, "binding_id")
-        if path in {"/api/v1/phm/comparison", "/api/v1/phm/explanations"}:
+        if path == "/api/v1/phm/comparison":
             owner = next((b for b in store.list_bindings() if b.binding_id == binding_id), None)
             amplitude = (
                 stream_amplitude_unit(snapshots, owner.source_id, owner.asset_id)
                 if owner is not None and owner.step_kind == StepKind.ACQUISITION_SNAPSHOT
                 else None
             )
-        if path == "/api/v1/phm/comparison":
             position = _int(params, "position", default=None, minimum=1)
             previous_position = (
                 _int(params, "compare_position", default=None, minimum=1)
@@ -234,17 +232,6 @@ def handle_phm_read(
                     if e.finding_id == identifier
                 ][-20:],
             }
-        if path == "/api/v1/phm/explanations":
-            explanations = PhmExplanationStore(workspace.phm_explanation_path).list_for(
-                binding_id, _int(params, "position", default=None, minimum=1)
-            )
-            # Stored contexts keep feature names only; units are added for the screen on read.
-            for record in explanations:
-                context = record.get("context")
-                comparison = context.get("signal_comparison") if isinstance(context, dict) else None
-                if isinstance(comparison, dict) and isinstance(comparison.get("features"), list):
-                    comparison["features"] = with_units(comparison["features"], amplitude)
-            return HTTPStatus.OK, {"schema_version": 1, "explanations": explanations}
         if path == "/api/v1/phm/operation":
             return HTTPStatus.OK, _model_operation(workspace, store, binding_id)
         if path == "/api/v1/phm/series":

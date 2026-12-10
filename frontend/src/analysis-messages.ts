@@ -6,7 +6,7 @@ import {periodNames, type PeriodNames} from "./signal-selection.ts";
 const PLAIN_PERIODS = periodNames(null);
 import {worseThanPersistence} from "./forecast-fit.ts";
 import {elapsedText} from "./time-axis.ts";
-import type {FeatureChange} from "./model-explanations.ts";
+import type {FeatureChange} from "./model-comparison.ts";
 
 export type NextStep = {label: string; href: string};
 export type AnalysisMessage = {

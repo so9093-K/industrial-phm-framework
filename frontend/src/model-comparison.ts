@@ -1,8 +1,17 @@
 /** Stored comparisons and server-computed range shapes; the browser does not fit trends. */
 import type {ModelBinding,ModelRun} from "./model-evidence.ts";
-import type {FeatureChange} from "./model-explanations.ts";
 import {object} from "./writes.ts";
 
+/** One feature of a stored result, beside the result it is compared with. */
+export type FeatureChange={
+  feature:string;label:string;current:number;previous:number|null;relativePercent:number|null;
+  /** The feature's unit when the stream declares one (an RMS in g); ratios have none. */
+  unit?:string|null;
+  /** Where the feature usually sits: 5–95% of the model's results before the comparison. */
+  usual?:{low:number;high:number;results:number}|null;
+  /** The 5–95% range of the rows the model was fitted on, when its package kept them. */
+  learned?:{low:number;high:number}|null;
+};
 export type Focus={position:number;series:string|null};
 export type Comparison={features:FeatureChange[];previousScore:number|null;previousRunId:string|null;
   /** The last result the usual ranges were read from, when there were enough before it. */

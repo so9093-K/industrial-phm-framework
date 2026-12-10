@@ -1,4 +1,4 @@
-"""Asset workspace projections for the Operations migration."""
+"""Asset workspace projections for Operations."""
 
 from __future__ import annotations
 

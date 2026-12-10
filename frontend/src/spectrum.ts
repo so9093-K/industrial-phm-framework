@@ -4,8 +4,9 @@ export type Span={from:number;to:number};
 export type Spans={a:Span;b:Span};
 export type Acquisition={source:string;binding:string;first:number;last:number;count:number};
 export type FrequencyBand={from:number;to:number;changeDb:number};
-/** One fixed band's share of each range's total energy (0–1). */
-export type BandShare={from:number;to:number;a:number;b:number};
+/** One fixed band's share of each range's total energy (0–1). cause: why this band grows in a
+ * bearing record (general bearing behaviour, written by the server for the screen and the AI). */
+export type BandShare={from:number;to:number;a:number;b:number;cause?:string|null};
 export type SpectrumChannel={id:string;label:string;unit?:string|null;a:number[];b:number[];bands:FrequencyBand[];
   /** Total energy of B over A, from the full-resolution spectrum; null when either is zero. */
   ratio:number|null;shares:BandShare[]};
@@ -117,7 +118,7 @@ export function parseSpectrum(
       const from=num(row.from_hz),to=num(row.to_hz),shareA=num(row.a),shareB=num(row.b);
       if(from<0||to<from||to>nyquist||shareA<0||shareA>1||shareB<0||shareB>1)
         throw new Error("대역별 에너지 비중이 유효하지 않습니다.");
-      return {from,to,a:shareA,b:shareB};
+      return {from,to,a:shareA,b:shareB,cause:typeof row.cause==="string"?row.cause:null};
     });
     const ratio=channel.power_ratio===null?null:num(channel.power_ratio);
     if(ratio!==null&&(ratio<=0||!shares.length))

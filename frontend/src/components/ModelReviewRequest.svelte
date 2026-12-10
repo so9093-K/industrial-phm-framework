@@ -2,7 +2,7 @@
   import {onMount} from "svelte";
   import {findingUrl, readFindingReview, recordFindingAction, type FindingReview} from "../finding-reviews";
   import type {ModelBinding, ModelRun} from "../model-evidence";
-  import {readModelReview, requestModelReview} from "../model-explanations";
+  import {readModelReview, requestModelReview} from "../model-review";
   import {OutcomeUnknown, WriteForbidden} from "../review-writes";
   import ReviewActions from "./ReviewActions.svelte";
   import StatusNotice from "./StatusNotice.svelte";

@@ -31,7 +31,7 @@
   import AnalysisOptions from "./AnalysisOptions.svelte";
   import {attentionText, readAttention, type AttentionState, type Note} from "../monitor-attention";
   import {changeValue, copiedGroups, findingLinks, readRecordFindings, runningCondition, shareChanges, unjudgedText, type CheckedSignal, type FoundInterval, type Operation, type RecordFindings, relationCompanion} from "../record-findings";
-  import {plainLabel, versusStart, changeEnded, quantityName} from "../change-story";
+  import {versusStart, changeEnded, quantityName} from "../change-story";
   import {measure} from "../chart-axis";
   type Props = {
     asset: Asset;
@@ -164,7 +164,7 @@
       key=vibrationKey(change);
     } else return;
     for(const [name,value] of Object.entries(scopeParams(scope)))target.searchParams.set(name,value);
-    target.searchParams.set("summary_label",pick.kind==="history"?records!.intervals[pick.index].label:plainLabel(measured!.intervals[pick.index].label,measured!.intervals[pick.index].feature));
+    target.searchParams.set("summary_label",pick.kind==="history"?records!.intervals[pick.index].label:measured!.intervals[pick.index].label);
     history.replaceState(history.state,"",summarySelectionUrl(location.href,target.href,key,pick.kind));
     pickedKey=key;
     selectedAt=null;
@@ -244,7 +244,7 @@
     const ongoing = endedText(history, item) === null;
     const own_ = history.signals.find(row => item.context ? row.context?.key === item.context.key : row.channel === item.channel);
     const latest = ongoing && own_?.latest ? " · 마지막 " + changeValue(own_.latest.value, item.unit) : "";
-    return {key: historyKey(item), reviewKey: item.reviewKey, label: plainLabel(item.label, item.channel), unit: item.unit,
+    return {key: historyKey(item), reviewKey: item.reviewKey, label: item.label, unit: item.unit,
       condition: operatingCondition(own,item),
       points, detail: [],
       matched:kind!=="all"?(item.overview??[]).flatMap(row=>row.judged!==null?[{x:Date.parse(row.at),value:row.judged,join:row.join}]:[]):[],
@@ -259,7 +259,7 @@
     const reading = change.to === measured.last ? measured.currentAxes?.[change.feature] : undefined;
     const last = reading && measured.last !== null ? {value: reading.value, at: measured.last, ratioLabel: reading.ratioLabel} : null;
     const latest = last ? " · 마지막 " + measure(last.value, change.unit) + " (비교 기간 값의 약 " + last.ratioLabel + ")" : "";
-    return {key: vibrationKey(change), reviewKey: change.reviewKey, label: plainLabel(change.label, change.feature), unit: change.unit, condition: null,
+    return {key: vibrationKey(change), reviewKey: change.reviewKey, label: change.label, unit: change.unit, condition: null,
       points, detail: [], usual: change.usual, interval: {from: change.from, to: change.to},
       referencePeriod: change.baseline,
       values:{before:reading?.reference??change.reference,after:change.typical,latest:last},

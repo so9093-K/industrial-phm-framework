@@ -453,7 +453,7 @@
     : "시험 시작 후 " + elapsedText((at - 1) * (group.periodSeconds ?? 60));
 </script>
 
-<section class="monitor" aria-label="데이터셋 관제">
+<section class="monitor" aria-label="설비 모니터링">
   <header class="bar">
     <h1>설비 모니터링 <span>{assets.length}대</span></h1>
     <div class="status"><span>갱신 {checkedAt}</span><button type="button" class="ui-button quiet" onclick={onRefresh}>새로고침</button>
