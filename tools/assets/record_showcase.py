@@ -2,12 +2,17 @@
 
 Each clip follows one decision on the stored records 베어링 1-1 and 공기압축기 5650: the monitor
 puts the equipment first, the summary says how much margin is left, the AI is asked, and the
-judgement is kept. Frames come from the browser's own screencast, so text stays sharp. Waiting
-(page loads, the AI's answer) is kept on screen but played faster, and the AI's answer is
-enlarged long enough to read: it is the result the clip is about.
+judgement is kept. The bearing analysis clips go one analysis each (frequency, anomaly score,
+outlook), starting once that analysis is drawn: the result is enlarged, then the analysis' own
+question is asked and its answer read.
+Frames come from the browser's own screencast, so text stays sharp. Waiting (page loads, the
+AI's answer) is kept on screen but played faster, and the AI's answer is enlarged long enough to
+read: it is the result the clip is about.
 
-The flow clips ask the AI and add a review memo, so point this at a copy of a workspace that
-already holds both records, never at a workspace in use. Run from the repository root:
+The clips ask the AI and add a review memo, so point this at a copy of a workspace that already
+holds both records, published on another port, never at a workspace in use. The server answers
+only its own address (127.0.0.1:2718), so pages are opened at that address and every request is
+sent to --base. Run from the repository root:
     uv run --no-sync --with imageio-ffmpeg python -m tools.assets.record_showcase \
         --base http://127.0.0.1:2878
 """
@@ -24,9 +29,11 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+# 서버가 받는 주소: Host가 이 주소가 아니면 거절한다(DNS 재바인딩 방지).
+APP = "http://127.0.0.1:2718"
 TARGET = ROOT / "assets" / "showcase"
 VIEWPORT = {"width": 1440, "height": 900}
 # GitHub README 본문 폭에서 글자가 읽히는 크기와 파일 크기의 균형.
@@ -80,6 +87,8 @@ class Clip:
     zooms: list[tuple[float, float, tuple[float, float, float, float]]] = field(
         default_factory=list
     )
+    # GIF가 시작하는 때: 0이면 첫 프레임부터.
+    start: float = 0.0
     end: float = 0.0
 
 
@@ -91,6 +100,10 @@ class Recorder:
 
     async def hold(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
+
+    def begin(self) -> None:
+        """Start the GIF here; opening the page before this is left out."""
+        self.clip.start = time.monotonic()
 
     async def wait(self, ready: Any, timeout: float = 180) -> None:
         """Wait for something on screen; the waiting is played faster in the GIF."""
@@ -155,10 +168,42 @@ class Recorder:
         await self.page.mouse.up()
 
 
+async def route_to(context: Any, base: str) -> None:
+    """Send every request of pages opened at APP to the stack at base; abort anything else.
+
+    The copy runs on another port, and the server accepts only its own Host. Nothing reaches
+    the workspace in use at APP: each request is answered from base or aborted.
+    """
+    target = urlsplit(base)
+
+    async def handle(route: Any) -> None:
+        parts = urlsplit(route.request.url)
+        if (parts.scheme, parts.netloc) != tuple(urlsplit(APP)[:2]):
+            await route.abort()
+            return
+        url = urlunsplit((target.scheme, target.netloc, parts.path, parts.query, ""))
+        # 가로챈 요청에는 브라우저가 붙이는 Sec-Fetch-Site가 없어, 서버가 쓰기(질문 저장)를
+        # 거절했다. 페이지도 요청도 APP에서만 오고 다른 곳은 막으므로 같은 출처가 사실이다.
+        headers = route.request.headers | {
+            "host": urlsplit(APP).netloc,
+            "sec-fetch-site": "same-origin",
+        }
+        try:
+            response = await route.fetch(url=url, headers=headers, timeout=600_000)
+        except Exception:
+            await route.abort()
+            return
+        await route.fulfill(response=response)
+
+    await context.route("**/*", handle)
+
+
 async def record(browser: Any, name: str, scene: Any, base: str) -> Clip:
     """Run one scene and return its frames."""
     context = await browser.new_context(viewport=VIEWPORT, device_scale_factor=1, locale="ko-KR")
     await context.add_init_script(CURSOR)
+    if base != APP:
+        await route_to(context, base)
     page = await context.new_page()
     cdp = await context.new_cdp_session(page)
     clip = Clip(name)
@@ -169,7 +214,7 @@ async def record(browser: Any, name: str, scene: Any, base: str) -> Clip:
 
     cdp.on("Page.screencastFrame", lambda event: asyncio.ensure_future(frame(event)))
     await cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
-    await scene(Recorder(page, cdp, clip), base)
+    await scene(Recorder(page, cdp, clip), APP)
     clip.end = time.monotonic()
     await cdp.send("Page.stopScreencast")
     await context.close()
@@ -214,18 +259,66 @@ async def flow(r: Recorder, base: str) -> None:
     await r.hold(4.0)
 
 
-async def bearing(r: Recorder, base: str) -> None:
-    """베어링 1-1: where the vibration comes from, then when it reaches the criterion."""
+async def read_then_ask(r: Recorder, result: list[str], question: str) -> str:
+    """Open the analysis view's AI, read the result beside it, then ask the suggested question.
+
+    The chat opens first, as a person sees the suggested questions next to the result; it also
+    narrows the result so that enlarging it makes the text readable.
+    """
+    page = r.page
+    await r.click(page.locator("button.ai-toggle"))
+    area = page.locator("#analysis-questions")
+    asked = area.get_by_role("button", name=question)
+    await r.wait(asked)
+    await r.hold(0.8)
+    await r.focus([page.locator(name).first for name in result], 6.0)
+    await r.hold(0.6)
+    await r.click(asked)
+    await r.wait(area.get_by_role("button", name="복사").first)
+    return await r.answer(area)
+
+
+async def bearing_analysis(r: Recorder, base: str, tab: str, ready: str) -> None:
+    """Open 베어링 1-1's change and go to one analysis tab."""
     page = r.page
     await page.goto(summary_url(base, "Bearing1_1"))
     await r.wait(page.get_by_text("남았습니다").first)
-    await r.hold(1.5)
+    await r.hold(1.2)
     await r.click(page.get_by_role("link", name="변화 구간의 주파수 비교").first)
     await r.wait(page.get_by_text("이 대역이 커지는 까닭").first)
-    await r.hold(4.5)
-    await r.click(page.locator("nav.analysis-tabs a", has_text="전망"))
-    await r.wait(page.get_by_text("기준 도달").first)
-    await r.hold(4.5)
+    if tab != "주파수":
+        await r.hold(0.6)
+        await r.click(page.locator("nav.analysis-tabs a", has_text=tab))
+    await r.wait(page.locator(ready).first)
+    # 요약에서 들어가는 길은 flow가 보인다. 이 분석 GIF는 다른 탭이나 아직 그리는 칸의
+    # 로딩 문구 없이 이 분석 결과부터 시작한다.
+    await page.get_by_text("불러오고 있습니다").first.wait_for(state="hidden", timeout=180_000)
+    r.begin()
+    await r.hold(1.0)
+
+
+async def bearing_spectrum(r: Recorder, base: str) -> None:
+    """베어링 1-1 주파수: which band the grown vibration comes from and why; ask the cause."""
+    await bearing_analysis(r, base, "주파수", ".cause-caption")
+    result = [".spectrum-facts", ".spectrum-curve svg", ".cause-caption"]
+    print("bearing-spectrum · AI:", await read_then_ask(r, result, "원인이 무엇인가요?"))
+    await r.hold(1.0)
+
+
+async def bearing_anomaly(r: Recorder, base: str) -> None:
+    """베어링 1-1 이상 점수: the model's scores over the comparison range; ask if it agrees."""
+    await bearing_analysis(r, base, "이상 점수", ".change-score")
+    result = [".change-score", ".trend .chart svg"]
+    print("bearing-anomaly · AI:", await read_then_ask(r, result, "모델도 이상으로 보나요?"))
+    await r.hold(1.0)
+
+
+async def bearing_outlook(r: Recorder, base: str) -> None:
+    """베어링 1-1 전망: when the criterion is crossed at the recent pace; ask the decision."""
+    await bearing_analysis(r, base, "전망", ".outlook-chart")
+    result = [".result .result-statement", ".outlook-chart"]
+    print("bearing-outlook · AI:", await read_then_ask(r, result, "지금 교체해야 하나요?"))
+    await r.hold(1.0)
 
 
 async def compressor(r: Recorder, base: str) -> None:
@@ -248,7 +341,13 @@ async def compressor(r: Recorder, base: str) -> None:
     await r.hold(1.0)
 
 
-SCENES = {"flow": flow, "bearing": bearing, "compressor": compressor}
+SCENES = {
+    "flow": flow,
+    "bearing-spectrum": bearing_spectrum,
+    "bearing-anomaly": bearing_anomaly,
+    "bearing-outlook": bearing_outlook,
+    "compressor": compressor,
+}
 
 
 def encode(clip: Clip, ffmpeg: str, target: Path) -> None:
@@ -278,7 +377,7 @@ def encode(clip: Clip, ffmpeg: str, target: Path) -> None:
     decoded: dict[int, Any] = {}
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        index, at, count = 0, times[0], 0
+        index, at, count = 0, max(times[0], clip.start), 0
         while at < clip.end:
             while index + 1 < len(times) and times[index + 1] <= at:
                 index += 1

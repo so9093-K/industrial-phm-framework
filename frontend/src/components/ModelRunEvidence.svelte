@@ -22,7 +22,7 @@
     loadModelBindings,loadModelTrace,loadModelRun,loadLatestScores,latestModel,loadModelPosition,modelNames,NoModelEvidence,scoreSummary,isTimeWindow,windowLabel,builtModelNote,skipReasonText,isUnjudged,
     type ModelBinding,type ModelRun,type ModelTrace,type StepPointer,
   } from "../model-evidence";
-  import {beforeInterval,scoreMedian,type Interval,type TrendPoint} from "../model-trend";
+  import {beforeInterval,type Interval,type ModelResponse,type TrendPoint} from "../model-trend";
   import {changeRef} from "../analysis-chat";
   import {scoreRaisers} from "../score-raisers";
   import {readScoreReason,scoreHistoryHref,type ReasonRow,type ScoreReason as Reason} from "../score-reason";
@@ -364,29 +364,27 @@
     const facts = {"조회 범위": scope, ...(changeResponse!==null ? {"변화 구간의 모델 반응":changeResponse}:{}), "선택한 모델": model,
       ...(investigation && !modelChange ? {"모델 입력":"조사 중인 변화와 다른 출처 또는 측정 종류"}:{})};
     if (modelChange && !inspectedByUser && overviewPosition===null) return facts;
-    const context = {...facts, ...(measurement!==null ? {"선택한 측정": measurement}:{})};
-    if (detailState !== "ready" || !result) return changeResponse===null ? null : context;
-    if (result.state === "skipped") return {...context,
-      "모델 결과": skipReasonText(result.reason)};
+    if (detailState !== "ready" || !result || measurement === null) return changeResponse===null ? null : facts;
+    // 고른 측정 하나의 값은 그 측정 이름 아래 한 줄로 묶는다. 따로 펼쳤더니 화면 전체의 결과로 읽혀,
+    // '모델도 이상으로 보나요?'에 변화 구간이 아니라 이 측정의 점수 하나로 답했다.
+    const selected = "선택한 측정 ("+measurement+")";
+    if (result.state === "skipped") return {...facts, [selected]: "모델 결과 · "+skipReasonText(result.reason)};
     const {score, threshold, exceeds} = scoreSummary(result.output);
     const raised = scoreRaisers(result.output.feature_contributions).map(row=>row.signal).join(" · ");
-    return {...context,
-      "이상 점수": num(score, "기록 없음"), "모델 기준선": num(threshold, "기록 없음"),
-      "판정": exceeds === null ? "판단 정보 없음" : exceeds ? "모델 기준선 초과" : "모델 기준선 이하",
-      ...(raised ? {"점수를 올린 신호": raised} : {})};
+    return {...facts, [selected]: ["이상 점수 "+num(score, "기록 없음"), "모델 기준선 "+num(threshold, "기록 없음"),
+      exceeds === null ? "판단 정보 없음" : exceeds ? "모델 기준선 초과" : "모델 기준선 이하",
+      ...(raised ? ["점수를 올린 신호 "+raised] : [])].join(" · ")};
   });
 
-  function receiveTrend(steps:StepPointer[], found:Interval[], points:TrendPoint[]|null, truncated:boolean, usual:number|null) {
+  function receiveTrend(steps:StepPointer[], found:Interval[], points:TrendPoint[]|null, truncated:boolean, response:{model:ModelResponse;text:string}|null) {
     trendSteps=steps;
     intervals=found;
-    if (!points) {changeResponse=null;return;}
-    const judged=points.filter(point=>point.score!==null&&point.exceeds!==null);
-    const crossed=judged.filter(point=>point.exceeds);
-    const counted=investigation?.kind==="history"?"분석":"측정";
-    const level=scoreMedian(judged);
+    if (!points || !response) {changeResponse=null;return;}
+    const {judged, crossed, usual, level} = response.model;
+    // 화면 제목과 같은 문장에 비교 기간 범위와 중앙값을 붙인다.
     changeResponse=(truncated?"읽은 점수만 · ":"")+(judged.length
-      ? "변화 구간 "+counted+" "+judged.length+"회 중 "+crossed.length+"회 모델 기준선 초과"
-        +(usual!==null&&level!==null?" · 이상 점수 중앙값 비교 기간 "+num(usual)+" → 변화 구간 "+num(level):"")
+      ? response.text+(usual!==null?" 비교 기간 범위 "+num(usual.low)+"~"+num(usual.high)
+        +(level!==null?" · 이상 점수 중앙값 비교 기간 "+num(usual.median)+" → 변화 구간 "+num(level):""):"")
       : "변화 구간의 이상 점수 없음");
     if (points.length>judged.length) changeResponse+=" · 판정하지 않은 "+(points.length-judged.length)+"회";
     if (followLatest && overviewPosition===null) {

@@ -14,8 +14,21 @@ export function startersFor(judgement:ScreenJudgement|null):string[]{
   return judgement?[judgement.question,...STARTERS.slice(1)]:STARTERS;
 }
 export const LOAD_QUESTION="같은 전류 범위에서 전압을 비교해 주세요.";
-/** 분석 화면에서 여는 대화의 첫 추천 질문. */
-export const VIEW_QUESTION="이 화면의 결과를 정리해 주세요.";
+/** 분석 화면마다 그 분석이 답하는 물음. '이 화면의 결과를 정리해 주세요' 하나만 두었더니,
+ * 주파수·이상 점수·전망에서 무엇을 알게 되고 그래서 어떻게 할지로 이어지지 않았다. */
+const VIEW_QUESTIONS:Record<string,string>={
+  signals:"언제부터 어떻게 달라졌나요?",
+  compare:"평소와 얼마나 다른가요?",
+  relation:"두 신호가 함께 움직이는 건 무슨 뜻인가요?",
+  spectrum:"원인이 무엇인가요?",
+  electrical:"세 상이 고르게 움직이나요?",
+  anomaly:"모델도 이상으로 보나요?",
+};
+/** 분석 화면의 추천 질문: 그 분석의 물음, 이어 요약이 보여 준 판단을 묻는 질문(지금 교체해야 하나요? 등). */
+export function viewStarters(view:string,judgement:ScreenJudgement|null):string[]{
+  const own=VIEW_QUESTIONS[view]??(view==="outlook"?(judgement?"언제 기준을 넘나요?":"앞으로 어떻게 될까요?"):"이 화면의 결과를 정리해 주세요.");
+  return judgement&&judgement.question!==own?[own,judgement.question]:[own];
+}
 export type LoadComparison={status:"unavailable"|"failed"}|{
   /** 견준 부하를 기간 비교 화면·관제 카드와 같은 말로('약 11 A 운전'). */
   status:"ready"; series:ProfileSeries; periods:Periods; condition:string;

@@ -6,7 +6,7 @@
   import {num} from "../format";
   import {tickLabel, yTicks} from "../chart-axis";
   import {isTimeWindow, type ModelBinding, type StepPointer} from "../model-evidence";
-  import {changeScores, drawTrend, initialScore, scoreMedian, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ScoreTrend, type TrendPoint} from "../model-trend";
+  import {changeScores, drawTrend, modelResponse, modelResponseText, exceedanceLane, exceedanceStory, exceedanceText, measurementTime, priorityIntervals, readScoreTrend, trendSummary, type Interval, type ModelResponse, type ScoreTrend, type TrendPoint} from "../model-trend";
   import type {ChangeRef} from "../analysis-chat";
   import {scoreRaisers} from "../score-raisers";
   import type {ReasonRow} from "../score-reason";
@@ -16,7 +16,9 @@
   /** Every stored score of this model in input order, its threshold and the intervals the
    * model marked as over it. Choosing a point or an interval opens that measurement. */
   type Props = {binding: ModelBinding; selected: number | null; place: (position: number) => string;
-    onSelect: (step: StepPointer) => void; onLoaded?: (steps: StepPointer[], intervals: Interval[], inChange: TrendPoint[] | null, truncated: boolean, usual: number | null) => void;
+    onSelect: (step: StepPointer) => void;
+    /** 읽은 점수와, 변화 구간이 있으면 그 모델 반응과 제목 문장(AI도 같은 문장을 받는다). */
+    onLoaded?: (steps: StepPointer[], intervals: Interval[], inChange: TrendPoint[] | null, truncated: boolean, response: {model: ModelResponse; text: string} | null) => void;
     period?: number | null; change?: ChangeRef | null;
     /** The signal that raised the selected result most, drawn under the scores. */
     signal?: ReasonRow | null};
@@ -29,7 +31,6 @@
   });
   const changeJudged = $derived(inChange?.filter(point=>point.score!==null&&point.exceeds!==null) ?? []);
   const detected = $derived(changeJudged.filter(point=>point.exceeds));
-  const firstDetected = $derived(detected[0] ?? null);
   // 감지된 측정들의 점수를 가장 많이 올린 신호: 모델이 낸 SHAP 기여도를 신호별로 더한 몫이다.
   const detectedRaiser = $derived(scoreRaisers(detected.map(point => point.contributions), 1)[0] ?? null);
   const showAt = (position: number) => isTimeWindow(binding.stepKind) ? place(position) : acquisitionAt(position, period);
@@ -40,9 +41,11 @@
     return over ? `${scope}${inputs} 중 모델 기준선 초과 ${over}${unit} (${Math.round(over / judged * 1000) / 10}%)`
       : `${scope}${inputs} 모두 모델 기준선 이하`;
   }
-  // 같은 모델이 기록 처음 30%에 매긴 점수(중앙값)와 변화 구간의 점수: 기준을 넘지 않아도 모델이 반응했는지 보인다.
-  const usual = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? initialScore(current.points, inChange) : null; });
-  const changeLevel = $derived(scoreMedian(changeJudged));
+  // 같은 모델이 비교 기간(기록 처음 30%)에 매긴 점수와 견준 변화 구간의 반응: 기준선을 넘지 않아도 모델이 반응했는지 보인다.
+  const unit = $derived(change?.kind === "history" ? "개" : "회");
+  const response = $derived.by(() => { const current: ScoreTrend | null = trend; return current && inChange ? modelResponse(current.points, inChange) : null; });
+  const responseText = $derived(response ? modelResponseText(response, point => showAt(point.pointer.position), unit) : null);
+  const usual = $derived(response?.usual ?? null);
   const eventStarts = $derived.by(() => {
     const read: ScoreTrend | null = trend;
     return new Map(read?.points.map(point => [point.pointer.position, point.eventStart]));
@@ -92,7 +95,9 @@
   const scale = $derived.by(() => {
     const values = scored.map((point) => point.score as number);
     if (threshold !== null) values.push(threshold);
-    if (usual !== null) values.push(usual);
+    // 비교 기간 범위는 중앙값부터 위 끝까지 넣는다: 띠가 면으로 보여 점수가 그 위로 올라선 것이 읽힌다.
+    // 아래 끝까지 넣으면 변화 구간 점수의 오르내림이 납작해진다.
+    if (usual !== null) values.push(usual.median, usual.high);
     const focused = (inChange !== null && !showWhole) || focus !== null;
     const bottom = values.length && focused ? Math.min(...values) : Math.min(0, ...values);
     const top = Math.max(...values, bottom + 1e-9);
@@ -195,7 +200,9 @@
       if (!request.signal.aborted) {
         trend = value; loadState = "ready";
         const own = change ? changeScores(value.points,change) : null;
-        onLoaded?.(value.points.map(point=>point.pointer),value.intervals,own,value.truncated,own ? initialScore(value.points,own) : null);
+        const model = own ? modelResponse(value.points,own) : null;
+        onLoaded?.(value.points.map(point=>point.pointer),value.intervals,own,value.truncated,
+          model ? {model, text: modelResponseText(model, point => showAt(point.pointer.position), unit)} : null);
       }
     }).catch(() => { if (!request.signal.aborted) loadState = "failed"; });
     return () => request.abort();
@@ -212,18 +219,14 @@
     {#if inChange}
       <div class="change-score">
         <div>
-          {#if changeJudged.length}
-            {#if firstDetected}
-              <!-- 언제 감지됐는지가 결과다. 횟수·시각·점수를 올린 신호(SHAP 기여도)는 접지 않고 바로 아래에 둔다. -->
-              <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}{showAt(firstDetected.pointer.position)}에 {detected.length > 1 ? "처음 " : ""}평소와 다른 패턴이 감지됐습니다.</p>
-              <p class="detected">{judgedText(changeJudged.length, detected.length)}
-                {#each detected.length <= 3 ? detected : [detected[0], detected.at(-1)!] as point (point.pointer.position)}<button type="button" class="time-link" onclick={() => onSelect(point.pointer)}>{showAt(point.pointer.position)}</button>{/each}</p>
-              {#if detectedRaiser}<p class="context">점수를 가장 많이 올린 신호 · <strong>{detectedRaiser.signal}</strong> (SHAP 기여도 {detectedRaiser.share}%)</p>{/if}
-            {:else}
-              <p class="result-statement">{trend.truncated || inChange.length > changeJudged.length ? "모델이 확인한 범위에서" : "이 구간에서 모델이"} 감지한 이상은 없습니다.</p>
-              <p class="context">{judgedText(changeJudged.length, detected.length)}</p>
-            {/if}
-            {#if !trend.truncated && usual !== null && changeLevel !== null}<p class="context">이상 점수 중앙값 · 비교 기간 {num(usual)} → 변화 구간 {num(changeLevel)}</p>{/if}
+          {#if changeJudged.length && responseText}
+            <!-- 변화 구간 내내 점수가 어땠는지가 결과다. 기준선을 넘은 때만 말하면 '마지막에야 알아챘다'로 읽혔다.
+                 횟수·시각·점수를 올린 신호(SHAP 기여도)는 접지 않고 바로 아래에 둔다. -->
+            <p class="result-statement">{trend.truncated ? "확인한 범위에서 " : ""}{responseText}</p>
+            <p class="detected">{judgedText(changeJudged.length, detected.length)}
+              {#each detected.length <= 3 ? detected : [detected[0], detected.at(-1)!] as point (point.pointer.position)}<button type="button" class="time-link" onclick={() => onSelect(point.pointer)}>{showAt(point.pointer.position)}</button>{/each}</p>
+            {#if detectedRaiser}<p class="context">점수를 가장 많이 올린 신호 · <strong>{detectedRaiser.signal}</strong> (SHAP 기여도 {detectedRaiser.share}%)</p>{/if}
+            {#if !trend.truncated && usual !== null && response?.level != null}<p class="context">이상 점수 중앙값 · 비교 기간 {num(usual.median)} → 변화 구간 {num(response.level)}</p>{/if}
           {:else}
             <p class="result-statement">특이사항 기간에 읽은 이상 점수가 없습니다.</p>
           {/if}
@@ -253,7 +256,7 @@
     <ul class="legend" aria-label="이상 점수 범례">
       <li><i class="key score-key"></i>이상 점수</li><li><i class="key over-key"></i>다른 패턴이 감지된 곳</li>
       <li><i class="key threshold-key"></i>모델 기준선 {num(threshold)}</li>
-      {#if usual !== null}<li><i class="key usual-key"></i>비교 기간 값 {num(usual)}</li>{/if}
+      {#if usual !== null}<li><i class="key usual-key"></i>비교 기간 범위 {num(usual.low)}~{num(usual.high)}</li>{/if}
       {#if wholeChange}<li><i class="key change-key"></i>변화 구간</li>{/if}
       <li title="아래 띠 · 모델 기준선 초과 비율(진할수록 많음)"><i class="key interval-key"></i>초과 비율</li>
     </ul>
@@ -275,7 +278,9 @@
         <line x1={LEFT} x2={RIGHT} y1={scale.y(threshold)} y2={scale.y(threshold)} class="threshold" />
       {/if}
       {#if usual !== null}
-        <line x1={LEFT} x2={RIGHT} y1={scale.y(usual)} y2={scale.y(usual)} class="usual" />
+        <!-- 비교 기간 점수의 범위: 변화 구간 점수가 그 위로 올라섰는지가 그래프에서 보인다. -->
+        <rect x={LEFT} width={RIGHT-LEFT} y={scale.y(Math.min(usual.high, scale.high))}
+          height={Math.max(0, scale.y(Math.max(usual.low, scale.low)) - scale.y(Math.min(usual.high, scale.high)))} class="usual" />
       {/if}
       <path d={path} class="line" clip-path={"url(#"+clipId+")"} />
       <path d={overPath} class="over-line" clip-path={"url(#"+clipId+"-over)"} />
@@ -389,7 +394,7 @@
   .lane { fill: var(--color-surface-selected); }
   .lane-over { fill: var(--color-failure-ink); }
   .threshold { stroke: var(--color-failure-ink); stroke-dasharray: 5 4; }
-  .usual { stroke: var(--color-reference-line); stroke-dasharray: 3 3; }
+  .usual { fill: var(--color-reference-line); fill-opacity: 0.14; }
   .change-band { fill: var(--color-change-fill); }
   .line { fill: none; stroke: var(--color-action); stroke-width: 1.5; }
   .over-line { fill: none; stroke: var(--color-failure-ink); stroke-width: 1.5; }
@@ -399,7 +404,7 @@
   .legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
   .key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--color-action); }
   .over-key { border-color: var(--color-failure-ink); }.threshold-key { border-color: var(--color-failure-ink); border-top-style: dashed; }
-  .usual-key { border-color: var(--color-reference-line); border-top: 1px dashed var(--color-reference-line); }
+  .usual-key { height: 10px; border: 0; background: color-mix(in srgb, var(--color-reference-line) 14%, transparent); }
   .change-key { height: 10px; border: 0; background: var(--color-change-fill); }
   .interval-key { height: 10px; border: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--color-failure-ink) 25%, transparent), var(--color-failure-ink)); }
   .inspection-dot { fill: var(--color-action); stroke: var(--color-ink); stroke-width: 2; }

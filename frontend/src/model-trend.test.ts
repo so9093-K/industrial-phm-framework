@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import type {ModelBinding} from "./model-evidence.ts";
-import {changeScores,drawTrend,initialScore,scoreMedian,exceedanceLane,priorityIntervals,beforeInterval,exceedanceStory,exceedanceText,inputCheck,measurementTime,mergeSeries,parseWaveform,parseWindow,trendSummary,type TrendPoint} from "./model-trend.ts";
+import {changeScores,drawTrend,modelResponse,scoreMedian,exceedanceLane,priorityIntervals,beforeInterval,exceedanceStory,exceedanceText,inputCheck,measurementTime,mergeSeries,parseWaveform,parseWindow,trendSummary,type TrendPoint} from "./model-trend.ts";
 
 const binding={bindingId:"anomaly-a",stepKind:"acquisition-snapshot"} as ModelBinding;
 const step=(position:number,state:"analyzed"|"skipped",score?:number)=>({position,state,step_key:"k"+position,
@@ -156,9 +156,22 @@ test("the model's usual score is the median of the record's first 30%, before th
   const change=points.slice(6);
   assert.equal(scoreMedian(change),0.72);
   // 1~4번째(처음 30%: 1+10×0.3=4까지)만 쓴다.
-  assert.equal(initialScore(points,change),0.615);
+  assert.equal(modelResponse(points,change).usual?.median,0.615);
   // 변화가 처음 30% 안에서 시작하면 그 앞의 점수만 쓴다.
-  assert.equal(initialScore(points,points.slice(2)),0.61);
-  assert.equal(initialScore(points,points),null);
+  assert.equal(modelResponse(points,points.slice(2)).usual?.median,0.61);
   assert.equal(scoreMedian([point(1,null)]),null);
+});
+
+test("the model's response counts the change scores above the comparison range and those over its threshold",()=>{
+  const point=(position:number,score:number|null):TrendPoint=>({pointer:{runId:"r"+position,position} as TrendPoint["pointer"],score,threshold:0.75,exceeds:score===null?null:score>0.75,eventStart:null});
+  const scores=[0.62,0.6,0.64,0.61,null,0.63,0.7,0.72,0.71,0.76,0.73];
+  const points=scores.map((score,index)=>point(index+1,score));
+  // 비교 기간(1~4번째) 범위는 0.6~0.64: 변화 구간 7~11번째는 모두 그보다 높고, 10번째만 기준선을 넘었다.
+  const response=modelResponse(points,points.slice(6));
+  assert.deepEqual(response.usual,{median:0.615,low:0.6,high:0.64});
+  assert.equal(response.above,5);
+  assert.deepEqual(response.crossed.map(row=>row.pointer.position),[10]);
+  assert.equal(response.level,0.72);
+  // 비교 기간이 없으면 범위와 견주지 않는다.
+  assert.equal(modelResponse(points,points).usual,null);
 });

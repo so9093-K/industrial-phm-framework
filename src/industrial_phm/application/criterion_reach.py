@@ -368,6 +368,9 @@ def judgement(
             if already
             else f"{verdict} (아직 기준 아래지만 지금 속도면 {told['when']} 넘음)"
         )
+        # 판단이 권하는 일을 함께 준다. 없으면 분석 탭마다 할 일을 따로 지어내
+        # '지속적으로 모니터링', '상태 점검'처럼 교체 권장보다 약한 일로 끝났다.
+        values["권하는 일"] = "교체 준비" if already else "기준을 넘기 전에 교체 준비"
     values["견준 기준"] = name
     # 기준이 어디서 왔는지와 지금 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
     plate = outlook.get("nameplate") or {}

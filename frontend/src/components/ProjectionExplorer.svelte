@@ -55,12 +55,14 @@
     if (shown.verdict) out["판단"] = shown.verdict;
     const headline = projectionHeadline(shown);
     if (headline) out["전망"] = headline;
+    // 화면은 예측이 그대로 유지보다 나쁠 때만 계산 방식별 도달 범위를 보인다. AI도 그때만 받는다.
+    const worse = worseThanPersistence(shown.checks?.[0]);
     for (const [key, label] of [["management", "관리 기준"], ["end", "종료 기준"]] as const) {
       const value = shown.conditions[key], told = shown.readings[key];
       if (value === null || !told) continue;
       const name = key === "management" ? criterionLabel(suggestions, value, shown.conditions.direction, label + " " + measure(value, unit)) : label + " " + measure(value, unit);
       out[name] = told.state === "already" ? "이미 넘음"
-        : told.lead + told.when + (told.place ? " (" + told.place + ")" : "") + (told.spread ? " · 계산 방식에 따라 " + told.spread : "");
+        : told.lead + told.when + (told.place ? " (" + told.place + ")" : "") + (worse && told.spread ? " · 계산 방식에 따라 " + told.spread : "");
     }
     if (last) out["마지막 측정"] = measure(last.value, unit) + " · " + clockText(Date.parse(last.at));
     return out;

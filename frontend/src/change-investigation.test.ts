@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {askChange,newChangeConversation,readChangeDiscussion,rememberJudgement,startersFor} from "./change-investigation.ts";
+import {askChange,newChangeConversation,readChangeDiscussion,rememberJudgement,startersFor,viewStarters} from "./change-investigation.ts";
 import {parseRecordFindings} from "./record-findings.ts";
 import {changeAnalyses} from "./change-evidence.ts";
 
@@ -61,6 +61,10 @@ test("a question is just what the person asked, and a follow-up names the answer
     assert.deepEqual(JSON.parse(String(sent[3].judgement)),judgement.values);
     assert.deepEqual(startersFor(judgement),["지금 교체해야 하나요?","함께 달라진 신호를 알려 주세요.","우선 점검 대상을 알려 주세요."]);
     assert.equal(startersFor(null)[0],"이 변화가 계속되면 어떤 문제가 생길 수 있나요?");
+    // 분석 화면은 그 분석의 물음을 먼저, 요약이 보여 준 판단을 묻는 질문을 이어 둔다.
+    assert.equal(viewStarters("spectrum",judgement).at(-1),judgement.question);
+    assert.equal(viewStarters("spectrum",judgement).length,2);
+    assert.equal(viewStarters("anomaly",null).length,1);
   }finally{globalThis.fetch=original;Reflect.deleteProperty(globalThis,"sessionStorage");}
 });
 
