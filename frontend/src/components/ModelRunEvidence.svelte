@@ -352,7 +352,7 @@
 
   exposeAnalysis((): AnalysisReadout | null => {
     // 모델이 없다는 것도 이 화면의 결과다. 없으면 AI가 화면 결과를 끝없이 기다렸다.
-    if (listState === "empty") return {"이상 탐지 모델": "이 설비에는 아직 이상 탐지 모델이 없습니다."};
+    if (listState === "empty") return {"결론": "이 설비에는 아직 이상 탐지 모델이 없어 이상 점수가 없습니다."};
     if (!binding) return null;
     if (modelChange && changeResponse === null) return null;
     const model = names.get(binding.bindingId) ?? binding.bindingId;

@@ -397,7 +397,8 @@ def prepare_web_explanation(
             for key, value in part.items()
         }
     if view is not None:
-        # 지금 보고 있는 분석 화면의 결과가 이 질문의 대상이다: 특이사항보다 앞에 둔다.
+        # 지금 보고 있는 분석 화면의 결과와, 같은 변화를 요약에서 본 것을 나눠 준다.
+        # 한 층에 펼쳤더니 '이 화면의 결과'를 물어도 요약의 수치로 답했다.
         context["active_analysis"] = name
         context["answer_view"] = name
         if shown_scope := values.get("조회 범위"):
@@ -406,7 +407,7 @@ def prepare_web_explanation(
         screen = {
             "설비": screen["설비"],
             f"지금 보고 있는 {name} 화면": values,
-            **{k: v for k, v in screen.items() if k != "설비"},
+            "같은 특이사항의 요약": {k: v for k, v in screen.items() if k != "설비"},
         }
     else:
         context["answer_view"] = "변화 조사"

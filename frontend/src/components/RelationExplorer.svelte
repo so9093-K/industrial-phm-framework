@@ -189,7 +189,12 @@
     const moved = movedAtSameX(sameXRanges(pair.a, pair.b), summaryBand);
     const point = chosen ? pair[chosen.period]?.points[chosen.index] : null;
     const stats = (group: PairedGroup | null) => group ? `${group.pairCount}쌍 · 상관계수 ${group.pearson?.toFixed(2) ?? "계산 안 됨"}` : "측정 짝 없음";
+    const side = (group: PairedGroup | null) => ({pearson: group?.pearson ?? null, spearman: group?.spearman ?? null, pairs: group?.pairCount ?? 0});
+    // 화면 제목과 같은 문장: AI가 '이 화면의 결과'를 이 문장으로 말한다.
+    const told = relation ? relationMessage(relation.x, relation.y, side(pair.a), side(pair.b), null, [], null, spanNames,
+      {x: signalName(names, relation.x), y: signalName(names, relation.y)}) : null;
     return {
+      ...(told ? {"결론": told.headline} : {}),
       "조회 범위": spanNames.a + " " + concisePeriod("a") + " · " + spanNames.b + " " + concisePeriod("b"),
       "비교 신호": xName + " × " + yName,
       "비교한 기록": sourceLabel(sourceNames, pair.source, pairs.map((item) => item.source)) + (pair.point ? " · " + pair.point : ""),

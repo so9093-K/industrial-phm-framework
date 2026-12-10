@@ -264,10 +264,15 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
                 "view_snapshot": json.dumps(values, ensure_ascii=False),
             },
         )
-        # 분석 탭에서 물어도 요약과 같은 특이사항 맥락을 받는다.
-        # 지금 보고 있는 화면의 결과가 맨 앞에 온다.
-        assert list(asked["screen"])[:3] == ["설비", f"지금 보고 있는 {name} 화면", "특이사항"]
+        # 분석 탭에서 물어도 요약과 같은 특이사항 맥락을 받는다. 지금 보고 있는 화면의 결과와
+        # 요약에서 본 것은 나눠 둔다.
+        assert list(asked["screen"]) == [
+            "설비",
+            f"지금 보고 있는 {name} 화면",
+            "같은 특이사항의 요약",
+        ]
         assert asked["screen"][f"지금 보고 있는 {name} 화면"] == values
+        assert next(iter(asked["screen"]["같은 특이사항의 요약"])) == "특이사항"
         assert asked["_change"]["answer_view"] == name
         assert asked["_change"]["analysis_scope"] == "7~20번째 측정"
         assert f"open_{view}" not in asked["_change"]["analyses"]
@@ -298,13 +303,9 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
             "judgement": json.dumps(judgement, ensure_ascii=False),
         },
     )
-    assert list(asked["screen"])[:4] == [
-        "설비",
-        "지금 보고 있는 기간 비교 화면",
-        "특이사항",
-        "화면의 판단",
-    ]
-    assert asked["screen"]["화면의 판단"] == judgement
+    summary = asked["screen"]["같은 특이사항의 요약"]
+    assert list(summary)[:2] == ["특이사항", "화면의 판단"]
+    assert summary["화면의 판단"] == judgement
     with pytest.raises(ValueError, match="screen values"):
         runtime.prepare_web_explanation(
             workspace, another | {"question": "?", "judgement": json.dumps({"판단": ""})}
