@@ -2,7 +2,6 @@
   import {exposeAnalysis} from "../analysis-readout.svelte";
   import {investigationOriginUrl} from "../routes";
   import {measure} from "../chart-axis";
-  import {plainLabel} from "../change-story";
   import AnalysisControls from "./AnalysisControls.svelte";
   import {readableSourceId} from "../operations-status";
   import RelationPlot from "./RelationPlot.svelte";
@@ -159,7 +158,7 @@
     return points.length ? {xmin:Math.min(...points.map(p=>p.x)), xmax:Math.max(...points.map(p=>p.x)),
       ymin:Math.min(...points.map(p=>p.y)), ymax:Math.max(...points.map(p=>p.y))} : null;
   });
-  const featureLabel = (id:string) => plainLabel(source?.features.find(item=>item.id===id)?.label ?? id,id);
+  const featureLabel = (id:string) => source?.features.find(item=>item.id===id)?.label ?? id;
   const message = $derived.by(() => {
     const read:AcquisitionRelation|null = relation;
     const ga = read?.groups.find(group=>group.period==="a"), gb = read?.groups.find(group=>group.period==="b");

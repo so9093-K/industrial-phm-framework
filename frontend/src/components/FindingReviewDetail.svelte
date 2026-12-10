@@ -23,7 +23,7 @@
   const STATUS = {open: "검토 대기", acknowledged: "확인함", closed: "검토 종료"};
   const ANALYSIS = {phase: "3상 불평형 분석", file: "파일 특징 분석"};
   const QUALITY: Record<string, string> = {pass: "통과", warning: "주의", error: "오류"};
-  const PART = {flow: "초과 구간", changes: "전후 비교", ai: "AI 해설", others: "같은 원본의 다른 모델"};
+  const PART = {flow: "초과 구간", changes: "전후 비교", others: "같은 원본의 다른 모델"};
 
   const missing = $derived(linked === null ? [] : review.evidenceIds.filter(
     (evidenceId) => !linked.some((item) => item.evidenceId === evidenceId)));
@@ -84,7 +84,6 @@
             {#if evidence.changes}<div><dt>얼마나</dt><dd>{evidence.changes.against} 대비
               {#each evidence.changes.rows as row, i (row.feature)}{i ? " · " : " "}{row.label} {measure(row.previous ?? 0, row.unit ?? null)} → {measure(row.current, row.unit ?? null)}{percent(row.relativePercent)}{/each}</dd></div>{/if}
             {#if evidence.others.length}<div><dt>다른 모델</dt><dd>{#each evidence.others as other, i (other.name)}{i ? " · " : ""}{other.name} {ratio(other.score)}{other.score.exceeds === null ? "" : other.score.exceeds ? " · 모델 기준선 초과" : " · 모델 기준선 이하"}{/each}</dd></div>{/if}
-            <div><dt>AI 해설</dt><dd>{#if evidence.ai}{evidence.ai.summary}<small>{evidence.ai.byAi ? "AI 해설 · 근거 확인됨" : "AI 없이 저장된 비교로 작성"}</small>{:else if evidence.unread.includes("ai")}해설을 읽지 못했습니다.{:else}아직 없습니다. 설비 화면에서 이 결과의 해설을 만들 수 있습니다.{/if}</dd></div>
           </dl>
         {:else}
           {#if evidenceState === "loading"}

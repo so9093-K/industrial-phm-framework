@@ -502,7 +502,7 @@
                 <div><span>{key==="management"?criterionLabel(suggestions,value,projection.conditions.direction,name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))):name+" "+measure(value, (projection.unit ?? names.get(projection.channel)?.unit ?? null))}{basis}</span><strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
                   {#if worse&&reading?.state!=="already"}<span class="caveat">{reading?.spread?"계산 방식에 따라 "+reading.spread:"예측 오차가 커서 참고로만 봅니다."}</span>{/if}
-                  {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>
+                  {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다.</span>{/if}</div>
               {/if}
             {/each}
           </div>

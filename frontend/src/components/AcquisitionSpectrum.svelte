@@ -18,7 +18,6 @@
   import {handedSpans,isHanded,readVibrationSummary,vibrationDefault,VIBRATION_SUMMARY_NOTE} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
   import {GROWING_VIBRATION_RISK,toward} from "../change-story";
-  import {publicSourceInfo} from "../operations-status";
 
   let {assetId,timing=null,selectedPosition=null,onPosition}:{assetId:string;timing?:AcquisitionTiming|null;selectedPosition?:number|null;onPosition?:(at:number)=>void}=$props();
   type State="loading"|"ready"|"empty"|"failed"|"unavailable"|"missing-waveform";
@@ -50,15 +49,8 @@
   const channel=$derived.by(()=>{const current:Spectrum|null=result;return current?.channels.find(row=>row.id===selectedChannel)??null;});
   const band=$derived(channel?comparisonBand(channel,bandFrom):null);
   // 베어링 기록에서 높은 주파수 대역이 진동과 함께 커졌으면, 왜 그 대역이 커지는지(일반적인 베어링 특성)를
-  // 그래프 아래 자막으로 단다. 이 데이터에서 나온 사실이 아니라 읽는 데 필요한 배경이라 그렇다고 밝힌다.
-  /** 베어링 표면 손상이 그 대역을 키우는 까닭: 화면의 자막과 AI가 같은 글을 쓴다. */
-  const causeText=(band:{from:number;to:number})=>"베어링 표면에 손상이 생기면 회전할 때마다 충격이 생기고, 그 충격이 "
-    +frequencyLabel(band.from)+"–"+frequencyLabel(band.to)+" Hz 같은 높은 주파수 대역을 울립니다. 손상이 넓어질수록 충격이 커져 이 대역도 커집니다.";
-  const bearingCause=$derived.by(()=>{
-    const current:Acquisition|null=acquisition,shown=band,own=channel;
-    return !!(current&&shown&&own&&publicSourceInfo(current.source)?.kind==="xjtu-sy"&&shown.b>shown.a&&shown.from>=500
-      &&own.ratio!==null&&Math.sqrt(own.ratio)>=1.5);
-  });
+  // 그래프 아래 자막으로 단다. 문장과 조건은 서버가 정해 AI와 같은 글을 쓴다.
+  const cause=$derived(band?.cause??null);
   // 그 대역이 기록 끝까지 커지고 있으면 그 뜻까지 한 줄로 말한다(측정별 지도의 같은 행들로 판단한다).
   const rising=$derived.by(()=>{
     const map:Waterfall|null=waterfall,current:Acquisition|null=acquisition,shown=band,own=mapChannel,chosen:Spans|null=spans;
@@ -187,7 +179,7 @@
       "파형 수": `${names.a} ${result.used.a.length}회, ${names.b} ${result.used.b.length}회 평균`,
       ...(band ? {[`${frequencyLabel(band.from)}–${frequencyLabel(band.to)} Hz가 차지하는 비중`]: `${names.a} ${measure(band.a * 100, "%")} → ${names.b} ${measure(band.b * 100, "%")}`} : {}),
       // 화면이 보여 주는 뜻을 AI도 받는다(없으면 AI가 숫자만 다시 읽었다).
-      ...(bearingCause && band ? {"이 대역이 커지는 까닭": causeText(band) + " (일반적인 베어링 특성)"} : {}),
+      ...(cause ? {"이 대역이 커지는 까닭": cause + " (일반적인 베어링 특성)"} : {}),
     };
   });
 </script>
@@ -247,8 +239,8 @@
               {:else}<span><i></i>{names.a} 평균</span><span><i class="b"></i>{names.b} 평균</span>
                 <label class="scale"><input type="checkbox" checked={decibel} onchange={event=>{decibel=event.currentTarget.checked;remember();}}/> dB</label>
                 <span>{decibel?"0 dB = 두 기간 최대 파워":"원본 진폭의 제곱/Hz"}</span>{/if}</p>
-            {#if bearingCause&&viewMode==="compare"&&band}<p class="cause-caption"><b>이 대역이 커지는 까닭</b>
-              {causeText(band)} <span>일반적인 베어링 특성</span></p>{/if}
+            {#if cause&&viewMode==="compare"}<p class="cause-caption"><b>이 대역이 커지는 까닭</b>
+              {cause} <span>일반적인 베어링 특성</span></p>{/if}
           {:else}<StatusNotice message={mapState==="loading"?"선택한 측정의 주파수를 불러오고 있습니다.":"이 측정의 주파수 지도를 표시할 수 없습니다. 기간 비교는 계속 사용할 수 있습니다."}/>{/if}
         </section>
         {#if waterfall&&mapChannel&&waterfall.acquisitions.length}

@@ -389,7 +389,7 @@
                   <strong>{told.headline}</strong>
                   {#if told.detail}<span>{told.detail}</span>{/if}
                   {#if worse&&!paced&&reading?.state!=="already"}<span class="caveat">예측 오차가 커서 참고로만 봅니다.</span>{/if}
-                  {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다. 설비의 실제 잔여수명은 아닙니다.</span>{/if}</div>
+                  {#if key==="end"}<span>입력한 종료 기준까지의 조건부 예측입니다.</span>{/if}</div>
               {/if}
             {/each}
           </div>

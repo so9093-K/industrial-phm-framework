@@ -238,15 +238,17 @@ export function legendName(operation: LevelNames & Pick<Operation, "usualStops">
 const about = (number: number) => number.toLocaleString("ko-KR", {maximumSignificantDigits: 2});
 /** What it takes to name an operating band: the stop floor and each running level. */
 export type LevelNames = Pick<Operation, "levels" | "unit" | "stoppedBelow">;
-/** A band as people say it: "정지", or a running level by the current it usually drew. */
+/** A band as people say it: "정지", "운전" when the record runs at one level, or a running level
+ * by the current it usually drew. 운전 수준이 하나면 그 대표 전류로 부르지 않는다: 그 수준에 든 값이
+ * 100 A에서 250 A까지 퍼져 있을 수 있어, '약 120 A 운전' 옆에 249 A가 나왔다. */
 export function bandName(operation: LevelNames, band: number): string {
   if (band === 0) return "정지";
+  if (operation.levels.length === 1) return "운전";
   return "약 " + about(operation.levels[band - 1].typical) + (operation.unit ? " " + operation.unit : "") + " 운전";
 }
-/** 비교한 운전 조건을 사람이 부르는 말로: '운전 중'(운전 수준이 하나뿐이면 정지가 아닌 때), '약 11 A 운전 중', '정지 중'.
- * 운전 수준이 하나면 그 대표 전류로 부르지 않는다. 그 수준에 든 값이 100 A에서 250 A까지 퍼져 있을 수 있다. */
+/** 비교한 운전 조건을 사람이 부르는 말로: '운전 중', '약 11 A 운전 중', '정지 중'. */
 export function runningCondition(operation: LevelNames, band: number): string {
-  return band > 0 && operation.levels.length === 1 ? "운전 중" : bandName(operation, band) + " 중";
+  return bandName(operation, band) + " 중";
 }
 /** The current a band covers. */
 export function bandRange(operation: LevelNames, band: number): string {

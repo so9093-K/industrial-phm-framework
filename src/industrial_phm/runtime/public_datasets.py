@@ -407,7 +407,7 @@ def _stored(
 ) -> tuple[set[tuple[str, str]], dict[tuple[str, str], int]]:
     """Stored (asset, source) history among ``assets``, and acquisitions per XJTU-SY bearing."""
     from industrial_phm.application.acquisition_snapshot import SqliteAcquisitionSnapshotRepository
-    from industrial_phm.demo.xjtu_models import XJTU_DEMO_SOURCE_ID
+    from industrial_phm.demo.xjtu_models import is_xjtu_source
     from industrial_phm.history import DuckLakeAssetHistory, DuckLakeAssetHistoryConfig
 
     sources: set[tuple[str, str]] = set()
@@ -425,9 +425,7 @@ def _stored(
     replayed: dict[tuple[str, str], int] = {}
     snapshots = SqliteAcquisitionSnapshotRepository(workspace.acquisition_snapshot_path)
     for stream in snapshots.list_streams():
-        if stream.source_id == XJTU_DEMO_SOURCE_ID or stream.source_id.startswith(
-            XJTU_DEMO_SOURCE_ID + "-"
-        ):
+        if is_xjtu_source(stream.source_id):
             replayed[(stream.asset_id, stream.source_id)] = stream.ordinal
     return sources, replayed
 

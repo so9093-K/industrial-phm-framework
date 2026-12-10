@@ -10,7 +10,6 @@
   import {readAcquisitionTrend, trendChart, vibrationTrendReadout, type AcquisitionTrend} from "../acquisition-trend";
   import {investigatedChange} from "../outlook-view";
   import StatusNotice from "./StatusNotice.svelte";
-  import {plainLabel} from "../change-story";
   import {measurementLinks} from "../measurement-links";
 
   /** A vibration asset's measurements: one feature of each stored waveform, in acquisition order.
@@ -113,7 +112,7 @@
     {:else if trendState === "failed" || !trend}
       <StatusNotice kind="uncertain" message="선택한 특징의 기록을 불러오지 못했습니다. 다른 특징을 선택하거나 다시 열어 주세요." />
     {:else}
-      <h3 class="series-title">{plainLabel(trend.label,feature)}</h3>
+      <h3 class="series-title">{trend.label}</h3>
       {#if chart}
         {@const period = trend.periodSeconds}
         {@const axisNote = period ? "기록 시작 후 경과 시간" : chart.first + "~" + chart.last + "번째 측정"}

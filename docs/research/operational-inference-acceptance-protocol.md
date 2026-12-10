@@ -151,3 +151,11 @@ AI-Hub 239에는 이상·고장의 정답이 없습니다. SOH 라벨은 역률�
 | 분석 결과 커밋 → 화면 반영 | polling 주기 + 2초 이하 |
 
 화면에는 최신 관측 시각과 최신 분석 시각을 함께 표시해 사용자가 지연을 직접 볼 수 있어야 합니다.
+
+## 5. 판정 다시 실행
+
+판정은 저장소의 두 도구로 다시 실행합니다. 원본을 [데이터 안내](../../data/README.md)대로 준비한 뒤 실행합니다.
+
+- XJTU-SY(§2): `uv run --no-sync python -m tools.phm.verify_xjtu_operational <workspace> --source data/interim/xjtu-sy/XJTU-SY_Bearing_Datasets --output <verdict.json>`
+- AI-Hub 239(§3): `uv run --no-sync python -m tools.phm.evaluate_aihub_anomaly data/raw/aihub/239/archives/training/raw/3.공기압축기.zip --output <result.json>`
+  - 저장된 결과: [aihub-239-electrical-anomaly-evaluation-v2.json](results/aihub-239-electrical-anomaly-evaluation-v2.json)

@@ -1,7 +1,7 @@
 /** Why one result went over its model's threshold: the signals that raised its score, each with the
  * value that raised it most and where that value sits against the model's reference period. */
 import {against} from "./analysis-messages.ts";
-import {measurementName, plainLabel} from "./change-story.ts";
+
 import {measure, significant} from "./chart-axis.ts";
 import {groupHistory, readSignalNames, readTrends, type HistoryGroup, type SignalNames} from "./history.ts";
 import {readComparison} from "./model-comparison.ts";
@@ -30,10 +30,10 @@ export function scoreReason(contributions: unknown, measured: Measured[], names:
     const found = measured.find((item) => item.feature === raiser.feature);
     const named = names?.get(raiser.signal);
     const group = history?.get(raiser.signal);
-    const label = plainLabel(found?.label ?? raiser.feature, raiser.feature);
+    const label = found?.label ?? raiser.feature;
     const featureIsSignal = raiser.signal === raiser.feature;
     const statistic = featureIsSignal ? "" : label.startsWith(raiser.signal + " ") ? label.slice(raiser.signal.length + 1) : label;
-    return {signal: raiser.signal, name: measurementName(named?.label ?? (featureIsSignal ? label : raiser.signal)), share: raiser.share, feature: raiser.feature,
+    return {signal: raiser.signal, name: named?.label ?? (featureIsSignal ? label : raiser.signal), share: raiser.share, feature: raiser.feature,
       statistic: statistic.replace(/ \((?:RMS|표준편차|피크-피크)\)$/u, ""),
       value: found?.current ?? null, unit: group?.unit ?? found?.unit ?? named?.unit ?? null, learned: found?.learned ?? null,
       ...(group ? {focus: {source: group.sourceId, point: group.pointId, interpretation: group.interpretationId}} : {})};

@@ -2,7 +2,7 @@ import {measure} from "./chart-axis.ts";
 import {acquisitionSpan} from "./time-axis.ts";
 import type {ChangeFollowup} from "./change-evidence.ts";
 import type {Pointed} from "./change-investigation.ts";
-import {plainLabel} from "./change-story.ts";
+
 import {clockText, dayText, spanText} from "./date-format.ts";
 import {investigationHref, visibleSeries, type FleetChange, type FleetGroup, type FleetRead} from "./fleet-observation.ts";
 import {assetOptionLabel, attentionLabel, type Asset, type Snapshot} from "./monitor.ts";
@@ -66,7 +66,7 @@ export function changeActivity(assetId: string, name: string, read: FleetRead, g
   scope: PlaybackScope | null, origin: string): ChangeActivity {
   const href = read.live ? change.href ?? read.href : investigationHref(assetId, group, scope?.until ?? null, change);
   const operation = change.kind === "operation";
-  const title = operation ? "부하" : plainLabel(change.label, change.channel);
+  const title = operation ? "부하" : change.label;
   const range = changeRange(change, group.axis, group.periodSeconds ?? null);
   const before = change.current?.reference ?? change.before, after = change.current?.value ?? change.after;
   const value = operation ? (change.shares?.[0] ? shareText(change.shares[0]) : "")

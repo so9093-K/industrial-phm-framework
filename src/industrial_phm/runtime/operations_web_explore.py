@@ -369,7 +369,11 @@ def _relation_or_spectrum(
     periods = _acquisition_periods(query)
     if path.endswith("spectrum"):
         snapshots = SqliteAcquisitionSnapshotRepository(workspace.acquisition_snapshot_path)
-        return body | acquisition_spectrum(snapshots, binding, periods)
+        from industrial_phm.runtime.bearing_cause import with_causes
+
+        return body | with_causes(
+            acquisition_spectrum(snapshots, binding, periods), binding.source_id
+        )
     x, y = _one(query, "x"), _one(query, "y")
     amplitude_unit = stream_amplitude_unit(
         SqliteAcquisitionSnapshotRepository(workspace.acquisition_snapshot_path),

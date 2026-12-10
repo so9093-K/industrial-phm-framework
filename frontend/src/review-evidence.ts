@@ -1,26 +1,23 @@
 /** What a person needs in one place to judge a model result under review: since when it has
- * been over the threshold, how much the measurements changed, what the AI said about it and how
- * the other models on the same input read it. Each part is read on its own; one that cannot be
+ * been over the threshold, how much the measurements changed and how the other models on the
+ * same input read it. Each part is read on its own; one that cannot be
  * read is left out, never filled with another result's facts. */
 import {
   isTimeWindow, loadModelBindings, loadModelPosition, modelNames, scoreSummary, windowLabel,
   type ModelRun, type ScoreSummary,
 } from "./model-evidence.ts";
 import {beforeInterval, exceedanceStory, exceedanceText, readScoreTrend, type ScoreTrend} from "./model-trend.ts";
-import {readComparison} from "./model-comparison.ts";
-import {readModelExplanations, type FeatureChange} from "./model-explanations.ts";
+import {readComparison, type FeatureChange} from "./model-comparison.ts";
 import {readAssetData} from "./asset-data.ts";
 import {measurementLabel} from "./time-axis.ts";
 
 export type ReviewEvidence = {
-  unread: ("flow" | "changes" | "ai" | "others")[];
+  unread: ("flow" | "changes" | "others")[];
   name: string; at: string; eventStart: string | null; score: ScoreSummary;
   /** 언제부터: the run still going on, or the latest crossing, in the score trend's words. */
   flow: {headline: string; earlier: string | null} | null;
   /** 얼마나: the largest stored changes against the measurement compared with. */
   changes: {against: string; rows: FeatureChange[]} | null;
-  /** The latest AI explanation of this result, and whether the AI wrote it. */
-  ai: {summary: string; byAi: boolean} | null;
   /** 다른 모델: each other model on the same input at the same measurement. */
   others: {name: string; score: ScoreSummary}[];
 };
@@ -66,15 +63,15 @@ export async function readReviewEvidence(
   const timing = binding.stepKind === "acquisition-snapshot"
     ? (await readAssetData(assetId, signal).catch(() => null))?.vibration?.timing : null;
   const period = timing?.sourceId === binding.sourceId ? timing.periodSeconds : null;
+  // 진동 측정은 '언제부터'처럼 기록 시작 후 지난 시간으로 부른다(간격을 모르면 몇 번째 측정).
   const place = (position: number) => isTimeWindow(binding.stepKind)
-    ? windowLabel(position) : measurementLabel(position);
+    ? windowLabel(position) : measurementLabel(position, period);
   const run = await loadModelPosition(binding, location.position, signal);
   const unread: ReviewEvidence["unread"] = [];
   const quiet = <T,>(part: ReviewEvidence["unread"][number], read: Promise<T>): Promise<T | null> =>
     read.catch(() => { if (!unread.includes(part)) unread.push(part); return null; });
-  const [trend, explanations, others] = await Promise.all([
+  const [trend, others] = await Promise.all([
     quiet("flow", readScoreTrend(binding, signal)),
-    quiet("ai", readModelExplanations(binding, run, signal)),
     Promise.all(bindings.filter((other) => other.bindingId !== binding.bindingId && other.sourceId === binding.sourceId
       && other.stepKind === binding.stepKind && other.pointId === binding.pointId)
       .map((other) => quiet("others", loadModelPosition(other, location.position, signal)).then((found: ModelRun | null) => {
@@ -88,23 +85,20 @@ export async function readReviewEvidence(
   ]);
   const historical = trend ? asOf(trend, location.position, binding.minimumIntervalSteps) : null;
   const story = historical ? exceedanceStory(historical) : null;
-  const explained = explanations?.find((item) => item.status === "complete" && item.answer) ?? null;
-  // Compare with what the explanation compared, else with the measurement before the run.
+  // Compare with the measurement before the run.
   const analyzed = historical?.points.filter((point) => point.score !== null).map((point) => point.pointer.position) ?? [];
-  const against = explained?.comparePosition ?? (historical ? beforeInterval(historical.intervals, analyzed, location.position)
-    ?? analyzed.filter((at) => at < location.position).at(-1) ?? null : null);
-  const features = explained?.comparePosition === against && explained ? explained.features
-    : against === null ? null : await quiet("changes", readComparison(binding, run, against, signal)).then((found) => found?.features ?? null);
+  const against = historical ? beforeInterval(historical.intervals, analyzed, location.position)
+    ?? analyzed.filter((at) => at < location.position).at(-1) ?? null : null;
+  const features = against === null ? null
+    : await quiet("changes", readComparison(binding, run, against, signal)).then((found) => found?.features ?? null);
   return {
     unread,
     name: names.get(binding.bindingId) ?? binding.bindingId, at: place(location.position), eventStart: run.eventStart,
     score: scoreSummary(run.output),
     // The record is cut at the reviewed measurement, so its last measurement is that one, not today's.
-    flow: story ? exceedanceText(story, position => isTimeWindow(binding.stepKind) ? place(position) : measurementLabel(position, period),
+    flow: story ? exceedanceText(story, place,
       "검토 대상 측정") : null,
     changes: against !== null && features?.length ? {against: place(against), rows: largestChanges(features)} : null,
-    ai: explained?.answer ? {summary: explained.answer.summary,
-      byAi: !explained.answer.modelUnavailable && explained.answer.source !== "verified-comparison"} : null,
     others: others.flat(),
   };
 }
