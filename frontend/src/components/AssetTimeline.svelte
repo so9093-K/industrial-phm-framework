@@ -5,6 +5,11 @@
   import XAxis from "./XAxis.svelte";
   import RecordNavigator from "./RecordNavigator.svelte";
   import MeasurementSchematic from "./MeasurementSchematic.svelte";
+  // 판단 표시에 마우스를 올리면 그 판단이 붙는 때를 말한다(서버 criterion_reach의 규칙과 같다).
+  const VERDICT_BASIS: Record<string, string> = {
+    "교체 권장": "교체 검토 기준을 넘었거나, 최근 속도로 다음 10회 측정 안에 넘을 때",
+    "부하 점검 권장": "정격 전류를 넘었거나, 지금 속도로 7일 안에 넘을 때",
+  };
   import TrendChart from "./TrendChart.svelte";
   import {measure} from "../chart-axis";
   import {acquisitionAt, acquisitionSpan, measurementScale} from "../time-axis";
@@ -151,7 +156,7 @@
 <section class="timeline" aria-label="특이사항">
   <header class="headline"><div><h2>{#if finding}{finding.headline}{:else if focused.shares?.length}{ongoing?(focused.up?"부하가 늘었습니다.":"부하가 줄었습니다."):(focused.up?"부하가 늘었다가, ":"부하가 줄었다가, ")+dayText(focused.interval.to)+"부터 원래 운전으로 돌아왔습니다."}{:else if now?.ratioLabel}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{:else if focused.values&&focused.values.after!==null}{changeSentence(focused.label,focused.values.after,focused.values.before,focused.unit,focused.up)}{:else}{subject(quantityName(focused.label))} {rise(focused.label, focused.up)}.{/if}</h2>
     {#if finding?.detail}<p class="finding-detail">{finding.detail}</p>{/if}
-    {#if finding?.consequence}<p class="finding-detail">{#if finding.verdict}<b class="verdict" title="교체 검토 기준을 넘었거나, 최근 속도로 다음 10회 측정 안에 넘을 때">{finding.verdict}</b>{/if}{finding.consequence}</p>{/if}
+    {#if finding?.consequence}<p class="finding-detail">{#if finding.verdict}<b class="verdict" title={VERDICT_BASIS[finding.verdict] ?? null}>{finding.verdict}</b>{/if}{finding.consequence}</p>{/if}
     <!-- 기록 끝까지 이어지는 변화는 시작만 적는다(모니터링 카드와 같은 표기). 끝은 그래프의 오른쪽 끝이다. -->
     <p>{focused.shares?"":focused.label+" · "}{focused.shares?(ongoing?dayText(focused.interval.from,true)+"부터 · "+Math.round((focused.interval.to-focused.interval.from)/86_400_000)+"일":days(focused.interval))+(focused.shares[0]?" · "+shareText(focused.shares[0]):""):ongoing?place(focused.interval.from)+"부터":span(focused.interval)}{focused.condition?" · "+focused.condition:""}</p></div>
     <!-- 머리 오른쪽에는 이 변화로 할 일(AI 질문·판단 남기기)만 둔다. 무엇을 그릴지 고르는 것은 그래프 도구줄에 있다. -->

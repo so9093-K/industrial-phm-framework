@@ -211,14 +211,14 @@
   let patienceOver = $state(false);
   onMount(() => { const timer = setTimeout(() => patienceOver = true, 3000); return () => clearTimeout(timer); });
   const rosterReady = $derived(firstRead && (patienceOver || !members.some(asset => awaitingReach(asset.assetId))));
-  /** 줄 순서를 정하는 순위. 도달 시점을 기다리는 설비는 받게 될 순위 쪽에 미리 둔다(교체 검토 기준은 교체 권장과
-   * 기준 접근 사이, 정격은 기준 접근). 답이 늦게 와도 줄이 자리를 바꾸지 않는다. */
+  /** 줄 순서를 정하는 순위. 도달 시점을 기다리는 설비는 받게 될 순위 쪽에 미리 둔다(교체 검토 기준과 정격 모두
+   * 판단(교체 권장·부하 점검 권장)과 기준 접근 사이). 답이 늦게 와도 줄이 자리를 바꾸지 않는다. */
   function rankOf(assetId: string): number {
     const rank = urgencies.get(assetId)?.rank ?? 9;
     if (!awaitingReach(assetId)) return rank;
-    return Math.min(rank, reachAsk(assetId)?.kind === "review" ? 0.5 : 1);
+    return Math.min(rank, reachAsk(assetId) ? 0.5 : 1);
   }
-  // 판단이 급한 설비부터: 교체 권장 → 기준 접근(먼저 닿는 것부터) → 변화 이어짐 → 변화 끝남 → 변화 없음.
+  // 판단이 급한 설비부터: 판단(교체 권장·부하 점검 권장) → 기준 접근(먼저 닿는 것부터) → 변화 이어짐 → 변화 끝남 → 변화 없음.
   const roster = $derived([...members].sort((a,b) => {
     const x = urgencies.get(a.assetId), y = urgencies.get(b.assetId);
     return rankOf(a.assetId) - rankOf(b.assetId) || (x?.seconds ?? Infinity) - (y?.seconds ?? Infinity)

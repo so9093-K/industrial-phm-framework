@@ -120,7 +120,7 @@ def test_the_bearing_judgement_recommends_replacement_within_ten_measurements() 
     )
     assert judged["values"] == {
         # 판단에 그 까닭을 붙인다: 판단만 주면 모델이 '기준에 도달하여'라고 지어냈다.
-        "판단": "교체 권장 (아직 기준 아래지만 지금 속도면 약 3분 뒤 넘음)",
+        "판단": "교체 권장 (지금 속도면 약 3분 뒤 기준을 넘음)",
         "권하는 일": "기준을 넘기 전에 교체 준비",
         "견준 기준": "교체 검토 기준 8.15 g",
         # 근거와 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
@@ -152,7 +152,16 @@ def test_the_compressor_judgement_reads_the_rated_current_on_the_clock() -> None
     assert judged["values"]["기준을 넘는 때"] == "이대로 오르면 약 1.8일 뒤 (2월 5일(금) 18시쯤)"
     assert judged["values"]["기준의 근거"].startswith("정격 152 kW·380 V에서")
     assert judged["values"]["변화 속도"].endswith("동안 하루에 +25.3 A")
-    assert (judged["verdict"], judged["question"]) == (None, "계속 운전해도 되나요?")
+    # 일주일 안에 정격을 넘는다고 읽히면 부하를 점검하라는 판단과 할 일을 함께 준다.
+    assert (judged["verdict"], judged["question"]) == ("부하 점검 권장", "계속 운전해도 되나요?")
+    assert judged["values"]["판단"] == "부하 점검 권장 (지금 속도면 약 1.8일 뒤 정격을 넘음)"
+    assert judged["values"]["권하는 일"] == "정격을 넘기 전에 전류가 늘어난 까닭(부하 증가) 확인"
+    # 일주일 뒤에 닿는다고 읽히면 판단 없이 언제 닿는지만 말한다.
+    later = _compressor(
+        scenarios=[{"id": "current", "limits": {"management": _reach("expected", 8 * 86_400)}}]
+    )
+    calmer = _judged(later, "rated")
+    assert calmer is not None and calmer["verdict"] is None and "판단" not in calmer["values"]
 
 
 def test_a_passed_criterion_says_so_and_an_unreached_one_gives_no_judgement() -> None:
@@ -164,6 +173,8 @@ def test_a_passed_criterion_says_so_and_an_unreached_one_gives_no_judgement() ->
     assert judged is not None
     assert judged["sentence"] == "이미 정격 전류 약 300 A를 넘었습니다. 과부하가 될 수 있습니다."
     assert judged["values"] == {
+        "판단": "부하 점검 권장 (이미 정격을 넘음)",
+        "권하는 일": "전류가 늘어난 까닭(부하 증가)을 확인하고 운전 절차에 따라 정지 여부 검토",
         "견준 기준": "정격 전류 약 300 A",
         "기준의 근거": "정격 152 kW·380 V에서 역률 0.85·효율 0.9로 어림",
         "마지막 값": "310 A · 기준의 103%",

@@ -1,7 +1,9 @@
 /** The message an analysis screen leads with: what changed, how plain that is, and what to look at
  * next. Every sentence is built from numbers the screen already shows; nothing is fitted or
  * guessed, and no sentence names a cause or a fault. */
-import {object, subject, topic, withAnd} from "./change-story.ts";
+import {object, rise, subject, topic, toward, withAnd} from "./change-story.ts";
+import {measure} from "./chart-axis.ts";
+import type {AtSameX} from "./relation.ts";
 import {periodNames, type PeriodNames} from "./signal-selection.ts";
 const PLAIN_PERIODS = periodNames(null);
 import {worseThanPersistence} from "./forecast-fit.ts";
@@ -144,6 +146,95 @@ export function sameXText(moved: {shown: {low: number; high: number; a: {median:
       + "측정이 가장 많은 " + where + "에서는 " + values + "입니다(" + names.a + " 값의 가운데 절반 " + usual + ").";
   return subject(x.name) + " " + where + "인 측정만 보면 " + y.name + " 중앙값이 " + values + "로, " + names.a + " 값의 가운데 절반(" + usual + ")" + side
     + (total > 1 ? " " + x.name + " 범위 " + total + "개 중 " + outside + "개에서 이렇게 달랐습니다." : "");
+}
+
+type SpanMean = {mean: number | null; minimum: number | null; maximum: number | null} | null;
+/** 실측 신호의 결론: 고른 구간 평균을 바로 앞 같은 길이 구간과 견주고, 함께 본 신호도 같은 두 구간끼리 견준다.
+ * 평균이 10% 넘게 달라졌을 때만 높다/낮다고 말한다. */
+export function spanStatement(name: string, spanName: string, unit: string | null, now: SpanMean, before: SpanMean,
+  companions: {name: string; unit: string | null; now: SpanMean; before: SpanMean}[] = []): {headline: string; evidence: string | null} | null {
+  if (now?.mean == null) return null;
+  const value = measure(now.mean, unit);
+  let headline: string, main: -1 | 0 | 1 = 0;
+  if (before?.mean != null) {
+    main = shift(before.mean, now.mean);
+    const gap = measure(Math.abs(now.mean - before.mean), unit);
+    headline = spanName + "의 " + name + " 평균은 " + toward(value) + ", 직전 같은 길이 구간(" + measure(before.mean, unit) + ")"
+      + (main > 0 ? "보다 " + gap + " 높습니다." : main < 0 ? "보다 " + gap + " 낮습니다." : "과 비슷합니다.");
+  } else headline = spanName + "의 " + name + " 평균은 " + value + "입니다"
+    + (now.minimum !== null && now.maximum !== null ? "(최소~최대 " + measure(now.minimum, null) + "~" + measure(now.maximum, unit) + ")." : ".");
+  const read = companions.filter(item => item.now?.mean != null);
+  if (!read.length) return {headline, evidence: null};
+  const paired = read.every(item => item.before?.mean != null);
+  const text = read.map(item => item.name + " " + (paired ? measure(item.before!.mean!, null) + " → " : "") + measure(item.now!.mean!, item.unit)).join(" · ");
+  const together = paired && main !== 0 && read.every(item => shift(item.before!.mean!, item.now!.mean!) === main);
+  return {headline, evidence: together ? "함께 본 신호도 같은 구간에 " + (main > 0 ? "높아졌습니다: " : "낮아졌습니다: ") + text
+    : (paired ? "함께 본 신호(직전 구간 → " + spanName + "): " : "함께 본 신호의 같은 구간 평균: ") + text};
+}
+
+/** 중앙값이 비교 기간보다 10% 넘게 달라졌을 때만 오르내렸다고 말한다. */
+function shift(a: number, b: number): -1 | 0 | 1 {
+  if (a === b) return 0;
+  if (a === 0) return b > 0 ? 1 : -1;
+  const change = (b - a) / Math.abs(a);
+  return change >= 0.1 ? 1 : change <= -0.1 ? -1 : 0;
+}
+export type RelationLevels = {a: {x: number; y: number}; b: {x: number; y: number}};
+export type RelationFinding = {headline: string; sameX: string | null; evidence: string | null; meaning: string | null};
+
+/** 신호 관계의 결론을 현상 → 같은 조건 비교 → 뜻 순서로 말한다. 두 기간에 두 신호의 중앙값이 어떻게
+ * 옮겨 갔는지가 현상이고, 같은 x끼리 y가 그대로였는지가 관계가 바뀌었는지의 근거다. 전류와 유효전력처럼
+ * 식으로 묶인 짝은 그 식에서 나오는 뜻을 붙인다. */
+/** 같은 특징을 서로 다른 센서에서 잰 짝인지(수평·수직 진동 RMS처럼 위치만 다르고 계산은 같은 특징). */
+export function otherSensors(x: string, y: string): boolean {
+  const p = /^feature\.(.+)\.([a-z_]+)$/.exec(x), q = /^feature\.(.+)\.([a-z_]+)$/.exec(y);
+  return !!p && !!q && p[1] !== q[1] && p[2] === q[2];
+}
+
+export function relationFinding(labels: {x: string; y: string}, units: {x: string | null; y: string | null},
+  levels: RelationLevels, same: AtSameX | null, names: PeriodNames = PLAIN_PERIODS, sensors = false): RelationFinding {
+  const dx = shift(levels.a.x, levels.b.x), dy = shift(levels.a.y, levels.b.y);
+  const pair = (axis: "x" | "y") => measure(levels.a[axis], null) + " → " + measure(levels.b[axis], units[axis]);
+  const went = (label: string, up: boolean, joint: "고" | "지만" | "습니다") => rise(label, up).replace(/습니다$/, joint);
+  let headline: string;
+  if (dx && dy) headline = names.b + "에 " + labels.x + " 중앙값이 " + toward(pair("x")) + " " + went(labels.x, dx > 0, "고") + ", "
+    + (dx === dy ? labels.y + "도 " : topic(labels.y) + " ") + toward(pair("y")) + (dx === dy ? " 함께 " : " ") + rise(labels.y, dy > 0);
+  else if (dx) headline = names.b + "에 " + labels.x + " 중앙값은 " + toward(pair("x")) + " " + went(labels.x, dx > 0, "지만") + ", "
+    + topic(labels.y) + " 비슷합니다(" + pair("y") + ")";
+  else if (dy) headline = names.b + "에 " + topic(labels.x) + " 비슷한데(" + pair("x") + ") " + labels.y + " 중앙값이 " + toward(pair("y")) + " " + rise(labels.y, dy > 0);
+  else headline = "두 기간의 " + withAnd(labels.x) + " " + labels.y + " 중앙값이 비슷합니다(" + pair("x") + " · " + pair("y") + ")";
+  headline = headline.replace(/\.?$/, ".");
+
+  let sameX: string | null = null, evidence: string | null = null;
+  const considered = same?.considered ?? [];
+  if (same && considered.length) {
+    const low = Math.min(...considered.map(range => range.low)), high = Math.max(...considered.map(range => range.high));
+    const span = measure(low, null) + "~" + measure(high, units.x);
+    const inside = considered.length - same.outside.length;
+    sameX = "같은 " + labels.x + "끼리 비교하면 " + topic(labels.y) + " " + (same.moved
+      ? (same.outside.every(range => range.b.median < range.a.q1) ? names.a + "보다 낮습니다."
+        : same.outside.every(range => range.b.median > range.a.q3) ? names.a + "보다 높습니다." : withAnd(names.a) + " 다릅니다.")
+      : withAnd(names.a) + " 비슷합니다.");
+    evidence = labels.x + " " + object(span) + " " + considered.length + "개 범위로 나눠 비교했고, "
+      + (same.moved ? same.outside.length : inside) + "개 범위에서 " + names.b + " 중앙값이 " + names.a + " 값의 가운데 절반 "
+      + (same.moved ? "밖" : "안") + "이었습니다.";
+  }
+
+  // 유효전력 = 전압 × 전류 × 역률. 같은 전류에서 유효전력이 그대로면 전압·역률 쪽이 아니라 일의 양(부하)이 바뀐 것이다.
+  const current = (unit: string | null) => unit === "A", power = (unit: string | null) => unit === "W" || unit === "kW";
+  const electric = current(units.x) && power(units.y) ? "x" : power(units.x) && current(units.y) ? "y" : null;
+  let meaning: string | null = null;
+  if (electric && same && considered.length) {
+    const amps = electric === "x" ? dx : dy;
+    if (same.moved) meaning = "유효전력은 전압·전류·역률을 곱한 값이라, 같은 전류에서 유효전력이 달라졌다면 전압이나 역률이 바뀐 것입니다.";
+    else if (amps) meaning = "같은 전류에서 유효전력이 " + withAnd(names.a) + " 비슷하므로, " + (amps > 0
+      ? "늘어난 전류만큼 설비가 일을 더 했습니다(부하 증가)." : "줄어든 전류만큼 설비가 일을 덜 했습니다(부하 감소).");
+  }
+  // 서로 다른 두 센서가 같은 쪽으로 함께 움직였다면 한 센서의 고장·부착 문제가 아니라 설비의 진동이 바뀐 것이다.
+  if (!meaning && sensors && dx && dx === dy && /진동/u.test(labels.x + labels.y))
+    meaning = "두 센서의 진동이 함께 " + (dx > 0 ? "커져" : "작아져") + ", 한 센서만의 문제가 아니라 설비의 진동 자체가 "
+      + (dx > 0 ? "커졌습니다." : "작아졌습니다.");
+  return {headline, sameX, evidence, meaning};
 }
 
 export function relationMessage(x: string, y: string, a: RelationSide, b: RelationSide,

@@ -23,6 +23,8 @@
     type Span,
   } from "../signal-selection";
   import {defaultChannel} from "../summary-defaults";
+  import {spanStatement} from "../analysis-messages";
+  import {changeRef} from "../analysis-chat";
   // The source's own quality code, said in words; an unknown code stays as recorded.
   const QUALITY: Record<string, string> = {good: "양호", bad: "불량", uncertain: "불확실", unknown: "기록 없음"};
 
@@ -51,7 +53,13 @@
     const from = Date.parse(params.get("monitor_from") ?? ""), to = Date.parse(params.get("monitor_to") ?? "");
     return Number.isFinite(from) && Number.isFinite(to) && to - from >= 1000 && to - from <= MAX_SPAN_MS ? {from, to} : null;
   }
-  const initialZoom = chosenWindow();
+  // 기간 비교·신호 관계는 살펴본 구간을 그대로 확대 범위로 넘긴다. 그 구간만 보이면 직전 구간과 견줄 수 없어
+  // 앞(같은 길이)과 뒤를 함께 연다. 사람이 직접 고른 확대 범위는 그대로 둔다.
+  function withContext(window: Span | null, pick: Span | null): Span | null {
+    if (!window || !pick || Math.abs(window.from - pick.from) > 60_000 || Math.abs(window.to - pick.to) > 60_000) return window;
+    return zoomWindow(pick) ?? window;
+  }
+  const initialZoom = withContext(chosenWindow(), pickFrom(params.get("monitor_pick")));
   let zoom: Span | null = $state(initialZoom);
   // Without a chosen window the whole stored record shows, so a 4-hour file fills the chart.
   let range: RangePreset | "window" = $state(initialZoom ? "window" : RANGE_PRESETS.find((item) => item === chosenRange) ?? "all");
@@ -62,6 +70,17 @@
   const cards: Record<string, HTMLElement | null> = {};
   // A moment or span handed over from another screen (a scatter point, a departure) is picked once the chart loads.
   let pending = pickFrom(params.get("monitor_pick"));
+  // 요약의 특이사항(summary_change)이 이 신호의 변화면, 고른 구간이 없을 때 그 변화 구간을 골라 둔다.
+  let changeSpan: Span | null = $state(null);
+  let changeChecked = false;
+  function summaryChange(channel: string): Span | null {
+    const ref = changeRef(location.search), label = new URLSearchParams(location.search).get("summary_label");
+    // 요약은 기록 위치의 열쇠(해시)를 넘기기도 해, 특이사항 이름으로도 이 신호의 변화인지 본다.
+    const named = !!label && (label === channel || label === channels?.names.get(channel)?.label);
+    if (ref?.kind !== "history" || (ref.key !== channel && !ref.key.endsWith(":" + channel) && !named)) return null;
+    const from = Date.parse(ref.start), to = Date.parse(ref.end);
+    return Number.isFinite(from) && Number.isFinite(to) && from < to ? {from, to} : null;
+  }
   let anchor: TimeAnchor = $state(chosenAnchor === "now" ? "now" : "latest");
   let channelAbort: AbortController | null = null;
   let trendAbort: AbortController | null = null;
@@ -186,6 +205,11 @@
       trendState = result.buckets.length || result.latest.length ? "ready" : "empty";
       const read = {from: Date.parse(result.startAt), to: Date.parse(result.endAt)};
       const step = result.bucketSeconds ? result.bucketSeconds * 1000 : null;
+      if (!changeChecked) {
+        changeChecked = true;
+        const change = summaryChange(selectedChannel);
+        if (change) { changeSpan = snapSpan(change.from, change.to, read.from, read.to, step); if (!pending && !picked) pending = change; }
+      }
       if (pending) {
         picked = snapSpan(pending.from, pending.to, read.from, read.to, step);
         pending = null;
@@ -313,11 +337,32 @@
     };
   });
 
+  /** 화면 결론과 AI가 읽는 결론: 고른 구간(없으면 조회 기간)의 평균을 직전 같은 길이 구간과 견준다. */
+  const statement = $derived.by(() => {
+    const current: HistoryTrend | null = trend, group = groups[0];
+    if (!current || !group) return null;
+    const whole = {from: Date.parse(current.startAt), to: Date.parse(current.endAt)};
+    const span: Span = picked ?? whole;
+    // 요약 화면의 링크가 넘긴 구간은 다른 칸 폭으로 맞춰져 한 칸까지 어긋날 수 있다.
+    const near = Math.max(EDGE_MS, (grid?.step ?? 0) * 1.001);
+    const same = (a: Span | null, b: Span) => !!a && Math.abs(a.from - b.from) <= near && Math.abs(a.to - b.to) <= near;
+    const spanName = !picked ? "조회 기간" : same(changeSpan, picked) ? "변화 구간" : single ? "선택 시점" : "선택 구간";
+    const earlier = picked && grid && covers(grid, previousSpan(span)) ? previousSpan(span) : null;
+    const companions = companionGroups.filter((item) => item.group.sourceId === group.sourceId && item.group.pointId === group.pointId)
+      .map((item) => ({name: signalName(channels?.names, item.id), unit: unitOf(item.id, item.group),
+        now: summarize(item.group, span), before: earlier ? summarize(item.group, earlier) : null}));
+    const told = spanStatement(signalName(channels?.names, selectedChannel), spanName, unitOf(selectedChannel, group),
+      summarize(group, span), earlier ? summarize(group, earlier) : null, companions);
+    return told && {...told, spanName: picked ? spanName : null};
+  });
+
   exposeAnalysis(() => {
     if (trendState !== "ready" || !trend || !groups.length) return null;
     const span = picked ?? {from: Date.parse(trend.startAt), to: Date.parse(trend.endAt)};
     const read = [...groups.map((group) => ({id: selectedChannel, group})), ...companionGroups];
     return {
+      ...(statement ? {"결론": statement.headline} : {}),
+      ...(statement?.evidence ? {"함께 본 신호": statement.evidence} : {}),
       "조회 범위": spanText(span),
       ...Object.fromEntries(read.slice(0, 4).map(({id, group}, index) => {
         const value = summarize(group, span);
@@ -365,7 +410,7 @@
   {@const before = grid && covers(grid, previousSpan(span)) ? summarize(group, previousSpan(span)) : null}
   {@const periods = periodsBefore(span)}
   <section class="pick" bind:this={cards[group.key]} aria-label={(single ? "선택한 시점" : "선택한 구간") + " · " + sourceLabel(sources, group.sourceId, shownSources)}>
-    <div class="pick-head"><h4>{single ? "선택 시점" : "선택 구간"}</h4><span>{spanText(span)}</span></div>
+    <div class="pick-head"><h4>{statement?.spanName ?? (single ? "선택 시점" : "선택 구간")}</h4><span>{spanText(span)}</span></div>
     {#if !now || now.mean === null}
       <p>선택한 {single ? "시점" : "구간"}에 쓸 수 있는 측정이 없습니다. 빈 곳을 0으로 채우지 않습니다.</p>
     {:else}
@@ -488,6 +533,9 @@
       </div>
       {#if groups.length === 0}
         <StatusNotice kind="uncertain" message="선택한 기간에 그릴 값은 없지만 아래에 마지막 측정값이 있을 수 있습니다." />
+      {:else if statement}
+        <div class="signal-statement"><p class="result-statement">{statement.headline}</p>
+          {#if statement.evidence}<p class="result-note">{statement.evidence}</p>{/if}</div>
       {/if}
       {#each groups as group, index (group.key)}
         {@const chart = signalChart(group, trend.startAt, trend.endAt, trend.bucketSeconds, frame)}

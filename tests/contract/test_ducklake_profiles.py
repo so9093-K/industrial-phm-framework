@@ -108,6 +108,7 @@ def test_two_channels_pair_only_at_identical_timestamps(history: DuckLakeAssetHi
     assert (group.pair_count, group.x_usable_count, group.y_usable_count) == (3, 9, 4)
     assert group.pearson == pytest.approx(1.0) and group.spearman == pytest.approx(1.0)
     assert [point[1:] for point in group.points] == [(1.0, 10.0), (2.0, 20.0), (3.0, 30.0)]
+    assert (group.x_median, group.y_median) == (2.0, 20.0)
     with pytest.raises(ValueError, match="two different channels"):
         history.query_measurement_pairs(
             "pump-01", x_channel="current", y_channel="current", periods=[("a", BASE, BASE)]

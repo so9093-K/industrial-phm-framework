@@ -76,7 +76,7 @@ const share = (fraction: number) => (fraction * 100).toLocaleString("ko-KR", {ma
 const ratioText = (ratio: number) => ratio.toLocaleString("ko-KR", {minimumFractionDigits: 1, maximumFractionDigits: 1});
 /** 초기(기록 처음 30%의 중앙값)와 비교한 크기 한 마디. 1.5배 이상이면 배수, 2/3 이하면 초기의 몇 %,
  * 그 사이면 차이와 비율. 온도처럼 0이 기준이 아닌 단위는 차이만 쓴다. 두 기간 비교처럼 기준 이름이
- * 다르면 name으로 바꾼다(예: '기간 A의 약 2배'). */
+ * 다르면 name으로 바꾼다(예: '직전 구간의 약 2배'). */
 export function versusStart(value: number, reference: number | null, unit: string | null, name = "비교 기간 값"): string | null {
   if (reference === null) return null;
   const ratio = !TEMPERATURE.test(unit ?? "") && reference > 0 && value > 0 ? value / reference : null;

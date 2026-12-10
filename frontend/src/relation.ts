@@ -18,6 +18,9 @@ export type PairedGroup = {
   pearson: number | null;
   spearman: number | null;
   sampled: boolean;
+  /** Medians over every pair, not the drawn sample; null from a server that does not send them. */
+  xMedian: number | null;
+  yMedian: number | null;
   points: {at: string; x: number; y: number}[];
   /** y over every pair whose x fell in one narrow range of the x span both periods share. */
   byX: XRange[];
@@ -98,6 +101,8 @@ export function parseRelation(payload: unknown, asset: string, x: string, y: str
       yUsable:nonnegative(group.y_usable_count),
       pairCount,pearson:coefficient(group.pearson),spearman:coefficient(group.spearman),
       sampled:group.sampled===true,points,byX,
+      xMedian:group.x_median===null||group.x_median===undefined?null:finite(group.x_median),
+      yMedian:group.y_median===null||group.y_median===undefined?null:finite(group.y_median),
     };
   });
   return {asset,x,y,groups};
@@ -132,6 +137,27 @@ export function strength(coefficient: number, x = "첫 값", y = "둘째 값"): 
   return subject(x) + " 높을수록 " + (coefficient > 0 ? y + "도 높음" : topic(y) + " 낮음") + " (" + term + ")";
 }
 
+/** 천을 넘으면 k를 붙여 읽는 단위('7.96 kW'). */
+const KILO_UNITS = new Set(["W", "var", "VA", "Wh"]);
+/** 전력처럼 천을 넘는 값은 축·표·문장이 모두 k 단위로 읽게 바꿔 둔다. 숫자만 kW로 읽고 축과 표는
+ * W로 두었더니 한 화면에 '15,000 W'와 '9.694 kW'가 섞였다. xFactor는 가로축 값을 나눈 수다. */
+export function inReadingUnits(relation: Relation): {relation: Relation; xFactor: number} {
+  const scale = (axis: "x" | "y") => {
+    const unit = relation.groups.map(group => axis === "x" ? group.xUnit : group.yUnit).find(Boolean) ?? null;
+    const values = relation.groups.flatMap(group => group.points.map(point => Math.abs(point[axis])));
+    return unit && KILO_UNITS.has(unit) && values.length && Math.max(...values) >= 1000 ? {unit: "k" + unit, factor: 1000} : null;
+  };
+  const sx = scale("x"), sy = scale("y");
+  if (!sx && !sy) return {relation, xFactor: 1};
+  const fx = sx?.factor ?? 1, fy = sy?.factor ?? 1;
+  return {xFactor: fx, relation: {...relation, groups: relation.groups.map(group => ({...group,
+    xUnit: sx?.unit ?? group.xUnit, yUnit: sy?.unit ?? group.yUnit,
+    xMedian: group.xMedian === null ? null : group.xMedian / fx, yMedian: group.yMedian === null ? null : group.yMedian / fy,
+    points: group.points.map(point => ({...point, x: point.x / fx, y: point.y / fy})),
+    byX: group.byX.map(range => ({...range, low: range.low / fx, high: range.high / fx,
+      median: range.median / fy, q1: range.q1 / fy, q3: range.q3 / fy}))}))}};
+}
+
 /** A range of x with enough pairs in both periods to compare y at the same x. */
 export type SameX = {low: number; high: number; a: XRange; b: XRange};
 const LEAST_PAIRS = 20;
@@ -147,11 +173,21 @@ export function sameXRanges(a: PairedGroup | null, b: PairedGroup | null): SameX
  * with the most pairs on both sides to quote. */
 export type MovedAtSameX = {shown: SameX; outside: number; total: number};
 export function movedAtSameX(ranges: SameX[], within: {low: number; high: number | null} | null = null): MovedAtSameX | null {
+  const read = atSameX(ranges, within);
+  const shown = mostPairs(read.outside);
+  return shown ? {shown, outside: read.outside.length, total: read.considered.length} : null;
+}
+const mostPairs = (ranges: SameX[]) => ranges.reduce<SameX | null>((best, range) =>
+  !best || Math.min(range.a.pairs, range.b.pairs) > Math.min(best.a.pairs, best.b.pairs) ? range : best, null);
+/** 같은 x끼리 본 결과: 비교한 범위, 그중 B 중앙값이 A 값의 가운데 절반을 벗어난 범위, 그리고 결론을
+ * 대표할 범위(벗어난 범위가 절반을 넘으면 벗어난 범위 중, 아니면 안에 있던 범위 중 짝이 가장 많은 것). */
+export type AtSameX = {considered: SameX[]; outside: SameX[]; moved: boolean; shown: SameX | null};
+export function atSameX(ranges: SameX[], within: {low: number; high: number | null} | null = null): AtSameX {
   // 상태 요약이 한 부하에서 찾은 변화라면, 결론도 그 수준의 범위에서 말해야 두 화면의 숫자가 같다.
   const inBand = (range: SameX) => !within || (range.high > within.low && (within.high === null || range.low < within.high));
   const considered = ranges.filter(inBand);
-  const outside = considered.filter(range => range.b.median < range.a.q1 || range.b.median > range.a.q3);
-  const support = (range: SameX) => Math.min(range.a.pairs, range.b.pairs);
-  const shown = outside.reduce<SameX | null>((best, range) => !best || support(range) > support(best) ? range : best, null);
-  return shown ? {shown, outside: outside.length, total: considered.length} : null;
+  const isOutside = (range: SameX) => range.b.median < range.a.q1 || range.b.median > range.a.q3;
+  const outside = considered.filter(isOutside);
+  const moved = outside.length * 2 > considered.length;
+  return {considered, outside, moved, shown: mostPairs(moved ? outside : considered.filter(range => !isOutside(range)))};
 }

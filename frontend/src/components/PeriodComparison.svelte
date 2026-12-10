@@ -57,7 +57,7 @@
   let sourceAbort: AbortController | null = null;
   let profileAbort: AbortController | null = null;
 
-  // 모니터링에서 같은 변화로 열었으면 중심 화면과 같은 이름을 쓴다. 기간을 직접 고치면 A·B로 돌아간다.
+  // 모니터링에서 같은 변화로 열었으면 중심 화면과 같은 이름을 쓴다. 기간을 직접 고치면 비교 기간·살펴볼 구간이다.
   const names = $derived(periodNames(handedOver));
   function sameLoadSignal(row: ProfileSeries, load: CompareOperation) {
     return row.source === load.sourceId && (row.point ?? null) === load.pointId
@@ -284,7 +284,7 @@
       {#each ["a", "b"] as key (key)}
         {@const name = key as "a" | "b"}
         <fieldset>
-          <legend>기간 {name.toUpperCase()} · {name === "a" ? "비교 기준" : "살펴볼 기간"}</legend>
+          <legend>{name === "a" ? "비교 기준" : "살펴볼 구간"}</legend>
           <label>시작 (KST)
             <input type="datetime-local" value={kst(periods[name].from)}
               oninput={e => changePeriod(name, "from", e.currentTarget.value)} />
@@ -368,7 +368,7 @@
         message="이 설비에는 비교할 시계열 기록이 없습니다." />
     {:else if compareState === "empty"}
       <StatusNotice title={focus?"선택한 출처에 비교할 측정이 없습니다":"선택한 기간에 측정이 없습니다"}
-        message={focus?"선택한 신호와 A/B 기간에 맞는 기록이 없습니다. 다른 출처의 기록을 확인하거나 기간·신호를 바꿔 다시 비교하세요.":"두 기간 모두 이 신호의 저장 측정이 없습니다. 기간이나 신호를 바꿔 다시 비교하세요."} />
+        message={focus?"선택한 신호와 두 기간에 맞는 기록이 없습니다. 다른 출처의 기록을 확인하거나 기간·신호를 바꿔 다시 비교하세요.":"두 기간 모두 이 신호의 저장 측정이 없습니다. 기간이나 신호를 바꿔 다시 비교하세요."} />
       {#if focus}<button type="button" class="ui-button" onclick={()=>{focus=null;remember();void compare();}}>다른 출처의 기록 보기</button>{/if}
     {:else if result}
       {#each result.series as row (row.key)}

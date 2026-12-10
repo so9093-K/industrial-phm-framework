@@ -17,7 +17,7 @@
     SpectrumUnavailable,WaveformUnavailable,type Acquisition,type Spans,type Spectrum} from "../spectrum";
   import {handedSpans,isHanded,readVibrationSummary,vibrationDefault,VIBRATION_SUMMARY_NOTE} from "../summary-defaults";
   import {periodNames} from "../signal-selection";
-  import {GROWING_VIBRATION_RISK,toward} from "../change-story";
+  import {GROWING_VIBRATION_RISK,object,toward} from "../change-story";
 
   let {assetId,timing=null,selectedPosition=null,onPosition}:{assetId:string;timing?:AcquisitionTiming|null;selectedPosition?:number|null;onPosition?:(at:number)=>void}=$props();
   type State="loading"|"ready"|"empty"|"failed"|"unavailable"|"missing-waveform";
@@ -128,7 +128,7 @@
   function useMeasurement(n:"a"|"b"){
     if(!spans||!acquisition||selected===null)return;
     spans={...spans,[n]:{from:selected,to:selected}};fromSummary=false;viewMode="compare";
-    selectionNotice="기간 "+n.toUpperCase()+"를 "+place(selected)+" 한 측정으로 바꿨습니다. 반대 기간은 유지했습니다.";
+    selectionNotice=object(periodNames(null)[n])+" "+place(selected)+" 한 측정으로 바꿨습니다. 반대 기간은 유지했습니다.";
     remember();void analyze();
   }
   function chooseMeasurement(ordinal:number){selected=ordinal;viewMode="measurement";remember();onPosition?.(ordinal);}

@@ -7,7 +7,7 @@
   import {yTicks} from "../chart-axis";
   import {systemUrl} from "../routes";
   import {
-    EXCLUDED_TEXT, METRICS, STATE_TEXT, firstChecks, insights, patternCounts, shiftedPeriod, kstTime, measured, readCondition, segments,
+    EXCLUDED_TEXT, METRICS, STATE_TEXT, conditionStatement, firstChecks, insights, patternCounts, shiftedPeriod, kstTime, measured, readCondition, segments,
     type Condition, type ConditionPeriod, type ConditionSource, type Metric, type PeriodSummary, type TimelinePoint,
   } from "../electrical-condition";
   import StatusNotice from "./StatusNotice.svelte";
@@ -66,6 +66,21 @@
   const precedingReference=$derived(analyzed&&analyzed.referenceEnd===analyzed.targetStart
     &&Date.parse(analyzed.referenceEnd)-Date.parse(analyzed.referenceStart)===Date.parse(analyzed.targetEnd)-Date.parse(analyzed.targetStart));
   const coverage = $derived(analyzed ? patternCounts(analyzed.pattern) : null);
+  // 결론: 전류가 어떻게 달라졌고 그동안 세 상이 고르게 움직였는지. 패턴 비교는 그 아래 근거다.
+  const statement = $derived(analyzed ? conditionStatement(analyzed) : null);
+  /** 같은 운전 상태끼리 견준 3상 패턴 결과를 시간으로 말한다: 한 시점이 덮는 길이 = 분석 기간 ÷ 시점 수. */
+  const patternLine = $derived.by(() => {
+    const current: Analyzed | null = analyzed;
+    if (!current?.pattern.scored || !coverage) return null;
+    const windowSeconds = (Date.parse(current.targetEnd) - Date.parse(current.targetStart)) / 1000;
+    const pointSeconds = windowSeconds / Math.max(1, current.pattern.scoredSamples + coverage.unscored);
+    const whole = windowSeconds < 2 * 86_400 ? Math.round(windowSeconds / 3600) + "시간" : elapsedText(windowSeconds);
+    const share = current.pattern.percent === null ? "" : " (" + (current.pattern.percent >= 1 ? Math.round(current.pattern.percent) + "%" : measured(current.pattern.percent, "%")) + ")";
+    const same = current.pattern.byLevel ? "같은 운전 상태끼리 견주면 " : "";
+    return coverage.different
+      ? same + "3상 전류·전압 패턴이 비교 기간과 다른 때는 " + whole + " 중 약 " + elapsedText(Math.max(pointSeconds, coverage.different * pointSeconds)) + share + "입니다."
+      : same + "3상 전류·전압 패턴은 " + whole + " 내내 비교 기간 범위 안에 있었습니다.";
+  });
   const coverageRows = $derived(coverage ? [
     {label:"전류·전압 패턴이 다름", count:coverage.different},
     {label:"비교 기간 범위 안", count:coverage.within},
@@ -180,9 +195,9 @@
     const signal = METRICS[metric];
     return {
       // 화면 제목과 같은 문장: AI가 '이 화면의 결과'를 이 문장으로 말한다.
-      ...(analyzed.pattern.scored && coverage ? {"결론": coverage.different
-        ? "세 상의 전류·전압 패턴이 비교 기간과 달랐던 때가 있었습니다."
-        : "세 상의 전류·전압 패턴은 비교 기간과 같은 범위에 있었습니다."} : {}),
+      ...(statement ? {"결론": statement.headline} : {}),
+      ...(statement?.balance ? {"세 상의 차이": statement.balance} : {}),
+      ...(patternLine ? {"3상 패턴": patternLine} : {}),
       "조회 범위": "분석 " + dateTimeRange(analyzed.targetStart, analyzed.targetEnd, "minute")
         + " · 비교 기간 " + dateTimeRange(analyzed.referenceStart, analyzed.referenceEnd, "minute"),
       ...(analyzed.pattern.scored ? {"3상 비교": coverageRows.map(row=>row.label+" "+row.count+"개").join(" · ")} : {}),
@@ -270,20 +285,17 @@
       <button type="button" class="ui-button" onclick={() => void shift(analyzed!, -1)}>← 이전 기간</button>
       <button type="button" class="ui-button" disabled={!analyzed.nextPeriodAvailable} onclick={() => void shift(analyzed!, 1)}>다음 기간 →</button>
     </div></div>
-    {#if analyzed.pattern.scored && coverage}
+    {#if statement || analyzed.pattern.scored && coverage}
       {@const unscored = insights(analyzed).find(line => line.includes("비교하지 않은 관측"))}
-      {@const windowSeconds = (Date.parse(analyzed.targetEnd) - Date.parse(analyzed.targetStart)) / 1000}
-      {@const pointSeconds = windowSeconds / Math.max(1, analyzed.pattern.scoredSamples + coverage.unscored)}
-      <section class="coverage" aria-label="3상 패턴 비교 결과">
-        <!-- 현상 한 문장(가장 크게) → 근거(몇 개 시점 중 몇 개). -->
-        <!-- 개수 대신 시간으로: 한 시점이 덮는 길이 = 분석 기간 ÷ 시점 수. -->
-        <p class="result-statement">{coverage.different
-          ? "세 상의 전류·전압 패턴이 비교 기간과 달랐던 때가 있었습니다."
-          : "세 상의 전류·전압 패턴은 비교 기간과 같은 범위에 있었습니다."}</p>
-        <p class="evidence">분석한 {windowSeconds < 2 * 86_400 ? Math.round(windowSeconds / 3600) + "시간" : elapsedText(windowSeconds)}{#if coverage.different}{" 중 약 "}{elapsedText(Math.max(pointSeconds, coverage.different * pointSeconds))}{analyzed.pattern.percent === null ? "" : " (" + (analyzed.pattern.percent >= 1 ? Math.round(analyzed.pattern.percent) + "%" : measured(analyzed.pattern.percent, "%")) + ")"}{/if}</p>
-        {#if coverage.unscored > 0}
+      <section class="coverage" aria-label="3상 비교 결과">
+        <!-- 현상 한 문장(가장 크게) → 세 상의 차이 수치 → 같은 운전 상태끼리 견준 패턴. -->
+        {#if statement}<p class="result-statement">{statement.headline}</p>
+          {#if statement.balance}<p class="evidence">{statement.balance}</p>{/if}{/if}
+        {#if patternLine}<p class={statement ? "evidence" : "result-statement"}>{patternLine}</p>{/if}
+        {#if coverage && coverage.unscored > 0}
           <p class="context">{unscored ?? `비교할 수 없었던 시점 ${coverage.unscored.toLocaleString("ko-KR")}개`}</p>
         {/if}
+        {#if !analyzed.pattern.scored}<p class="context">{insights(analyzed).find(line=>line.includes("패턴을 비교하지"))}</p>{/if}
       </section>
     {:else}
       <p class="result-statement">{insights(analyzed).find(line=>line.includes("패턴을 비교하지")) ?? insights(analyzed)[0]}</p>

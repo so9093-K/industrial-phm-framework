@@ -233,6 +233,28 @@ export function insights(condition:Extract<Condition,{analyzed:true}>):string[]{
   return lines;
 }
 
+/** 3상 전력 화면의 결론: 전류가 얼마나 달라졌는지와, 그동안 세 상의 차이(불평형)가 비교 기간과 견줘 어땠는지.
+ * 평균 전류는 10% 넘게 달라졌을 때 오르내렸다고 말하고, 불평형은 백분율이라 1%p 넘게 달라졌을 때 달라졌다고 말한다. */
+export function conditionStatement(condition:Extract<Condition,{analyzed:true}>):{headline:string;balance:string|null}|null{
+  const {reference,target}=condition;
+  let current:string|null=null;
+  if(reference.currentMean!==null&&target.currentMean!==null){
+    const a=reference.currentMean,b=target.currentMean,pair=measured(a)+" → "+measured(b," A");
+    const change=a===0?(b>0?1:0):(b-a)/Math.abs(a);
+    current=change>=0.1?"평균 전류가 "+pair+"로 높아졌고":change<=-0.1?"평균 전류가 "+pair+"로 낮아졌고":"평균 전류는 비교 기간과 비슷하고("+pair+")";
+  }
+  const sides=[
+    {name:"전류",label:"전류 불평형(높은 쪽 5% 시작값)",a:reference.currentUnbalanceP95,b:target.currentUnbalanceP95},
+    {name:"전압",label:"전압 불평형(최고)",a:reference.voltageUnbalanceMax,b:target.voltageUnbalanceMax},
+  ].filter((side):side is {name:string;label:string;a:number;b:number}=>side.a!==null&&side.b!==null);
+  const moved=sides.filter(side=>Math.abs(side.b-side.a)>=1);
+  const balance=!sides.length?null:!moved.length?"세 상의 차이(불평형)는 비교 기간과 비슷합니다"
+    :moved.map(side=>"세 상의 "+side.name+" 차이(불평형)가 "+measured(side.a)+" → "+measured(side.b,"%")+(side.b>side.a?"로 커졌":"로 작아졌")).join("고, ")+"습니다";
+  if(!current&&!balance)return null;
+  const headline=(current&&balance?current+", "+balance:current?current.replace(/고$/,"습니다").replace(/하고\(/,"합니다("):balance)+".";
+  return {headline,balance:sides.length?sides.map(side=>side.label+" "+measured(side.a)+" → "+measured(side.b,"%")).join(" · "):null};
+}
+
 /** Times to look at first: the observations over the reference pattern, or else the largest values. */
 /** Times a few minutes apart that read the same are one stretch, said once with its end and count. */
 function mergeAdjacent(checks:{at:string;label:string;detail:string;metric:Metric}[]){

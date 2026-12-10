@@ -137,18 +137,22 @@ export function periodsBefore(span: Span): Periods | null {
 /** Where handed-over periods were picked; the target screen names it until they are edited. */
 export type PeriodOrigin = "signal" | "departure" | "previous" | "summary" | "observation";
 export const ORIGIN_TEXT: Record<PeriodOrigin, string> = {
-  observation: "관측에서 고정한 비교 기준을 기간 A로, 선택한 구간을 기간 B로 가져왔습니다.",
+  observation: "관측에서 고정한 비교 기준과 선택한 구간을 비교합니다.",
   signal: "신호 그래프의 선택 구간을 같은 길이의 직전 구간과 비교합니다.",
   previous: "변화 구간과 같은 길이의 직전 구간을 비교합니다.",
   departure: "비교 범위 이탈 구간을 비교 기간과 비교합니다.",
   summary: "비교 기간은 기록 처음 30%, 변화 구간은 모니터링 화면의 특이사항과 같은 기간입니다.",
 };
 export type PeriodNames = {a: string; b: string};
-/** 두 기간의 이름. 특이사항에서 넘어온 기간이면 중심 화면과 같은 이름을 쓰고, 직접 고친 기간은 A·B로 부른다. */
+/** 두 기간의 이름: 어디서 골랐는지를 이름이 말한다. 특이사항에서 넘어온 기간이면 중심 화면과 같은 이름을 쓴다.
+ * 'A·B'는 무엇과 무엇을 견주는지 말하지 않아, 직접 고친 기간도 비교 기간과 살펴볼 구간으로 부른다. */
 export function periodNames(origin: PeriodOrigin | null): PeriodNames {
   return origin === "summary" ? {a: "비교 기간", b: "변화 구간"}
     : origin === "previous" ? {a: "직전 구간", b: "변화 구간"}
-    : {a: "기간 A", b: "기간 B"};
+    : origin === "signal" ? {a: "직전 구간", b: "선택 구간"}
+    : origin === "observation" ? {a: "비교 기간", b: "선택 구간"}
+    : origin === "departure" ? {a: "비교 기간", b: "이탈 구간"}
+    : {a: "비교 기간", b: "살펴볼 구간"};
 }
 export function periodOrigin(search: string): PeriodOrigin | null {
   const raw = new URLSearchParams(search).get("compare_origin");

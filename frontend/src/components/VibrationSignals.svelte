@@ -5,9 +5,11 @@
   import {measure} from "../chart-axis";
   import ValueAxis from "./ValueAxis.svelte";
   import XAxis from "./XAxis.svelte";
-  import {acquisitionAt, elapsedText, measurementLabel, measurementScale} from "../time-axis";
+  import {acquisitionAt, acquisitionSpan, elapsedText, measurementLabel, measurementScale} from "../time-axis";
   import {loadAcquisitionOptions, type AcquisitionOptions} from "../acquisition-outlook";
-  import {readAcquisitionTrend, trendChart, vibrationTrendReadout, type AcquisitionTrend} from "../acquisition-trend";
+  import {readAcquisitionTrend, trendChart, trendStatement, vibrationTrendReadout, type AcquisitionTrend} from "../acquisition-trend";
+  import {readVibrationSummary} from "../summary-defaults";
+  import type {VibrationFindings} from "../vibration-findings";
   import {investigatedChange} from "../outlook-view";
   import StatusNotice from "./StatusNotice.svelte";
   import {measurementLinks} from "../measurement-links";
@@ -29,6 +31,19 @@
     untrack(()=>{if(chosen!==at)choose(at);});
   });
   let request: AbortController | null = null;
+  // 상태 요약이 찾은 변화: 이 특징의 변화 구간과 비교 기간(기록 처음 30%)을 그래프와 결론에 쓴다.
+  let findings: VibrationFindings | null = $state(null);
+  const statement = $derived.by(() => {
+    const current: AcquisitionTrend | null = trend, found: VibrationFindings | null = findings;
+    if (!current) return null;
+    const same = found && (!current.bindingId || !found.bindingId || found.bindingId === current.bindingId) ? found : null;
+    const own = same?.intervals.find((item) => item.feature === current.feature) ?? null;
+    // 요약이 없으면 같은 규칙(기록 처음 30%)으로 비교 기간을 정한다.
+    const first = current.points[0]?.ordinal, last = current.points.at(-1)?.ordinal;
+    const fallback = same?.intervals[0]?.baseline ?? (first !== undefined && last !== undefined
+      ? {from: first, to: first + Math.max(0, Math.floor((last - first + 1) * 0.3) - 1)} : null);
+    return trendStatement(current, own, fallback);
+  });
   const chart = $derived.by(() => { const current: AcquisitionTrend | null = trend; return current ? trendChart(current) : null; });
   const latest = $derived.by(() => { const current: AcquisitionTrend | null = trend; return current?.points.at(-1) ?? null; });
   const chosenPoint = $derived.by(() => {
@@ -70,6 +85,7 @@
   }
   onMount(() => {
     const pending = new AbortController();
+    void readVibrationSummary(assetId, pending.signal).then((value) => { if (!pending.signal.aborted) findings = value; });
     void loadAcquisitionOptions(assetId, pending.signal).then((value) => {
       if (pending.signal.aborted) return;
       if (!value || !value.features.length) { listState = "empty"; return; }
@@ -84,7 +100,9 @@
 
   exposeAnalysis(() => {
     if (trendState !== "ready" || !trend) return null;
-    return vibrationTrendReadout(trend, chosen, investigatedChange(location.search, "vibration", trend.feature));
+    const read = vibrationTrendReadout(trend, chosen, investigatedChange(location.search, "vibration", trend.feature));
+    return read && statement ? {"결론": statement.headline, "비교 기간 값": measure(statement.reference, trend.unit)
+      + " (" + acquisitionSpan(statement.baseline.from, statement.baseline.to, trend.periodSeconds) + ")", ...read} : read;
   });
 </script>
 
@@ -112,6 +130,12 @@
     {:else if trendState === "failed" || !trend}
       <StatusNotice kind="uncertain" message="선택한 특징의 기록을 불러오지 못했습니다. 다른 특징을 선택하거나 다시 열어 주세요." />
     {:else}
+      {#if statement}<p class="result-statement">{statement.headline}</p>
+        <dl class="trend-numbers" aria-label="비교 기간 값과 마지막 측정">
+          <div><dt>비교 기간 값 · {acquisitionSpan(statement.baseline.from, statement.baseline.to, trend.periodSeconds)}</dt><dd>{measure(statement.reference, trend.unit)}</dd></div>
+          <span aria-hidden="true">→</span>
+          <div><dt>마지막 측정 · {acquisitionAt(trend.points.at(-1)!.ordinal, trend.periodSeconds)}</dt><dd class="after">{measure(statement.latest, trend.unit)}</dd></div>
+        </dl>{/if}
       <h3 class="series-title">{trend.label}</h3>
       {#if chart}
         {@const period = trend.periodSeconds}
@@ -123,6 +147,11 @@
           <svg viewBox={"0 0 " + chart.width + " " + chart.height} preserveAspectRatio="none" role="img"
             aria-label={trend.label + " · " + chart.first + "번째부터 " + chart.last + "번째 측정까지"}>
             {#each chart.ticks as tick (tick.value)}<line x1="0" x2={chart.width} y1={tick.y} y2={tick.y} class="grid" />{/each}
+            {#if statement?.window}{@const from = chart.x(Math.max(chart.first, statement.window.from))}{@const to = chart.x(Math.min(chart.last, statement.window.to))}
+              <rect x={from} y="0" width={Math.max(2, to - from)} height={chart.height} class="window" />{/if}
+            {#if statement?.usual}{@const top = chart.y(statement.usual.high)}{@const bottom = chart.y(statement.usual.low)}
+              <rect x="0" y={top} width={chart.width} height={Math.max(1, bottom - top)} class="usual" />{/if}
+            {#if statement}<line x1="0" x2={chart.width} y1={chart.y(statement.reference)} y2={chart.y(statement.reference)} class="reference" />{/if}
             <path d={chart.line} class="line" />
             {#each chart.marks as mark (mark.ordinal)}
               <circle cx={mark.x} cy={mark.y} r="3" class="point">
@@ -134,7 +163,9 @@
             <path d={"M0 0 V" + chart.height + " H" + chart.width} class="axis" />
             <rect x="0" y="0" width={chart.width} height={chart.height} class="hit" onclick={pick} role="presentation" />
           </svg>
-          {#snippet footer()}<XAxis lo={chart.first} hi={chart.last} scale={measurementScale(period)} note={axisNote} />{/snippet}
+          {#snippet footer()}<XAxis lo={chart.first} hi={chart.last} scale={measurementScale(period)} note={axisNote} />
+            {#if statement}<p class="chart-key">{#if statement.usual}<span><i class="key usual"></i>비교 범위</span>{/if}<span><i class="key reference"></i>비교 기간 값</span>{#if statement.window}<span><i class="key window"></i>변화 구간 {acquisitionSpan(statement.window.from, statement.window.to, period)}</span>{/if}</p>{/if}
+          {/snippet}
           </ValueAxis>
         </figure>
         <label class="scrub">측정 고르기
@@ -181,6 +212,16 @@
   .point { fill: var(--color-action); }
   .axis-note { color: var(--color-ink-muted); font-size: var(--font-small); margin: 0; }
   .grid{stroke:var(--color-border);stroke-width:1;opacity:.7;vector-effect:non-scaling-stroke}
+  /* 상태 요약 그래프와 같은 표시: 회색 띠는 비교 범위, 점선은 비교 기간 값, 노란 띠는 변화 구간. */
+  .window{fill:#f4e3a6;fill-opacity:.45}.usual{fill:var(--color-ink-muted);fill-opacity:.12}
+  .reference{stroke:var(--color-ink-muted);stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+  .chart-key{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-4);margin:var(--space-2) 0 0;font-size:var(--font-small);color:var(--color-ink-muted)}
+  .chart-key span{display:inline-flex;align-items:center;gap:6px}.key{display:inline-block;width:14px;height:10px}
+  .key.usual{background:color-mix(in srgb,var(--color-ink-muted) 18%,transparent)}.key.window{background:#f4e3a6}
+  .key.reference{height:0;border-top:2px dashed var(--color-ink-muted)}
+  .trend-numbers{display:flex;align-items:end;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin:0 0 var(--space-4)}
+  .trend-numbers dt{font-size:var(--font-small);color:var(--color-ink-muted)}.trend-numbers dd{margin:0;font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .trend-numbers dd.after{color:var(--color-action)}.trend-numbers>span{color:var(--color-ink-muted);padding-bottom:.3em}
   .hit { fill: transparent; cursor: crosshair; }
   .cursor { stroke: var(--color-focus); stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
   .dot { stroke: var(--color-focus); stroke-width: 10; stroke-linecap: round; vector-effect: non-scaling-stroke; }

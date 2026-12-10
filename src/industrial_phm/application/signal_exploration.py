@@ -444,7 +444,9 @@ def history_relation(
             "pair_count": group.pair_count,
             "pearson": group.pearson,
             "spearman": group.spearman,
-            "sampled": False,
+            "sampled": len(group.points) < group.pair_count,
+            "x_median": group.x_median,
+            "y_median": group.y_median,
             "points": [[_time(at), x, y] for at, x, y in group.points],
             "by_x": [
                 {
