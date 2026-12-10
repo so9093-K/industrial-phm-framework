@@ -19,7 +19,7 @@
 </script>
 
 <fieldset>
-  <legend>기간 {name.toUpperCase()} · {label}</legend>
+  <legend>{name === "a" ? "비교 기준" : "살펴볼 구간"} · {label}</legend>
   <label>시작 <input type="number" min={value(first)} max={value(last)} step={interval === null ? 1 : interval / unit}
     value={value(span.from)} oninput={e => edit("from", e.currentTarget.value)} /></label>
   <label>끝 <input type="number" min={value(first)} max={value(last)} step={interval === null ? 1 : interval / unit}

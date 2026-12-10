@@ -103,6 +103,6 @@ test("two periods carry the names of the screen they came from, and A·B once ed
   // 특이사항에서 넘어온 두 기간은 모니터링·조사 화면과 같은 이름이다. 기간을 고치면 출처가 없어져 A·B로 부른다.
   assert.deepEqual(periodNames("summary"), {a: "비교 기간", b: "변화 구간"});
   assert.deepEqual(periodNames("previous"), {a: "직전 구간", b: "변화 구간"});
-  assert.deepEqual(periodNames(null), {a: "기간 A", b: "기간 B"});
-  assert.deepEqual(periodNames("signal"), {a: "기간 A", b: "기간 B"});
+  assert.deepEqual(periodNames(null), {a: "비교 기간", b: "살펴볼 구간"});
+  assert.deepEqual(periodNames("signal"), {a: "직전 구간", b: "선택 구간"});
 });

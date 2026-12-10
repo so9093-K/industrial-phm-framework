@@ -14,7 +14,7 @@
   import CautionNote from "./CautionNote.svelte";
   import {strength} from "../relation";
   import AnalysisMessage from "./AnalysisMessage.svelte";
-  import {formulaLink,middle,relationMessage} from "../analysis-messages";
+  import {formulaLink,middle,otherSensors,relationFinding,relationMessage} from "../analysis-messages";
   import {featureCompareHref,measurementLinks} from "../measurement-links";
   import {loadFeatureSource,preferredFeature,type FeatureSource} from "../acquisition-profile";
   import {defaultSpans,validateSpans,type Spans} from "../spectrum";
@@ -58,7 +58,7 @@
   let y=$state(params.get("acq_relation_y")??"");
   const linked=$derived.by(()=>{const current:FeatureSource|null=source;return current&&chosen?measurementLinks(assetId,chosen.point.ordinal,{first:current.first,last:current.last,feature:x}):[];});
   let fromSummary=$state(false);
-  // 특이사항에서 넘어온 기간이면 다른 화면과 같은 '초기'·'특이사항 구간', 직접 고치면 '기간 A'·'기간 B'.
+  // 특이사항에서 넘어온 기간이면 다른 화면과 같은 비교 기간·변화 구간, 직접 고치면 비교 기간·살펴볼 구간.
   const handed=handedSpans(location.search);
   const names=$derived(periodNames(fromSummary||isHanded(spans,handed)?"summary":null));
   let sourceAbort:AbortController|null=null;
@@ -173,6 +173,17 @@
     return relationMessage(read.x,read.y,side(ga),side(gb),crest,[read.x,read.y].map(id=>({
       label:featureLabel(id)+" 두 기간 비교",href:featureCompareHref(assetId,id,read.spans)})),null,names,{x:featureLabel(read.x),y:featureLabel(read.y)});
   });
+  // 두 기간의 특징 중앙값이 어디로 옮겨 갔는지가 결론이다. 모든 짝이 그래프 자료에 있을 때만 계산한다.
+  const finding = $derived.by(() => {
+    const read:AcquisitionRelation|null = relation;
+    const ga = read?.groups.find(group=>group.period==="a"), gb = read?.groups.find(group=>group.period==="b");
+    if(!read||!ga||!gb||ga.points.length!==ga.pairs||gb.points.length!==gb.pairs)return null;
+    const level = (group:typeof ga, axis:"x"|"y") => middle(group.points.map(point=>point[axis]));
+    const ax = level(ga,"x"), ay = level(ga,"y"), bx = level(gb,"x"), by = level(gb,"y");
+    if(ax===null||ay===null||bx===null||by===null)return null;
+    return relationFinding({x:featureLabel(read.x),y:featureLabel(read.y)},{x:read.xUnit??null,y:read.yUnit??null},
+      {a:{x:ax,y:ay},b:{x:bx,y:by}},null,names,otherSensors(read.x,read.y));
+  });
   onMount(()=>{void load();return()=>{sourceAbort?.abort();relationAbort?.abort();};});
 
   exposeAnalysis(() => {
@@ -184,7 +195,9 @@
       ...Object.fromEntries(relation.groups.map((group) => [
         names[group.period], `${group.pairs}쌍 · 상관계수 ${group.pearson?.toFixed(2) ?? "계산 안 됨"}`,
       ])),
-      ...(message ? {"관계 요약": message.headline} : {}),
+      ...(finding ? {"결론": finding.headline} : {}),
+      ...(finding?.meaning ? {"뜻": finding.meaning} : {}),
+      ...(message ? {[finding ? "두 값의 관계" : "결론"]: message.headline} : {}),
       ...(chosen ? {"선택한 측정": `${place(chosen.point.ordinal)} · ${measure(chosen.point.x, relation.xUnit)} · ${measure(chosen.point.y, relation.yUnit)}`} : {}),
     };
   });
@@ -240,7 +253,9 @@
     {:else if resultState==="unavailable"}
       <StatusNotice kind="uncertain" title="선택한 측정에 분석된 특징이 없습니다" message={error}/>
     {:else if relation}
-      {#if message}<p class="relationship-summary">{message.headline}</p>{/if}
+      {#if finding}<p class="result-statement">{finding.headline}</p>{/if}
+      {#if finding?.meaning}<p class="meaning">{finding.meaning}</p>{/if}
+      {#if message}<p class={finding?"relationship-summary":"result-statement"}>{message.headline}</p>{/if}
       <div class="relation-workspace"><div class="pair">
       {#if axes}<RelationPlot bounds={axes} timeScale={measurementScale(period)}
         groups={relation.groups.map(group=>({period:group.period,label:names[group.period],points:group.points.map(point=>({x:point.x,y:point.y,at:point.ordinal,label:place(point.ordinal)}))}))}
@@ -273,7 +288,7 @@
             <summary>같은 측정의 특징 짝 표 ({group.points.length}개 표시)</summary>
             <div class="table-scroll"><table>
               <caption>측정별 특징 짝 (일부만 표시될 수 있음)</caption>
-              <thead><tr><th scope="col">측정</th><th scope="col">{x}</th><th scope="col">{y}</th></tr></thead>
+              <thead><tr><th scope="col">측정</th><th scope="col">{featureLabel(x)}</th><th scope="col">{featureLabel(y)}</th></tr></thead>
               <tbody>
                 {#each group.points.slice(0,100) as point(point.ordinal)}
                   <tr><td>{place(point.ordinal)}</td><td>{num(point.x)}</td><td>{num(point.y)}</td></tr>
@@ -309,7 +324,8 @@
   .conditions{padding:var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-control)}
   .context{color:var(--color-ink-muted);overflow-wrap:anywhere}
   .controls{display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);margin-block:var(--space-3)}
-  .pair{min-width:0}.relationship-summary{font-size:var(--font-small);color:var(--color-ink-muted);margin:0 0 16px;line-height:1.5}.period-statistics,.interpretation{margin-top:16px}
+  .pair{min-width:0}.relationship-summary{color:var(--color-ink-muted);margin:0 0 16px;line-height:1.5;word-break:keep-all}.result-statement{margin-top:0}
+  .meaning{margin:0 0 var(--space-2);padding-left:var(--space-3);border-left:3px solid var(--color-focus);word-break:keep-all;overflow-wrap:anywhere}.period-statistics,.interpretation{margin-top:16px}
   label{display:grid;gap:var(--space-2);font-weight:650}
   select{min-width:0;width:100%;padding:0 var(--space-3);border:1px solid var(--color-border);
     color:var(--color-ink);background:var(--color-surface);border-radius:var(--radius-control)}
@@ -323,7 +339,7 @@
 
   .relation-workspace{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:var(--space-5);align-items:start}
   .relation-inspector{display:grid;gap:var(--space-4);border-left:1px solid var(--color-border);padding-left:var(--space-4);min-width:0}
-  .relation-inspector header{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2)}.relation-inspector header span,.relation-inspector dt{font-size:var(--font-small);color:var(--color-ink-muted)}
+  .relation-inspector header{display:grid;gap:2px}.relation-inspector header h3{margin:0;font-size:var(--font-body);word-break:keep-all}.relation-inspector header span,.relation-inspector dt{font-size:var(--font-small);color:var(--color-ink-muted)}
   .relation-inspector dl{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);margin:0}.relation-inspector dd{margin:4px 0 0;font-size:var(--font-result);font-weight:700}
   .relation-inspector nav{display:grid;gap:var(--space-3);font-size:var(--font-small)}
   @media(max-width:1100px){.relation-workspace{grid-template-columns:minmax(0,1fr)}.relation-inspector{border-left:0;border-top:1px solid var(--color-border);padding:var(--space-3) 0 0}.relation-inspector dl{grid-template-columns:repeat(2,minmax(0,1fr))}}

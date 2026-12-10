@@ -2,6 +2,7 @@ import {currentPlayback, scopedUrl} from "./record-playback.ts";
 /** One stored vibration feature per acquisition (GET /api/v1/acquisition/trend); nothing is fitted. */
 import {measure, yTicks, type Tick} from "./chart-axis.ts";
 import {acquisitionAt, acquisitionSpan} from "./time-axis.ts";
+import {rise, subject, topic, versusStart} from "./change-story.ts";
 
 export type AcquisitionTrend = {
   assetId: string; sourceId: string; bindingId?: string | null; feature: string; label: string; unit: string | null;
@@ -43,6 +44,32 @@ export async function readAcquisitionTrend(assetId: string, feature: string, sig
     throw new Error("진동 특징 기록을 불러오지 못했습니다.");
   }
   return parseAcquisitionTrend(await response.json() as unknown, assetId, feature);
+}
+
+/** 실측 진동 화면의 결론: 이 특징이 언제부터 어느 쪽으로 움직였는지와, 마지막 측정이 비교 기간 값과 견줘
+ * 얼마인지. 비교 기간은 상태 요약과 같은 기록 처음 30%이고, 변화 구간은 요약이 찾은 이 특징의 변화다. */
+export type TrendStatement = {headline: string; reference: number; latest: number;
+  baseline: {from: number; to: number}; usual: {low: number; high: number} | null; window: {from: number; to: number} | null};
+export function trendStatement(trend: AcquisitionTrend, change: {from: number; to: number; direction: "up" | "down";
+  baseline: {from: number; to: number}; reference: number | null; usual: {low: number; high: number}} | null,
+  baseline: {from: number; to: number} | null): TrendStatement | null {
+  const last = trend.points.at(-1);
+  const span = change?.baseline ?? baseline;
+  if (!last || !span) return null;
+  const inside = trend.points.filter(point => point.ordinal >= span.from && point.ordinal <= span.to).map(point => point.value).sort((a, b) => a - b);
+  const middle = inside.length ? (inside.length % 2 ? inside[inside.length >> 1] : (inside[inside.length / 2 - 1] + inside[inside.length / 2]) / 2) : null;
+  const reference = change?.reference ?? middle;
+  if (reference === null) return null;
+  const versus = versusStart(last.value, reference, trend.unit);
+  const said = versus ? (versus.endsWith("높음") || versus.endsWith("낮음") ? versus.slice(0, -1) + "습니다"
+    : versus.endsWith("같음") ? versus.slice(0, -1) + "습니다" : versus + "입니다") : null;
+  const when = acquisitionAt(change?.from ?? last.ordinal, trend.periodSeconds);
+  const headline = change && change.from > (span.to)
+    ? subject(trend.label) + " " + when + "부터 " + rise(trend.label, change.direction === "up").replace(/습니다$/, "고")
+      + ", 마지막 측정 " + topic(measure(last.value, trend.unit)) + " " + (said ?? "비교 기간 값과 같습니다")
+    : topic(trend.label) + " 마지막 측정에서 " + (said ?? "비교 기간 값과 같습니다");
+  return {headline: headline.replace(/\.?$/, "."), reference, latest: last.value, baseline: span,
+    usual: change?.usual ?? null, window: change ? {from: change.from, to: change.to} : null};
 }
 
 export function vibrationTrendReadout(trend: AcquisitionTrend, selected: number | null,
@@ -89,7 +116,9 @@ export function vibrationTrendReadout(trend: AcquisitionTrend, selected: number 
 }
 
 export type TrendChart = {width: number; height: number; low: number; high: number; first: number; last: number;
-  line: string; ticks: Tick[]; marks: {ordinal: number; value: number; x: number; y: number}[]};
+  line: string; ticks: Tick[]; marks: {ordinal: number; value: number; x: number; y: number}[];
+  /** 측정 번호와 값을 그래프 좌표로: 비교 범위·변화 구간을 같은 축에 겹쳐 그린다. */
+  x: (ordinal: number) => number; y: (value: number) => number};
 /** The stored values on the acquisition axis. */
 export function trendChart(trend: AcquisitionTrend): TrendChart | null {
   const points = trend.points;
@@ -102,7 +131,7 @@ export function trendChart(trend: AcquisitionTrend): TrendChart | null {
   const first = points[0].ordinal, last = points[points.length - 1].ordinal;
   const x = (at: number) => ((at - first) / Math.max(1, last - first)) * width;
   const y = (value: number) => bottom - ((value - lo) / (hi - lo)) * (bottom - top);
-  return {width, height, low, high, first, last, ticks: yTicks(lo, hi, top, bottom),
+  return {width, height, low, high, first, last, ticks: yTicks(lo, hi, top, bottom), x, y,
     marks: points.map(point => ({...point, x: x(point.ordinal), y: y(point.value)})),
     line: points.map((point, i) => (i ? "L" : "M") + x(point.ordinal).toFixed(1) + " " + y(point.value).toFixed(1)).join(" ")};
 }

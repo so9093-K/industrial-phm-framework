@@ -278,3 +278,5 @@ class MeasurementPairGroup:
     spearman: float | None
     points: tuple[tuple[datetime, float, float], ...]
     by_x: tuple[PairedXRange, ...] = ()
+    x_median: float | None = None
+    y_median: float | None = None

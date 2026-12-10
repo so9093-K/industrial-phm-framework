@@ -139,7 +139,7 @@
   }
   onMount(()=>{void loadSource();return()=>{listAbort?.abort();profileAbort?.abort();};});
   const label=(value:number|null)=>num(value);
-  // 모니터링에서 같은 변화로 열었으면 중심 화면과 같은 이름을 쓴다. 기간을 직접 고치면 A·B로 돌아간다.
+  // 모니터링에서 같은 변화로 열었으면 중심 화면과 같은 이름을 쓴다. 기간을 직접 고치면 비교 기간·살펴볼 구간이다.
   const names=$derived(periodNames(fromSummary?"summary":null));
   // 기간 A 값의 90% 범위(5~95%): 시간 추이에 띠로 그리고, 그 밖의 B 측정 수를 한 줄로 쓴다.
   const usual=$derived.by(()=>{
@@ -198,7 +198,7 @@
       actionLabel="데이터 연결 확인하기" actionHref={systemUrl("connections")} />
   {:else if source && spans}
     <div class="analysis-workspace"><header class="analysis-result-head"><div><h3>{source.features.find(item=>item.id===selected)?.label??selected}</h3><p>{names.a} {acquisitionSpan(spans.a.from,spans.a.to,period)} · {names.b} {acquisitionSpan(spans.b.from,spans.b.to,period)}</p></div><AnalysisControls title="비교 대상·기간">{#snippet children(close)}{#if source && spans}
-    <p class="purpose">진동 측정에서 뽑은 특징값(예: RMS)을 두 기간 A·B로 나누어 비교합니다. 측정 간격이 있으면 경과 시간으로 표시합니다.</p>
+    <p class="purpose">진동 측정에서 뽑은 특징값(예: RMS)을 두 기간으로 나누어 비교합니다. 측정 간격이 있으면 경과 시간으로 표시합니다.</p>
     <p class="context">데이터 출처 <strong>{readableSourceId(source.sourceId)}</strong>
       · {place(source.first)} ~ {place(source.last)} · {source.count}회</p>
     <label for="acquisition-feature">진동 특징

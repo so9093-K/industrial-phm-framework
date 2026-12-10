@@ -20,6 +20,9 @@ KILO = frozenset({"W", "var", "VA", "Wh"})
 CriterionKind = Literal["rated", "review"]
 # 교체 검토 기준을 이미 넘었거나 최근 속도로 다음 이만큼의 측정 안에 넘으면 교체를 권장한다.
 REPLACE_WITHIN_MEASUREMENTS = 10
+# 정격 전류를 이 시간 안에 넘을 것으로 읽히면 다음 정기 점검을 기다리지 않고
+# 부하를 점검하도록 판단을 붙인다.
+CHECK_LOAD_WITHIN_SECONDS = 7 * 86_400
 # 기준마다 넘으면 무엇이 될 수 있는지, 남은 여유와 카드에서 부르는 짧은 이름.
 _CRITERIA: dict[str, dict[str, str]] = {
     "rated": {
@@ -27,12 +30,18 @@ _CRITERIA: dict[str, dict[str, str]] = {
         "card": "정격",
         "consequence": "과부하가 될 수 있습니다",
         "rising": "이대로 오르면 ",
+        # 정격을 넘는 전류는 부하가 늘어난 결과다: 그 까닭을 확인하고,
+        # 넘어 이어지면 정지를 검토한다.
+        "before": "정격을 넘기 전에 전류가 늘어난 까닭(부하 증가) 확인",
+        "already": "전류가 늘어난 까닭(부하 증가)을 확인하고 운전 절차에 따라 정지 여부 검토",
     },
     "review": {
         "short": "기준",
         "card": "교체 검토 기준",
         "consequence": "설비 손상으로 이어질 수 있습니다",
         "rising": "이대로 커지면 ",
+        "before": "기준을 넘기 전에 교체 준비",
+        "already": "교체 준비",
     },
 }
 
@@ -315,7 +324,8 @@ def judgement(
 
     Returns:
         The criterion's ``name``, the ``last`` value and its ``share`` of the criterion, the
-        ``margin`` left, the ``reading``, a ``verdict`` ('교체 권장' or None), the ``sentence``
+        ``margin`` left, the ``reading``, a ``verdict`` ('교체 권장', '부하 점검 권장' or None),
+        the ``sentence``
         the summary leads with, the monitor card's ``status`` and ``brief``, the ``values``
         handed to the AI with the first ``question`` to ask; None when the criterion is not
         reached within the forecast.
@@ -333,9 +343,10 @@ def judgement(
     )
     share = _half_up(100 * last / value)
     already = told["state"] == "already"
+    soon = REPLACE_WITHIN_MEASUREMENTS if kind == "review" else CHECK_LOAD_WITHIN_SECONDS
     verdict = (
-        "교체 권장"
-        if kind == "review" and (already or told["offset"] <= REPLACE_WITHIN_MEASUREMENTS)
+        ("교체 권장" if kind == "review" else "부하 점검 권장")
+        if already or told["offset"] <= soon
         else None
     )
     margin = None if already else measure(value - last, unit, 2)
@@ -363,14 +374,16 @@ def judgement(
     values: dict[str, str] = {}
     if verdict:
         # 판단만 주면 모델이 까닭을 지어냈다('기준에 도달하여 교체를 권장합니다', 실제로는 89%).
+        # '(아직 기준 아래지만 …)'로 주었더니 모델이 첫 줄을 '아직 교체할 시점은 아니지만'으로
+        # 시작해 판단과 반대로 말했다(4번 중 4번). 판단의 까닭만 준다.
         values["판단"] = (
-            f"{verdict} (이미 기준을 넘음)"
+            f"{verdict} (이미 {said['short']}을 넘음)"
             if already
-            else f"{verdict} (아직 기준 아래지만 지금 속도면 {told['when']} 넘음)"
+            else f"{verdict} (지금 속도면 {told['when']} {said['short']}을 넘음)"
         )
         # 판단이 권하는 일을 함께 준다. 없으면 분석 탭마다 할 일을 따로 지어내
-        # '지속적으로 모니터링', '상태 점검'처럼 교체 권장보다 약한 일로 끝났다.
-        values["권하는 일"] = "교체 준비" if already else "기준을 넘기 전에 교체 준비"
+        # '지속적으로 모니터링', '상태 점검'처럼 판단보다 약한 일로 끝났다.
+        values["권하는 일"] = said["already" if already else "before"]
     values["견준 기준"] = name
     # 기준이 어디서 왔는지와 지금 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
     plate = outlook.get("nameplate") or {}

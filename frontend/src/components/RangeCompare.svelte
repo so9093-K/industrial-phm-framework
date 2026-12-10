@@ -3,15 +3,16 @@
   import XAxis from "./XAxis.svelte";
   import {measure, niceTicks, significant} from "../chart-axis";
   import {newValues, type Histogram} from "../comparison";
+  import {periodNames} from "../signal-selection";
 
   /** Period A and B on one value axis. Above, how each period's values spread over the same equal
    * bins, as a share of its own measurements, so two groups of values show where a median would
    * sit between them. Below, the 5–95% range as a line, the middle half (25–75%) as a box and the
    * median as a mark. Counts and quantiles are the stored ones; nothing is estimated here.
-   * names: 모니터링에서 열면 '초기'·'변화 구간', 직접 고른 기간이면 '기간 A'·'기간 B'. */
+   * names: 모니터링에서 열면 비교 기간·변화 구간, 직접 고른 기간이면 비교 기간·살펴볼 구간. */
   type Props = {a: number[] | null; b: number[] | null; histogram?: Histogram | null; unit: string | null; label: string;
     names?: {a: string; b: string}; compact?: boolean; distributionOnly?: boolean; plotHeight?: number};
-  let {a, b, histogram = null, unit, label, names = {a: "기간 A", b: "기간 B"}, compact = false, distributionOnly = false, plotHeight}: Props = $props();
+  let {a, b, histogram = null, unit, label, names = periodNames(null), compact = false, distributionOnly = false, plotHeight}: Props = $props();
   const referenceId = $props.id();
   const rows = $derived([{name: names.a, q: a, kind: "a"}, {name: names.b, q: b, kind: "b"}]
     .filter((row): row is {name: string; q: number[]; kind: string} => row.q !== null && row.q.length === 5));

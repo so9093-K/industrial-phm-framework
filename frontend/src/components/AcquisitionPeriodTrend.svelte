@@ -5,6 +5,7 @@
   import type {Spans} from "../spectrum";
   import {acquisitionAt,measurementLabel,measurementScale,elapsedText} from "../time-axis";
   import {measure,yTicks} from "../chart-axis";
+  import {periodNames} from "../signal-selection";
   import {periodOnset} from "../analysis-messages";
   import StatusNotice from "./StatusNotice.svelte";
   import ValueAxis from "./ValueAxis.svelte";
@@ -12,7 +13,7 @@
 
   /** 두 기간의 측정별 값. 기간마다 음영과 이름표, 기간 A 값의 90% 범위(5~95%)를 가로 띠로 그리고,
    * B에서 처음 그 범위를 벗어난 측정을 표시한다. '범위 밖 n회'라는 숫자가 그래프에서 그대로 보이게 한다. */
-  let {source,feature,spans,names={a:"기간 A",b:"기간 B"},usual=null,onLoaded}:{source:FeatureSource;feature:string;spans:Spans;
+  let {source,feature,spans,names=periodNames(null),usual=null,onLoaded}:{source:FeatureSource;feature:string;spans:Spans;
     names?:{a:string;b:string};usual?:{low:number;high:number}|null;
     /** 읽은 측정별 값: 비교 화면이 마지막 측정을 결과 문장에 쓴다. */
     onLoaded?:(trend:AcquisitionTrend)=>void}=$props();

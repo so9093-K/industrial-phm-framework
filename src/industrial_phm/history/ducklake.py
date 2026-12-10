@@ -2627,11 +2627,12 @@ class DuckLakeAssetHistory:
                     FROM profile_pairs
                 ), correlations AS (
                     SELECT {groups}, count(*) AS pairs, corr(x, y) AS pearson,
-                        corr(rx, ry) AS spearman
+                        corr(rx, ry) AS spearman, median(x) AS x_median, median(y) AS y_median
                     FROM ranked GROUP BY ALL
                 )
                 SELECT x.period, x.source_id, x.point_key, x.x_meaning, y.y_meaning,
-                    x.x_usable, y.y_usable, coalesce(c.pairs, 0), c.pearson, c.spearman
+                    x.x_usable, y.y_usable, coalesce(c.pairs, 0), c.pearson, c.spearman,
+                    c.x_median, c.y_median
                 FROM x_counts x
                 JOIN y_counts y USING (period, source_id, point_key)
                 LEFT JOIN correlations c USING ({groups})
@@ -2711,6 +2712,8 @@ class DuckLakeAssetHistory:
                 spearman=_finite(row[9]),
                 points=tuple(points.get(tuple(row[:5]), [])),
                 by_x=tuple(by_x.get(tuple(row[:5]), [])),
+                x_median=_finite(row[10]),
+                y_median=_finite(row[11]),
             )
             for row in stats
         )

@@ -65,6 +65,9 @@ def generate_change_answer(
             " 쓴다. 요약의 판단은 마지막 한 줄로만 잇는다."
         )
     consequence = facts.get("변화가 이어질 경우")
+    judged = isinstance(facts.get("화면의 판단"), dict) and "판단" in facts["화면의 판단"]
+    # 정격 전류를 향해 오를 때는 '계속 운전할 수 있는지'를 첫 줄에 판단과 함께 쓴다(아래).
+    running = bool(consequence) and "조치 검토" in consequence
     if consequence:
         first = (
             "'화면의 판단'부터 답하고 이어서 '변화가 이어질 경우'에 나온 "
@@ -96,10 +99,22 @@ def generate_change_answer(
             " 기준을 넘는 때를 작업을 끝내야 하는 기한으로 바꾸지 않는다."
             " '화면의 판단'이라는 이름은 답에 쓰지 않는다."
         )
-    if consequence and "조치 검토" in consequence:
+        if judged and not running:
+            # 위 규칙이 판단을 '화면의 판단'이라 부르니 답이 '화면의 판단으로는'으로 시작했다.
+            # 계속 운전을 묻는 쪽에 같이 주면 첫 줄이 '계속 운전할 수 없으며'로 바뀌어 뺀다.
+            guidance += " 이렇게 판단으로 답할 때는 첫 문장을 '판단'에 적힌 판단 이름으로 시작한다."
+    if running:
+        # 화면에 판단(부하 점검 권장)이 있는데 '조치 검토'를 할 일로 주었더니 답이 화면과 다른
+        # 말('조치 검토가 필요합니다')로 판단을 대신했다. 판단이 있으면 그 이름과 권하는 일을 쓴다.
         guidance += (
             " 정지나 계속 운전을 물으면 첫 줄에서 지금 계속 운전할 수 있는지를"
-            " 기준과 견주어 답하고, '조치 검토'를 할 일로 쓴다."
+            " 기준과 견주어 답하고, "
+            + (
+                "같은 줄에 화면의 판단에 적힌 판단 이름을 그대로 쓴다. 할 일은 화면의 판단이"
+                " 권하는 일로 쓴다."
+                if judged
+                else "'조치 검토'를 할 일로 쓴다."
+            )
         )
     if "설비 정보" in facts:
         guidance += (

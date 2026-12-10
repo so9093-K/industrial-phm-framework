@@ -7,15 +7,13 @@
   import {readSourceNames, sourceLabel} from "../operations-status";
   import {readSignalNames,signalName,type SignalNames} from "../history";
   import {defaultPeriods,readSources,validatePeriods,NoHistoryError,type Periods,type SourceHistory} from "../comparison";
-  import {readRelation,RelationUnavailable,type PairedGroup,type Relation} from "../relation";
+  import {atSameX,inReadingUnits,readRelation,RelationUnavailable,sameXRanges,type PairedGroup,type Relation} from "../relation";
   import RelationPlot from "./RelationPlot.svelte";
   import AnalysisMessage from "./AnalysisMessage.svelte";
-  import {relationMessage,sameXText,relationValue,relationRange} from "../analysis-messages";
+  import {relationFinding,relationMessage,relationValue,relationRange,type RelationLevels} from "../analysis-messages";
   import {measure} from "../chart-axis";
-  import {subject, topic} from "../change-story";
   import {ORIGIN_TEXT,focusFrom,focusParams,momentWindow,periodOrigin,windowParams,type PeriodOrigin,periodNames} from "../signal-selection";
   import StatusNotice from "./StatusNotice.svelte";
-  import {movedAtSameX,sameXRanges} from "../relation";
   import {assetTabUrl} from "../routes";
   import {readSummary,relationPair} from "../summary-defaults";
   import {relationCompanion} from "../record-findings";
@@ -36,14 +34,20 @@
   let periods:Periods|null=$state(null);
   // Periods handed over from a span picked on the signal chart; said on screen until edited.
   let handedOver:PeriodOrigin|null=$state(periodOrigin(location.search));
-  // 넘어온 기간이면 다른 화면과 같은 이름('초기'·'특이사항 구간' 등), 직접 고치면 '기간 A'·'기간 B'.
-  // 요약이 고른 기간(기록 처음 30%와 변화 구간)을 그대로 열었으면 요약과 같은 이름으로 부른다. 기간을 고치면 A·B다.
+  // 넘어온 기간이면 넘어온 곳의 이름(비교 기간·변화 구간, 직전 구간·선택 구간 등), 직접 고치면 비교 기간·살펴볼 구간.
+  // 요약이 고른 기간(기록 처음 30%와 변화 구간)을 그대로 열었으면 요약과 같은 이름으로 부른다.
   let fromSummary=$state(false);
   const spanNames=$derived(periodNames(handedOver??(fromSummary?"summary":null)));
   // Why the screen opened on its pair when the summary chose it; said until anything is edited.
   let summaryNote=$state("");
   // 요약의 대표 변화가 판단된 부하. 결론 문장을 같은 수준에서 말해 요약과 숫자가 어긋나지 않게 한다.
   let summaryBand:{low:number;high:number|null}|null=$state(null);
+  // 전력처럼 k 단위로 바꿔 읽는 가로축이면, 요약의 부하 범위도 같은 단위로 나눠 견준다.
+  let xFactor=$state(1);
+  const band=$derived.by(()=>{
+    const known:{low:number;high:number|null}|null=summaryBand;
+    return known?{low:known.low/xFactor,high:known.high===null?null:known.high/xFactor}:null;
+  });
   // Each source, point and meaning shows both periods side by side on one shared axis range.
   type Pair={key:string;source:string;point:string|null;xMeaning?:string|null;yMeaning?:string|null;a:PairedGroup|null;b:PairedGroup|null};
   const pairs=$derived.by(():Pair[]=>{
@@ -80,8 +84,25 @@
   let relationAbort:AbortController|null=null;
   const periodText=(n:"a"|"b")=>periods?asTime(periods[n].from)+" ~ "+asTime(periods[n].to):"";
   const concisePeriod=(n:"a"|"b")=>periods?spanText(Date.parse(periods[n].from),Date.parse(periods[n].to)):"";
-  // A registered name already carries its unit; otherwise the unit comes with the measurements.
-  const axisName=(id:string,unit:string|null)=>signalName(names,id)+(unit&&!names.get(id)?.unit?" ("+unit+")":"");
+  // 문장에는 단위 없는 이름을, 축에는 읽는 단위(kW 등)를 붙인 이름을 쓴다. 등록된 단위(W)를 그대로 붙이면 값과 어긋난다.
+  const plainName=(id:string)=>names.get(id)?.label??id;
+  const axisName=(id:string,unit:string|null)=>plainName(id)+(unit?" ("+unit+")":"");
+  /** 두 기간의 중앙값이 모두 있을 때만 결론을 중앙값 이동으로 말한다. */
+  function levelsOf(pair:Pair):RelationLevels|null{
+    const {a,b}=pair;
+    return a&&b&&a.xMedian!==null&&a.yMedian!==null&&b.xMedian!==null&&b.yMedian!==null
+      ?{a:{x:a.xMedian,y:a.yMedian},b:{x:b.xMedian,y:b.yMedian}}:null;
+  }
+  /** 화면 결론과 AI가 읽는 결론을 한곳에서 만든다. */
+  function read(pair:Pair){
+    const xUnit=pair.a?.xUnit??pair.b?.xUnit??null,yUnit=pair.a?.yUnit??pair.b?.yUnit??null;
+    const same=atSameX(sameXRanges(pair.a,pair.b),band);
+    const levels=levelsOf(pair);
+    const side=(group:PairedGroup|null)=>({pearson:group?.pearson??null,spearman:group?.spearman??null,pairs:group?.pairCount??0});
+    const message=relation?relationMessage(relation.x,relation.y,side(pair.a),side(pair.b),null,[],null,spanNames,{x:plainName(relation.x),y:plainName(relation.y)}):null;
+    const found=levels?relationFinding({x:plainName(x),y:plainName(y)},{x:xUnit,y:yUnit},levels,same,spanNames):null;
+    return {xUnit,yUnit,same,found,message};
+  }
   function initialPeriods(fallback:Periods):Periods{
     const args=new URLSearchParams(location.search);
     const decode=(key:string)=>{
@@ -171,7 +192,8 @@
       validatePeriods(frozen);
       const response=await readRelation(assetId,x,y,frozen,req.signal,observationSnapshot(new URLSearchParams(location.search),assetId));
       if(req.signal.aborted)return;
-      relation=response;resultState=pairs.length?"ready":"empty";
+      const readable=inReadingUnits(response);
+      relation=readable.relation;xFactor=readable.xFactor;resultState=pairs.length?"ready":"empty";
       remember();
     }catch(cause:unknown){
       if(req.signal.aborted)return;
@@ -184,23 +206,23 @@
   exposeAnalysis(() => {
     const pair = pairs.find((item) => item.key === chosen?.key) ?? pairs[0];
     if (resultState !== "ready" || !pair || !periods) return null;
-    const xUnit = pair.a?.xUnit ?? pair.b?.xUnit ?? null, yUnit = pair.a?.yUnit ?? pair.b?.yUnit ?? null;
-    const xName = signalName(names, x), yName = signalName(names, y);
-    const moved = movedAtSameX(sameXRanges(pair.a, pair.b), summaryBand);
+    const {xUnit, yUnit, same, found, message} = read(pair);
+    const xName = plainName(x), yName = plainName(y);
     const point = chosen ? pair[chosen.period]?.points[chosen.index] : null;
     const stats = (group: PairedGroup | null) => group ? `${group.pairCount}쌍 · 상관계수 ${group.pearson?.toFixed(2) ?? "계산 안 됨"}` : "측정 짝 없음";
-    const side = (group: PairedGroup | null) => ({pearson: group?.pearson ?? null, spearman: group?.spearman ?? null, pairs: group?.pairCount ?? 0});
+    const shown = same.shown;
     // 화면 제목과 같은 문장: AI가 '이 화면의 결과'를 이 문장으로 말한다.
-    const told = relation ? relationMessage(relation.x, relation.y, side(pair.a), side(pair.b), null, [], null, spanNames,
-      {x: signalName(names, relation.x), y: signalName(names, relation.y)}) : null;
     return {
-      ...(told ? {"결론": told.headline} : {}),
+      ...(found ? {"결론": found.headline} : message ? {"결론": message.headline} : {}),
       "조회 범위": spanNames.a + " " + concisePeriod("a") + " · " + spanNames.b + " " + concisePeriod("b"),
       "비교 신호": xName + " × " + yName,
       "비교한 기록": sourceLabel(sourceNames, pair.source, pairs.map((item) => item.source)) + (pair.point ? " · " + pair.point : ""),
       [spanNames.a]: periodText("a") + " · " + stats(pair.a),
       [spanNames.b]: periodText("b") + " · " + stats(pair.b),
-      "같은 범위에서 비교": moved ? sameXText(moved, {name:xName, unit:xUnit}, {name:yName, unit:yUnit}, spanNames) : "같은 범위의 중앙값 차이가 표시되지 않음",
+      ...(found?.sameX ? {"같은 범위에서 비교": found.sameX + " " + found.evidence
+        + (shown ? ` 측정이 가장 많은 ${xName} ${measure(shown.low, null)}~${measure(shown.high, xUnit)}에서 ${yName} 중앙값 ${spanNames.a} ${measure(shown.a.median, yUnit)} · ${spanNames.b} ${measure(shown.b.median, yUnit)}.` : "")} : {}),
+      ...(found?.meaning ? {"뜻": found.meaning} : {}),
+      ...(found && message ? {"두 값의 관계": message.headline} : {}),
       ...(point ? {"선택한 측정": `${asTime(point.at)} · ${axisName(x,xUnit)} ${relationValue(point.x)} · ${axisName(y,yUnit)} ${relationValue(point.y)}`} : {}),
     };
   });
@@ -224,7 +246,7 @@
     <div class="periods">
       {#each ["a","b"] as name(name)}
         {@const n=name as "a"|"b"}
-        <fieldset><legend>기간 {n.toUpperCase()} (KST)</legend>
+        <fieldset><legend>{n==="a"?"비교 기준":"살펴볼 구간"} (KST)</legend>
           <label>시작 <input type="datetime-local" value={localTime(periods[n].from)}
             onchange={e=>editPeriod(n,"from",e.currentTarget.value)}/></label>
           <label>끝 <input type="datetime-local" value={localTime(periods[n].to)}
@@ -277,39 +299,26 @@
     {:else if relation}
       {#each pairs as pair(pair.key)}
         {@const axes=bounds(pair)}
-        {@const side=(group:PairedGroup|null)=>({pearson:group?.pearson??null,spearman:group?.spearman??null,pairs:group?.pairCount??0})}
         {@const ranges=sameXRanges(pair.a,pair.b)}
-        {@const common=ranges.reduce<typeof ranges[number] | null>((best, range) =>
-          !best || Math.min(range.a.pairs, range.b.pairs) > Math.min(best.a.pairs, best.b.pairs) ? range : best, null)}
-        {@const xUnit=pair.a?.xUnit??pair.b?.xUnit??null}
-        {@const yUnit=pair.a?.yUnit??pair.b?.yUnit??null}
-        {@const moved=movedAtSameX(ranges,summaryBand)}
-        {@const matched=moved?.shown??common}
-        {@const conditionName=signalName(names,x)==="전류평균"?"평균 전류":signalName(names,x)}
-        {@const sameX=moved?sameXText(moved,{name:signalName(names,x),unit:xUnit},{name:signalName(names,y),unit:yUnit},spanNames):null}
-        {@const message=relation?relationMessage(relation.x,relation.y,side(pair.a),side(pair.b),null,[],
-          null,spanNames,{x:signalName(names,relation.x),y:signalName(names,relation.y)}):null}
-        {@const explained=sameX&&moved?{...(message??{meaning:null,next:[]}),headline:sameX,
-          certainty:"이 범위에서 비교한 측정 수는 "+spanNames.a+" "+moved.shown.a.pairs+"개 · "+spanNames.b+" "+moved.shown.b.pairs+"개입니다."}:message}
+        {@const {xUnit,yUnit,same,found,message}=read(pair)}
+        {@const matched=same.shown}
         <section class="group">
           {#if pairs.length>1}<p class="record-label">{sourceLabel(sourceNames,pair.source,pairs.map(each=>each.source))}{#if pair.point}{" · "+pair.point}{/if}</p>{/if}
-          {#if explained}
-            {#if message}<p class="relationship-summary">{message.headline}</p>{/if}
-            {#if matched}
-              {@const delta=matched.b.median-matched.a.median}
-              {@const kilo=!!yUnit&&["W","var","VA","Wh"].includes(yUnit)&&Math.abs(matched.a.median)>=1000}
-              {@const share=matched.a.median?Math.abs(delta/matched.a.median)*100:null}
+          {#if found||message}
+            <p class="result-statement">{found?.headline??message?.headline}</p>
+            {#if found?.sameX}
               <div class="same-range-result">
                 <div>
-                  <p class="context">{#if moved}{subject(conditionName)} 비슷한 측정끼리 비교했을 때, {topic(signalName(names,y))} 약 {kilo?measure(Math.abs(delta)/1000,"k"+yUnit,3):measure(Math.abs(delta),yUnit,3)}{share!==null?"("+(share<1?share.toFixed(1):Math.round(share))+"%)":""} {delta<0?"낮아졌습니다":"높아졌습니다"}.{:else}{signalName(names,y)} · {subject(conditionName)} 비슷한 측정끼리 비교{/if}</p>
-                  <p class="context">비교에 사용한 {conditionName} 범위 {measure(matched.low,null)}~{measure(matched.high,xUnit)} · 오른쪽 값은 각 기간의 중앙값</p>
+                  <p class="same-line">{found.sameX}</p>
+                  <p class="context">{found.evidence}{matched?" 오른쪽은 "+plainName(x)+" "+measure(matched.low,null)+"~"+measure(matched.high,xUnit)+" 측정의 "+plainName(y)+" 중앙값입니다.":""}</p>
                 </div>
-                <dl class="matched-values">
-                  <div><dt>{spanNames.a} · {matched.a.pairs}개</dt><dd>{measure(matched.a.median,yUnit,4)}</dd></div>
-                  <div><dt>{spanNames.b} · {matched.b.pairs}개</dt><dd>{measure(matched.b.median,yUnit,4)}</dd></div>
-                </dl>
+                {#if matched}<dl class="matched-values">
+                  <div><dt>{spanNames.a} · {matched.a.pairs}개</dt><dd>{measure(matched.a.median,yUnit)}</dd></div>
+                  <div><dt>{spanNames.b} · {matched.b.pairs}개</dt><dd>{measure(matched.b.median,yUnit)}</dd></div>
+                </dl>{/if}
               </div>
             {/if}
+            {#if found?.meaning}<p class="meaning">{found.meaning}</p>{/if}
           {:else}<StatusNotice kind="uncertain" title="관계를 해석할 측정값이 부족합니다"
             message="값의 변동이나 같은 시각의 측정 짝이 부족해 계산할 수 없습니다." />{/if}
           {#if axes}<RelationPlot bounds={axes}
@@ -322,9 +331,9 @@
             {#if point}
               <div class="chosen" aria-live="polite">
                 <p><strong>선택한 점 · {spanNames[chosen.period]} · {asTime(point.at)}</strong></p>
-                <p>{signalName(names,x)} {relationValue(point.x)}{shown?.xUnit?" "+shown.xUnit:""} · {signalName(names,y)} {relationValue(point.y)}{shown?.yUnit?" "+shown.yUnit:""}</p>
-                <p class="links"><a href={around(point.at,x,chosen.period,pair)}>{signalName(names,x)} 신호에서 이 시각 보기 →</a>
-                  <a href={around(point.at,y,chosen.period,pair)}>{signalName(names,y)} 신호에서 이 시각 보기 →</a></p>
+                <p>{plainName(x)} {relationValue(point.x)}{shown?.xUnit?" "+shown.xUnit:""} · {plainName(y)} {relationValue(point.y)}{shown?.yUnit?" "+shown.yUnit:""}</p>
+                <p class="links"><a href={around(point.at,x,chosen.period,pair)}>{plainName(x)} 신호에서 이 시각 보기 →</a>
+                  <a href={around(point.at,y,chosen.period,pair)}>{plainName(y)} 신호에서 이 시각 보기 →</a></p>
               </div>
             {/if}
           {/if}
@@ -332,17 +341,16 @@
             {#each [pair.a,pair.b] as group,i(i)}{#if group}<dl><div><dt>{spanNames[group.period]}</dt><dd>{group.pairCount.toLocaleString("ko-KR")}개 측정</dd></div>
               <div><dt>상관계수</dt><dd>{group.pearson===null?"계산 안 됨":group.pearson.toFixed(2)}</dd></div></dl>
               {#if group.sampled}<p class="context">그래프에는 {spanNames[group.period]}의 측정 일부를 표시합니다.</p>{/if}{/if}{/each}
-            {#if explained}<AnalysisMessage message={explained} showHeadline={false}
+            {#if message}<AnalysisMessage {message} showHeadline={!!found}
               boundary="두 값이 함께 변했다는 사실만으로 원인을 정하지 않습니다." />{/if}
           </details>
           {#if ranges.length}
             {@const unit=(value:string,of:string|null)=>value+(of?" "+of:"")}
             <details class="same-x">
-              <summary>같은 {signalName(names,x)}에서 {signalName(names,y)} 비교</summary>
-              <p class="context">{sameX}</p>
+              <summary>같은 {plainName(x)}에서 {plainName(y)} 비교</summary>
               <div class="table-scroll"><table>
-                <caption>두 기간이 함께 지난 {signalName(names,x)} 범위를 같은 폭으로 나눠, 양쪽에 짝이 20개 이상인 범위만 견줍니다. 모든 짝으로 계산합니다.</caption>
-                <thead><tr><th scope="col">{signalName(names,x)} 범위</th><th scope="col">{spanNames.a} 중앙값 (가운데 절반)</th><th scope="col">{spanNames.b} 중앙값</th><th scope="col">짝 수</th></tr></thead>
+                <caption>두 기간이 함께 지난 {plainName(x)} 범위를 같은 폭으로 나눠, 양쪽에 짝이 20개 이상인 범위만 견줍니다. 모든 짝으로 계산합니다.</caption>
+                <thead><tr><th scope="col">{plainName(x)} 범위</th><th scope="col">{spanNames.a} 중앙값 (가운데 절반)</th><th scope="col">{spanNames.b} 중앙값</th><th scope="col">짝 수</th></tr></thead>
                 <tbody>{#each ranges as range (range.a.bin)}
                   <tr class:moved={range.b.median<range.a.q1||range.b.median>range.a.q3}>
                     <td>{unit(relationRange(range.low,range.high),xUnit)}</td>
@@ -360,7 +368,7 @@
                 <summary>{spanNames[group.period]} 측정값 표 ({group.points.length}개)</summary>
                 <div class="table-scroll"><table>
                   <caption>각 행은 같은 출처·측정 위치·시각에 저장된 실제 측정 짝입니다</caption>
-                  <thead><tr><th scope="col">시각 (KST)</th><th scope="col">{signalName(names,x)}</th><th scope="col">{signalName(names,y)}</th></tr></thead>
+                  <thead><tr><th scope="col">시각 (KST)</th><th scope="col">{plainName(x)}</th><th scope="col">{plainName(y)}</th></tr></thead>
                   <tbody>{#each group.points.slice(0,100) as item,i (i)}
                     <tr><td>{asTime(item.at)}</td><td>{relationValue(item.x)}</td><td>{relationValue(item.y)}</td></tr>
                   {/each}</tbody>
@@ -392,7 +400,9 @@
   dl{display:flex;flex-wrap:wrap;gap:var(--space-4)}dt{color:var(--color-ink-muted);font-size:var(--font-small)}dd{margin:0;font-weight:700}
   .table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid var(--color-border);padding:var(--space-2)}
   caption{text-align:left;color:var(--color-ink-muted);font-size:var(--font-small)}
-  .relationship-summary{font-size:var(--font-section);font-weight:700;margin:0 0 4px;line-height:1.35;text-wrap:pretty}
+  .group>.result-statement{margin-top:0}
+  .same-line{margin:0 0 2px;font-weight:650;word-break:keep-all;overflow-wrap:anywhere}
+  .meaning{margin:0 0 var(--space-3);padding-left:var(--space-3);border-left:3px solid var(--color-focus);word-break:keep-all;overflow-wrap:anywhere}
   .same-range-result{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-2) var(--space-6);margin-bottom:var(--space-3)}
   .same-range-result .context{margin:0;font-size:var(--font-small)}
   .matched-values{margin:0;gap:var(--space-4);font-variant-numeric:tabular-nums}
