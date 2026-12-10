@@ -9,7 +9,7 @@
   import DecisionPanel from "./DecisionPanel.svelte";
   import ChangeInvestigation from "./ChangeInvestigation.svelte";
   import ChangeLoadComparison from "./ChangeLoadComparison.svelte";
-  import type {LoadComparison} from "../change-investigation";
+  import {rememberJudgement, type LoadComparison} from "../change-investigation";
   import OperationLevels from "./OperationLevels.svelte";
   import AssetTimeline from "./AssetTimeline.svelte";
   import {episodes, type Span, type TimelineLane, type TimelinePoint} from "../asset-timeline";
@@ -458,6 +458,11 @@
         "돌아온 때": (operation ? dayText(to, true) : clockText(to)) + "부터"}, question: "지금도 문제가 있나요?"};
     }
     return null;
+  });
+  // 분석 탭의 AI도 사람이 여기서 본 판단으로 답하게, 특이사항마다 남긴다.
+  $effect(() => {
+    const shown = evidenceFocus, key = shown?.kind === "vibration" ? shown.change.reviewKey : shown?.item.reviewKey;
+    if (key) rememberJudgement(assetId, key, scope, judgement);
   });
   const measurementMap = $derived.by((): {kind: "bearing" | "compressor"; signal: string} | null => {
     const chosen = evidenceFocus;

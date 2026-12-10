@@ -22,7 +22,6 @@ from industrial_phm.runtime.operations_web_change_context import (
     OPENS,
     VIEWS,
     analysis_descriptions,
-    asset_label,
     change_analyses,
     measurement_time,
     mentioned_analysis,
@@ -369,37 +368,48 @@ def prepare_web_explanation(
         elif not text.isdigit():
             raise ValueError("invalid pointed place")
         context["at"] = text
-    screen: dict[str, Any]
     view = payload.get("view")
     snapshot = payload.get("view_snapshot")
     judgement = payload.get("judgement")
+    values: dict[str, str] = {}
+    name = ""
     if view is not None:
-        if view not in VIEWS or not isinstance(snapshot, str) or judgement is not None:
+        if view not in VIEWS or not isinstance(snapshot, str):
             raise ValueError("invalid analysis view")
         values = _shown_values(snapshot)
         name = VIEWS[str(view)]
+    elif snapshot is not None:
+        raise ValueError("analysis view is required for results")
+    # 분석 탭에서 물어도 같은 특이사항이다: 요약과 같은 맥락(특이사항·이어질 경우·
+    # 함께 달라진 신호·화면의 판단)을 준다. 탭의 결과만 주었더니 '다른 신호는 그대로'라고
+    # 지어내고, 탭마다 할 일이 달랐다.
+    screen: dict[str, Any] = screen_view(workspace, context)
+    if judgement is not None:
+        # 사용자가 보고 있는 판단(기준·남은 여유·넘는 때·교체 권장): 특이사항 바로 뒤에 둔다.
+        shown = _shown_values(str(judgement))
+        screen = {
+            key: value
+            for part in (
+                {k: v for k, v in screen.items() if k != "특이사항" and k in _BEFORE_CARD},
+                {"특이사항": screen["특이사항"], "화면의 판단": shown},
+                {k: v for k, v in screen.items() if k != "특이사항" and k not in _BEFORE_CARD},
+            )
+            for key, value in part.items()
+        }
+    if view is not None:
+        # 지금 보고 있는 분석 화면의 결과와, 같은 변화를 요약에서 본 것을 나눠 준다.
+        # 한 층에 펼쳤더니 '이 화면의 결과'를 물어도 요약의 수치로 답했다.
         context["active_analysis"] = name
         context["answer_view"] = name
         if shown_scope := values.get("조회 범위"):
             context["analysis_scope"] = shown_scope
         context.pop("compare_load", None)
-        screen = {"설비": asset_label(workspace, asset), f"지금 보고 있는 {name} 화면": values}
+        screen = {
+            "설비": screen["설비"],
+            f"지금 보고 있는 {name} 화면": values,
+            "같은 특이사항의 요약": {k: v for k, v in screen.items() if k != "설비"},
+        }
     else:
-        if snapshot is not None:
-            raise ValueError("analysis view is required for results")
-        screen = screen_view(workspace, context)
-        if judgement is not None:
-            # 사용자가 보고 있는 판단(기준·남은 여유·넘는 때·교체 권장): 특이사항 바로 뒤에 둔다.
-            shown = _shown_values(str(judgement))
-            screen = {
-                key: value
-                for part in (
-                    {k: v for k, v in screen.items() if k != "특이사항" and k in _BEFORE_CARD},
-                    {"특이사항": screen["특이사항"], "화면의 판단": shown},
-                    {k: v for k, v in screen.items() if k != "특이사항" and k not in _BEFORE_CARD},
-                )
-                for key, value in part.items()
-            }
         context["answer_view"] = "변화 조사"
         if history_change:
             # The overview reads the selected change and other points of the same stored record.

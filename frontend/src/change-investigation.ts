@@ -85,9 +85,33 @@ function compactReadout(readout:AnalysisReadout):string {
   }
   return JSON.stringify(bounded);
 }
-/** judgement: 요약·모니터링이 보여 준 판단. 분석 화면(view)에서 물을 때는 그 화면의 결과(readout)를 보낸다. */
+// 요약이 보여 준 판단을 특이사항마다 기억한다. 분석 탭에는 그 판단을 다시 셀 자료(기록 전체 추이)가 없어,
+// 따로 세면 요약과 다른 판단이 될 수 있다. 새로 고쳐도 남게 이 탭의 세션에 둔다.
+const SHOWN_JUDGEMENT="shown-judgement";
+const judgementName=(asset:string,key:string,scope:PlaybackScope|null)=>JSON.stringify([SHOWN_JUDGEMENT,asset,key,scope]);
+/** 요약이 지금 보여 주는 판단(없으면 null)을 그 특이사항의 판단으로 남긴다. */
+export function rememberJudgement(asset:string,key:string,scope:PlaybackScope|null,judgement:ScreenJudgement|null):void{
+  try{
+    if(judgement)sessionStorage.setItem(judgementName(asset,key,scope),JSON.stringify(judgement));
+    else sessionStorage.removeItem(judgementName(asset,key,scope));
+  }catch{/* 저장할 수 없는 브라우저에서는 분석 탭의 AI가 판단 없이 답한다. */}
+}
+/** 그 특이사항에 대해 요약이 보여 준 판단. */
+export function shownJudgement(asset:string,key:string,scope:PlaybackScope|null):ScreenJudgement|null{
+  try{
+    const raw:unknown=JSON.parse(sessionStorage.getItem(judgementName(asset,key,scope))??"null");
+    if(raw===null||typeof raw!=="object")return null;
+    const {values,question}=raw as {values?:unknown;question?:unknown};
+    if(typeof question!=="string"||values===null||typeof values!=="object"||Array.isArray(values))return null;
+    const entries=Object.entries(values);
+    return entries.every(([,value])=>typeof value==="string")?{values:Object.fromEntries(entries) as Record<string,string>,question}:null;
+  }catch{return null;}
+}
+/** judgement: 요약·모니터링이 보여 준 판단. 넘기지 않으면(분석 탭) 요약이 보여 준 판단을 함께 보낸다.
+ * 분석 화면(view)에서 물을 때는 그 화면의 결과(readout)도 보낸다. */
 export async function askChange(asset:string,key:string,conversation:string,question:string,parent:string|null,signal:AbortSignal,scope:PlaybackScope|null=null,compareLoad=false,pointed:Pointed|null=null,view:string|null=null,readout:AnalysisReadout|null=null,judgement:ScreenJudgement|null=null):Promise<void> {
   const at=pointed?(pointed.axis==="time"?new Date(pointed.at).toISOString():String(Math.round(pointed.at))):null;
-  const reply=await postWrite("/api/v1/phm/explanations/request",{asset_id:asset,change_id:key,conversation_id:conversation,question,...scopeParams(scope),...(parent?{parent_id:parent}:{}),...(compareLoad?{analysis:"same_load"}:{}),...(at?{at}:{}),...(view?{view}:{}),...(view&&readout?{view_snapshot:compactReadout(readout)}:{}),...(!view&&judgement?{judgement:compactReadout(judgement.values)}:{})},signal);
+  const shown=judgement??shownJudgement(asset,key,scope);
+  const reply=await postWrite("/api/v1/phm/explanations/request",{asset_id:asset,change_id:key,conversation_id:conversation,question,...scopeParams(scope),...(parent?{parent_id:parent}:{}),...(compareLoad?{analysis:"same_load"}:{}),...(at?{at}:{}),...(view&&readout?{view,view_snapshot:compactReadout(readout)}:{}),...(shown?{judgement:compactReadout(shown.values)}:{})},signal);
   if(typeof reply.explanation_id!=="string"||reply.status!=="pending"||reply.change_id!==key)throw new Error("질문 접수 결과를 확인하지 못했습니다. 다시 불러오세요.");
 }

@@ -179,6 +179,10 @@
     if (loadState !== "ready" || !analyzed) return null;
     const signal = METRICS[metric];
     return {
+      // 화면 제목과 같은 문장: AI가 '이 화면의 결과'를 이 문장으로 말한다.
+      ...(analyzed.pattern.scored && coverage ? {"결론": coverage.different
+        ? "세 상의 전류·전압 패턴이 비교 기간과 달랐던 때가 있었습니다."
+        : "세 상의 전류·전압 패턴은 비교 기간과 같은 범위에 있었습니다."} : {}),
       "조회 범위": "분석 " + dateTimeRange(analyzed.targetStart, analyzed.targetEnd, "minute")
         + " · 비교 기간 " + dateTimeRange(analyzed.referenceStart, analyzed.referenceEnd, "minute"),
       ...(analyzed.pattern.scored ? {"3상 비교": coverageRows.map(row=>row.label+" "+row.count+"개").join(" · ")} : {}),
