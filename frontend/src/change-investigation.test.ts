@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {askChange,newChangeConversation,readChangeDiscussion,startersFor} from "./change-investigation.ts";
+import {askChange,newChangeConversation,readChangeDiscussion,rememberJudgement,startersFor} from "./change-investigation.ts";
 import {parseRecordFindings} from "./record-findings.ts";
 import {changeAnalyses} from "./change-evidence.ts";
 
@@ -47,15 +47,21 @@ test("a question is just what the person asked, and a follow-up names the answer
     await askChange("bearing",key,conversation,"왜 그래?","x",signal);
     assert.deepEqual(sent[0],{asset_id:"bearing",change_id:key,conversation_id:conversation,question:"문제 있어?"});
     assert.deepEqual(sent[1],{asset_id:"bearing",change_id:key,conversation_id:conversation,question:"왜 그래?",parent_id:"x"});
-    // 요약·모니터링에서 물으면 화면이 보여 준 판단을 함께 보낸다. 분석 화면에서는 그 화면의 결과만 보낸다.
+    // 요약·모니터링에서 물으면 화면이 보여 준 판단을 함께 보낸다.
     const judgement={values:{"판단":"교체 권장","남은 여유":"0.88 g"},question:"지금 교체해야 하나요?"};
     await askChange("bearing",key,conversation,"교체해야 해?",null,signal,null,false,null,null,null,judgement);
     assert.deepEqual(JSON.parse(String(sent[2].judgement)),judgement.values);
-    await askChange("bearing",key,conversation,"이 화면은?",null,signal,null,false,null,"compare",{"중앙값":"1.1 → 2.3 g"},judgement);
-    assert.equal(sent[3].judgement,undefined);
+    // 분석 탭은 판단을 받지 않는다: 요약이 보여 주며 남긴 판단을 그 화면의 결과와 함께 보낸다.
+    const kept=new Map<string,string>();
+    Object.assign(globalThis,{sessionStorage:{getItem:(name:string)=>kept.get(name)??null,
+      setItem:(name:string,value:string)=>void kept.set(name,value),removeItem:(name:string)=>void kept.delete(name)}});
+    rememberJudgement("bearing",key,null,judgement);
+    await askChange("bearing",key,conversation,"이 화면은?",null,signal,null,false,null,"compare",{"중앙값":"1.1 → 2.3 g"});
+    assert.equal(sent[3].view,"compare");
+    assert.deepEqual(JSON.parse(String(sent[3].judgement)),judgement.values);
     assert.deepEqual(startersFor(judgement),["지금 교체해야 하나요?","함께 달라진 신호를 알려 주세요.","우선 점검 대상을 알려 주세요."]);
     assert.equal(startersFor(null)[0],"이 변화가 계속되면 어떤 문제가 생길 수 있나요?");
-  }finally{globalThis.fetch=original;}
+  }finally{globalThis.fetch=original;Reflect.deleteProperty(globalThis,"sessionStorage");}
 });
 
 test("a bearing answer leads to the comparison of the change it talked about, not a model verdict",async()=>{

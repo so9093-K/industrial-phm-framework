@@ -33,7 +33,15 @@
   const incoming=untrack(()=>carried);
   const conversation=incoming??newChangeConversation();
   let restoring=$state(incoming!==null);
-  const ready=$derived(!restoring&&(!view||readout!==null));
+  // 분석 화면이 결과를 내놓으면 그 결과와 함께 묻는다. 결과가 끝내 없는 화면(모델이 없거나 읽지 못함)에서
+  // 질문이 '화면 결과를 읽는 중'에 멈추지 않게, 20초가 지나면 특이사항만으로 묻는다.
+  let readoutLate=$state(false);
+  $effect(()=>{
+    if(!view||readout!==null){readoutLate=false;return;}
+    const timer=setTimeout(()=>{readoutLate=true;},20_000);
+    return()=>clearTimeout(timer);
+  });
+  const ready=$derived(!restoring&&(!view||readout!==null||readoutLate));
   const reviewKey=$derived(change.reviewKey!);
   // AI가 답과 함께 여는 분석 화면(분석 이름 → 이 변화의 신호·기간으로 연 링크).
   const analyses=$derived(changeAnalyses(assetId,focus));

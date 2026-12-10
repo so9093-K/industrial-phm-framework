@@ -19,6 +19,22 @@ _KST = ZoneInfo("Asia/Seoul")
 _TRACE_SEGMENTS = 5
 _PHASES = ("R상", "S상", "T상")
 _WEEKDAYS = "월화수목금토일"
+# 공개 XJTU-SY 베어링 기록의 출처(화면의 publicSourceInfo와 같은 규칙).
+_XJTU_SOURCE = re.compile(r"xjtu-sy-replay(?:-[0-9a-f]{64})?")
+# 베어링의 높은 주파수 대역이 진동과 함께 커질 때 그 까닭: 이 기록에서 나온 사실이
+# 아니라 읽는 데 필요한 일반적인 베어링 특성이다. 주파수 화면의 자막과 같은 글이어야
+# AI와 화면이 같은 말을 한다.
+_BEARING_CAUSE = (
+    "베어링 표면에 손상이 생기면 회전할 때마다 충격이 생기고, 그 충격이 {band} Hz 같은 "
+    "높은 주파수 대역을 울립니다. 손상이 넓어질수록 충격이 커져 이 대역도 커집니다. "
+    "(일반적인 베어링 특성)"
+)
+
+
+def _hz(value: float) -> str:
+    """A frequency as the screen writes it: four significant digits with a thousands comma."""
+    shown = float(f"{value:.4g}")
+    return f"{shown:,.0f}" if shown.is_integer() else f"{shown:,}"
 
 
 def selected_change(
@@ -530,9 +546,17 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
     if halves := change.get("halves"):
         first, second = (f"{half['change']:+.3g}" for half in halves)
         card["변화 구간 앞 절반 → 뒤 절반에 움직인 양"] = f"{first} → {second} {unit or ''}".strip()
+    # 원인을 좁히는 근거: 함께 달라진 신호와 그대로인 신호(전압은 그대로, 전력은 늘었다 등)를
+    # 나눠 준다. 나누지 않았더니 그대로인 신호를 찾지 못한 모델이 '다른 신호는 그대로'라고 지어냈다.
     related = [
         f"{row['label']} {_pair(row['reference'], row['current'], row['unit'])}"
         for row in change.get("related", [])
+        if row.get("state") != "within"
+    ]
+    steady = [
+        f"{row['label']} {_pair(row['reference'], row['current'], row['unit'])}"
+        for row in change.get("related", [])
+        if row.get("state") == "within"
     ]
     phases: dict[str, tuple[Any, Any]] = {}
     if (
@@ -558,6 +582,7 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
     levels = _level_story(operation, start, end) if history and operation else None
     usual = (operation.get("usual_stops") if history and operation else None) or None
     consequence = _current_consequence(record, change) if history and ongoing else {}
+    spectrum = {} if history else _vibration_spectrum(workspace, context)
     recent: dict[str, str] = {}
     if not history:
         from industrial_phm.runtime.operations_web_forecast import recent_feature_values
@@ -651,7 +676,10 @@ def screen_view(workspace: OperationsWorkspace, context: dict[str, Any]) -> dict
         **({"부하별 측정 비율 (비교 기간 → 변화 구간)": levels} if levels else {}),
         # 정지가 늘 있던 때인지: '0 A'를 물으면 평소 멈추는 시간으로 답한다.
         **({"평소 멈추는 시간": usual["text"]} if usual else {}),
-        **({"같은 기간 다른 신호": related} if related else {}),
+        **({"함께 달라진 신호 (비교 기간 → 변화 구간)": related} if related else {}),
+        **({"그대로인 신호 (비교 기간 → 변화 구간)": steady} if steady else {}),
+        # 진동이 어느 주파수에서 커졌는지와 그 뜻: 요약 화면도 보이는 주파수 결과다.
+        **({"주파수 (비교 기간 → 변화 구간)": spectrum} if spectrum else {}),
         **(_against_nameplate(record) if history else {}),
         **review,
         "기록의 마지막 측정값": {row["label"]: latest(row) for row in chart if row["trace"]},
@@ -825,18 +853,30 @@ def _vibration_spectrum(workspace: OperationsWorkspace, context: dict[str, Any])
     except ValueError, LookupError, OSError:
         return {}
     out: dict[str, str] = {}
+    own = context["vibration_change"]["feature"].split(".")[1]
+    bearing = _XJTU_SOURCE.fullmatch(binding.source_id) is not None
+    cause = ""
     for channel in spectrum["channels"]:
         bands = channel["band_shares"]
         if not bands:
             continue
         band = max(bands, key=lambda item: abs(item["b"] - item["a"]))
+        named = f"{_hz(band['from_hz'])}\N{EN DASH}{_hz(band['to_hz'])}"
         # 크기는 RMS의 '초기의 약 N배' 하나로 말한다. 전체 에너지 배율(RMS의 제곱)을 더하면
         # 같은 변화에 배수가 둘이 되어, 주파수 화면처럼 어디서 커졌는지만 넘긴다.
-        out[channel["label"]] = (
-            f"{band['from_hz']:,.0f}~{band['to_hz']:,.0f} Hz 비중 "
-            f"{band['a'] * 100:.3g}% → {band['b'] * 100:.3g}%"
-        )
-    return out
+        out[channel["label"]] = f"{named} Hz 비중 {band['a'] * 100:.3g}% → {band['b'] * 100:.3g}%"
+        ratio = channel.get("power_ratio")
+        if (
+            bearing
+            and channel["channel"] == own
+            and band["b"] > band["a"]
+            and band["from_hz"] >= 500
+            and ratio is not None
+            and math.sqrt(ratio) >= 1.5
+        ):
+            # 주파수 화면의 자막과 같은 조건·같은 글이다(AcquisitionSpectrum.svelte의 causeText).
+            cause = _BEARING_CAUSE.format(band=named)
+    return out | ({"이 대역이 커지는 까닭": cause} if cause else {})
 
 
 def view_facts(

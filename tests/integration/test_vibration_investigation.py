@@ -134,7 +134,9 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     assert next(iter(chart)) == chosen["label"] and chart[chosen["label"]][-1][0] == 30
     # 지금도 오르는지는 최근 10회 측정의 움직임으로 읽는다. 배수는 지금 값에만 붙인다: 같은 기간의
     # 대표값에도 붙였더니 한 축이 '3.4배'와 '4.3배'로 두 번 불렸다.
-    assert not any("배" in line for line in screen.get("같은 기간 다른 신호", []))
+    assert not any(
+        "배" in line for line in screen.get("함께 달라진 신호 (비교 기간 → 변화 구간)", [])
+    )
     recent = screen["최근 10회 측정 동안"]
     assert set(recent) == set(chart)
     own = recent[chosen["label"]]
@@ -262,7 +264,10 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
                 "view_snapshot": json.dumps(values, ensure_ascii=False),
             },
         )
-        assert asked["screen"] == {"설비": "bearing-a", f"지금 보고 있는 {name} 화면": values}
+        # 분석 탭에서 물어도 요약과 같은 특이사항 맥락을 받는다.
+        # 지금 보고 있는 화면의 결과가 맨 앞에 온다.
+        assert list(asked["screen"])[:3] == ["설비", f"지금 보고 있는 {name} 화면", "특이사항"]
+        assert asked["screen"][f"지금 보고 있는 {name} 화면"] == values
         assert asked["_change"]["answer_view"] == name
         assert asked["_change"]["analysis_scope"] == "7~20번째 측정"
         assert f"open_{view}" not in asked["_change"]["analyses"]
@@ -282,17 +287,24 @@ def test_one_vibration_change_is_explained_reviewed_and_reopened(
     )
     assert list(asked["screen"])[:3] == ["설비", "특이사항", "화면의 판단"]
     assert asked["screen"]["화면의 판단"] == judgement
-    with pytest.raises(ValueError, match="analysis view"):
-        runtime.prepare_web_explanation(
-            workspace,
-            another
-            | {
-                "question": "?",
-                "view": "compare",
-                "view_snapshot": json.dumps(values, ensure_ascii=False),
-                "judgement": json.dumps(judgement, ensure_ascii=False),
-            },
-        )
+    # 분석 탭에서 물어도 요약이 보여 준 판단을 같은 자리에 받는다: 탭마다 할 일이 달라지지 않게.
+    asked = runtime.prepare_web_explanation(
+        workspace,
+        another
+        | {
+            "question": "?",
+            "view": "compare",
+            "view_snapshot": json.dumps(values, ensure_ascii=False),
+            "judgement": json.dumps(judgement, ensure_ascii=False),
+        },
+    )
+    assert list(asked["screen"])[:4] == [
+        "설비",
+        "지금 보고 있는 기간 비교 화면",
+        "특이사항",
+        "화면의 판단",
+    ]
+    assert asked["screen"]["화면의 판단"] == judgement
     with pytest.raises(ValueError, match="screen values"):
         runtime.prepare_web_explanation(
             workspace, another | {"question": "?", "judgement": json.dumps({"판단": ""})}
