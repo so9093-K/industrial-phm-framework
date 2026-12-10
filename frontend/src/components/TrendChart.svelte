@@ -15,7 +15,7 @@
    * spread는 첫 계열의 칸마다 최저~최고: 두 수준을 오가는 값은 평균선만으로는 실제로 없던 값처럼 보인다. */
   let {group, series, lo, hi, changes, reference = null, band = null, marks = [], spread = [], live = false, height = 150, axis = true,
     colors = SERIES_COLORS, guide = null, endLabel = false, selectedRange = false, halves = null, picked = $bindable(null), cursor = $bindable(null),
-    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], weekends = false, limit = null, ahead = null, onPick, onHover}: {
+    guideSamples = false, distinctLines = false, onsetLink, formatValue, others = [], weekends = false, limit = null, ahead = null, frame = null, onPick, onHover}: {
     group: FleetGroup; series: FleetSeries[]; lo: number; hi: number; changes: FleetChange[]; reference?: number | null;
     band?: {low: number; high: number} | null; marks?: {x: number; value: number}[]; colors?: string[];
     spread?: {x: number; low: number; high: number; join: boolean}[];
@@ -29,6 +29,9 @@
     limit?: {value: number; label: string} | null;
     /** 기록 끝에서 기준에 닿는 때까지: 점선으로 잇고 닿는 자리에 때를 적는다. 그래프 범위(lo~hi)가 그 때를 품어야 한다. */
     ahead?: {from: {x: number; value: number}; to: {x: number; value: number}; label: string} | null;
+    /** 세로축이 늘 품을 값의 범위. 재생 중에는 기록 전체의 최저~최고를 준다: 그린 값만으로 축을 잡으면
+     * 재생 초반의 작은 흔들림이 급상승처럼 커 보이고, 재생하는 동안 축이 계속 바뀐다. */
+    frame?: {low: number; high: number} | null;
     /** 시간축에서 주말(토·일)을 옅게 칠한다. 평일과 주말에 달리 도는 설비가 많다. */
     weekends?: boolean;
     /** 고른 변화 밖의 다른 변화 시기: 옅게만 칠한다(시작선·표시 없음). */
@@ -45,7 +48,7 @@
   const limitLabelEnd = $derived(limit ? 6 + limit.label.length * 11 + 12 : 0);
   const values = $derived(series.flatMap(row => row.points.map(point => point.value)));
   // 처음 범위와 같은 부하의 값도 같은 눈금 안에 들어와야 한다.
-  const extra = $derived([...(reference === null ? [] : [reference]), ...(limit ? [limit.value] : []), ...(ahead ? [ahead.to.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
+  const extra = $derived([...(reference === null ? [] : [reference]), ...(frame ? [frame.low, frame.high] : []), ...(limit ? [limit.value] : []), ...(ahead ? [ahead.to.value] : []), ...(band ? [band.low, band.high] : []), ...marks.map(point => point.value),
     ...spread.flatMap(point => [point.low, point.high])]);
   // 최저~최고 띠: 이어진 칸끼리 한 덩어리로(측정이 끊긴 곳에서는 띠도 끊는다).
   const spreadPath = $derived.by(() => {

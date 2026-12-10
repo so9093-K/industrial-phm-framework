@@ -48,7 +48,9 @@
       {/each}
     </ul>
     {#if activities.length > 4}<button type="button" class="more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? "간단히 보기" : `알림 ${activities.length - 4}건 더 보기`}</button>{/if}
-  {:else}<p class="no-activity" role="status">{reading ? "측정 기록을 확인하고 있습니다" : "새 알림 없음"}</p>{/if}
+  <!-- 설비의 판단(교체 권장 같은)은 카드가 말하고 이 목록에는 없다(#807). 목록이 비었다고 '새 알림 없음'이라
+       적으면 바로 옆 카드의 교체 권장과 어긋나, 빈 목록은 아무 말도 하지 않는다. -->
+  {:else if reading}<p class="no-activity" role="status">측정 기록을 확인하고 있습니다</p>{/if}
 
   <div class="question">
     {#if target && threadKey}

@@ -45,7 +45,7 @@ test("a stored analysis reads as the comparison an operator checks, never anothe
 
 test("insights compare like with like and say when the reference pattern was not scored",()=>{
   const lines=insights(ready(analyzed()));
-  assert.match(lines[0],/비교 기간보다 0\.5 h 줄었습니다/);
+  assert.match(lines[0],/비교 기간보다 0\.500 h 줄었습니다/);
   assert.match(lines[1],/83 A/);
   assert.match(lines[2],/크게 다른 관측 3개 \(관측 60개 중 5%\)/);
   const longer=insights(ready(analyzed({reference_start:"2020-11-13T00:00:00+00:00",

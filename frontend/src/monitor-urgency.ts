@@ -10,8 +10,10 @@ export type Urgency = {tone: UrgencyTone; text: string; rank: number; seconds: n
 export type ReachFact = {reach: CriterionReach; periodSeconds: number | null};
 
 export function monitorUrgency(input: {group: FleetGroup | null; lead: FleetChange | null; all: FleetChange[];
-  fact: ReachFact | null; rated: number | null; last: number | null; name: (change: FleetChange) => string}): Urgency {
-  const {group, lead, all, fact, rated, last, name} = input;
+  fact: ReachFact | null; rated: number | null; last: number | null; name: (change: FleetChange) => string;
+  /** 재생 중이면 그 위치: 변화가 이 위치까지 닿으면 이어지는 변화다(기록 끝과 견주면 재생 중에는 늘 끝난 변화였다). */
+  until?: number | null}): Urgency {
+  const {group, lead, all, fact, rated, last, name, until = null} = input;
   if (fact) {
     const {reach} = fact;
     const seconds = reach.kind === "rated" ? reach.offset : reach.offset * (fact.periodSeconds ?? 1);
@@ -19,7 +21,7 @@ export function monitorUrgency(input: {group: FleetGroup | null; lead: FleetChan
       : {tone: "limit", text: reach.status, rank: 1, seconds};
   }
   if (!group || !lead) return {tone: "quiet", text: "변화 없음", rank: 4, seconds: Infinity};
-  const going = [lead, ...all].find(change => ongoing(group, [change]));
+  const going = [lead, ...all].find(change => ongoing(group, [change], until ?? group.record.to));
   if (going) return {tone: "watch", text: name(going) + " 이어짐", rank: 2, seconds: Infinity};
   const share = rated && last !== null && last > 0 && group.unit === "A" ? " · 정격의 " + Math.round(100 * last / rated) + "%" : "";
   return {tone: "calm", text: "이어지는 변화 없음" + share, rank: 3, seconds: Infinity};

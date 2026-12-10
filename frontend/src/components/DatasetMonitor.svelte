@@ -123,6 +123,9 @@
     try { return JSON.parse(sessionStorage.getItem(STORE) ?? "{}") as Record<string, number>; } catch { return {}; }
   }
   let replays: Record<string, number> = $state(restored()), playing = $state(false), seconds = $state(20);
+  // 재생은 비교 기간(기록 처음 30%)이 끝난 자리에서 시작한다. 10%에서 시작했더니 견줄 측정이 모자라
+  // 카드는 '비교할 측정이 더 필요합니다'만 말하고, 그래프는 그 짧은 구간의 흔들림을 크게 그렸다.
+  const REPLAY_START = 0.3;
   const fraction = $derived.by(() => {
     const value = dataset ? replays[dataset.key] : undefined;
     return value !== undefined && value < 1 ? value : null;
@@ -202,7 +205,7 @@
       const focus = series?.find(row => row.key === group!.focus) ?? series?.[0];
       out.set(asset.assetId, monitorUrgency({group, lead: changes.get(asset.assetId)?.change ?? null, all: replay(card!) ? [] : read.allChanges ?? read.changes,
         fact: ask && held?.key === ask.key ? held.fact : null, rated: read.nameplate?.ratedCurrentA ?? null,
-        last: focus?.points.at(-1)?.value ?? null, name: shortChange}));
+        last: focus?.points.at(-1)?.value ?? null, name: shortChange, until}));
     }
     return out;
   });
@@ -414,14 +417,14 @@
   $effect(() => {
     if (!playing) return;
     const id = setInterval(() => {
-      const next = Math.min(1, (fraction ?? 0.1) + 0.1 / seconds);
+      const next = Math.min(1, (fraction ?? REPLAY_START) + 0.1 / seconds);
       if (next >= 1) stop();
       else { setFraction(next); analyze(); }
     }, 100);
     return () => clearInterval(id);
   });
   function play() {
-    if (fraction === null) { clearSelection(); resetJudgement(); setFraction(0.1); }
+    if (fraction === null) { clearSelection(); resetJudgement(); setFraction(REPLAY_START); }
     playing = true;
     analyze();
   }

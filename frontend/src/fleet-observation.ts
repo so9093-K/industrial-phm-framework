@@ -169,7 +169,9 @@ export async function readFleetChanges(assetId: string, group: FleetGroup, until
   if (until !== null) query.set("acquisition_until", String(Math.floor(until)));
   const body = await json("/api/v1/explore/vibration?" + query, signal);
   const record = parseVibrationFindings(body, assetId);
-  const compared = record.judged > 0 && record.judged === record.features;
+  // 서버는 진동 크기(RMS)만 판정하고 judged에 세며, features에는 판정하지 않는 특징까지 센다(베어링 2 / 16).
+  // 둘이 같아야 견줬다고 보았더니 기록 끝까지 가도 '비교할 측정이 더 필요합니다'였다. 카드가 그리는 신호만큼 판정했으면 견준 것이다.
+  const compared = record.judged > 0 && record.judged >= group.series.length;
   return {operation: null, compared, changes: record.intervals.map(change => ({key: change.feature, channel: change.feature, label: change.label, up: change.direction === "up",
     ref: JSON.stringify(["vibration", change.feature, change.from, change.to]), reviewKey: change.reviewKey,
     followup: changeFollowup(assetId, {kind: "vibration", change, record}, until !== null),
