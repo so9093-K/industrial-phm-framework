@@ -121,6 +121,7 @@ def test_the_bearing_judgement_recommends_replacement_within_ten_measurements() 
     assert judged["values"] == {
         # 판단에 그 까닭을 붙인다: 판단만 주면 모델이 '기준에 도달하여'라고 지어냈다.
         "판단": "교체 권장 (아직 기준 아래지만 지금 속도면 약 3분 뒤 넘음)",
+        "권하는 일": "기준을 넘기 전에 교체 준비",
         "견준 기준": "교체 검토 기준 8.15 g",
         # 근거와 속도가 있어야 '0.88 g 남음'이 얼마나인지 읽힌다.
         "기준의 근거": "비교 기간 최대 0.815 g의 10배로 정한 예시 기준",

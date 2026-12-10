@@ -5,6 +5,7 @@ import type {ChangeRef} from "./analysis-chat.ts";
 import {isUnjudged,type ModelBinding,type StepPointer} from "./model-evidence.ts";
 import {object} from "./writes.ts";
 import {sinceStart} from "./time-axis.ts";
+import {withAnd} from "./change-story.ts";
 
 export type TrendPoint={pointer:StepPointer;score:number|null;threshold:number|null;exceeds:boolean|null;eventStart:string|null;eventEnd?:string|null;
   /** The model's per-feature parts of this score, when it gives them, and the input features. */
@@ -30,14 +31,52 @@ export function scoreMedian(points: readonly TrendPoint[]): number | null {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
-/** 기록 처음 30%(다른 화면의 '초기')의 점수 중앙값. 변화 구간에 든 점수는 빼서, 같은 모델이
+/** 기록 처음 30%(다른 화면의 '비교 기간')에 든 점수. 변화 구간에 든 점수는 빼서, 같은 모델이
  * 평소에 매기던 수준과 변화 구간의 점수를 견줄 수 있게 한다. */
-export function initialScore(points: readonly TrendPoint[], change: readonly TrendPoint[]): number | null {
+function initialPoints(points: readonly TrendPoint[], change: readonly TrendPoint[]): TrendPoint[] {
   const scored = points.filter(point => point.score !== null);
-  if (scored.length < 2) return null;
+  if (scored.length < 2) return [];
   const first = scored[0].pointer.position, last = scored.at(-1)!.pointer.position;
   const start = change.length ? Math.min(...change.map(point => point.pointer.position)) : Infinity;
-  return scoreMedian(scored.filter(point => point.pointer.position <= first + (last - first) * 0.3 && point.pointer.position < start));
+  return scored.filter(point => point.pointer.position <= first + (last - first) * 0.3 && point.pointer.position < start);
+}
+
+/** 변화 구간에서 모델이 어떻게 반응했는지. 이상 점수 화면의 제목과 AI에 넘기는 결과가 이 하나를 읽는다. */
+export type ModelResponse = {
+  /** 판정한 변화 구간 측정. */
+  judged: TrendPoint[];
+  /** 비교 기간 점수의 중앙값과 범위. 비교 기간 점수가 없으면 null. */
+  usual: {median: number; low: number; high: number} | null;
+  /** 비교 기간 범위의 최고값보다 점수가 높았던 측정 수. */
+  above: number;
+  /** 모델 기준선을 넘은 측정. */
+  crossed: TrendPoint[];
+  /** 변화 구간 점수의 중앙값. */
+  level: number | null;
+};
+
+export function modelResponse(points: readonly TrendPoint[], change: readonly TrendPoint[]): ModelResponse {
+  const judged = change.filter(point => point.score !== null && point.exceeds !== null);
+  const before = initialPoints(points, change), values = before.map(point => point.score as number);
+  const usual = values.length ? {median: scoreMedian(before)!, low: Math.min(...values), high: Math.max(...values)} : null;
+  return {judged, usual, above: usual ? judged.filter(point => (point.score as number) > usual.high).length : 0,
+    crossed: judged.filter(point => point.exceeds), level: scoreMedian(judged)};
+}
+
+/** 모델 반응 한 문장: 비교 기간 범위와 견준 현상, 이어 모델 기준선을 넘은 때.
+ * 기준선을 넘은 때만 말하면 '마지막에야 알아챘다'로 읽혔다. 점수는 변화 구간 내내 높았다.
+ * at은 측정을 화면의 시각 이름으로 바꾸고, unit은 측정(회)·시간 구간(개)을 센다. */
+export function modelResponseText(response: ModelResponse, at: (point: TrendPoint) => string, unit: "회" | "개"): string {
+  const {judged, usual, above, crossed} = response, count = judged.length;
+  const lead = usual === null ? null
+    : above === count ? `변화 구간 ${count}${unit} 모두 이상 점수가 비교 기간 범위보다 높았`
+    : above ? `변화 구간 ${count}${unit} 중 ${above}${unit}는 이상 점수가 비교 기간 범위보다 높았`
+    : "변화 구간의 이상 점수는 비교 기간 범위 안에 있었";
+  const when = crossed.length === 1 ? at(crossed[0]) + "에는"
+    : crossed.length === 2 ? withAnd(at(crossed[0])) + " " + at(crossed[1]) + "에는"
+    : crossed.length ? at(crossed[0]) + "부터 " + crossed.length + unit : null;
+  if (lead === null) return when ? `${when} 이상 점수가 모델 기준선을 넘었습니다.` : "변화 구간의 이상 점수는 모델 기준선을 넘지 않았습니다.";
+  return lead + "고, " + (when ? `${when} 모델 기준선을 넘었습니다.` : "모델 기준선은 넘지 않았습니다.");
 }
 
 /** Reduce dense drawing without averaging away a peak or joining across skipped input.

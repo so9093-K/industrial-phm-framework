@@ -191,7 +191,8 @@
       const own=key==="management"&&isReview(value,shown.conditions.direction)?review!.limit:null;
       const name=(own?"교체 검토 기준 ":label+" ")+measure(value,shown.unit)
         +(own?" (비교 기간 최대 "+measure(own.highest,shown.unit)+"의 "+own.multiple+"배 · 예시 기준)":"");
-      out[name]=told.state==="already"?"이미 넘음":told.lead+told.when+(told.place?" ("+told.place+")":"")+(told.spread?" · 계산 방식에 따라 "+told.spread:"");
+      // 계산 방식별 도달 범위는 이 화면에 없다. 넘겼더니 AI가 화면에 없는 '약 3분~1.0시간'을 말했다.
+      out[name]=told.state==="already"?"이미 넘음":told.lead+told.when+(told.place?" ("+told.place+")":"");
     }
     if(last)out["마지막 측정"]=measure(last.value,shown.unit)+" · "+place(last.ordinal,period);
     return out;

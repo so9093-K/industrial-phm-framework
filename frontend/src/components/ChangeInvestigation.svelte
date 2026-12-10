@@ -2,7 +2,7 @@
   import {acquisitionSpan} from "../time-axis";
   import {onDestroy,tick,untrack} from "svelte";
   import type {AnalysisReadout} from "../analysis-readout.svelte";
-  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,startersFor,LOAD_QUESTION,VIEW_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
+  import {askChange,newChangeConversation,readChangeDiscussion,withConversation,startersFor,viewStarters,shownJudgement,LOAD_QUESTION,type ChangeDiscussion,type LoadComparison,type Pointed} from "../change-investigation";
   import type {ScreenJudgement} from "../criterion-reach";
   import {spanText} from "../date-format";
   import {answerParts,freshLink} from "../answer-text";
@@ -185,7 +185,7 @@
 
   <footer>
     {#if !thread.length&&!unsent&&writable&&ready}<div class="follow">{#if compareLoad&&!view}<button type="button" onclick={()=>void ask(LOAD_QUESTION,true)}>{LOAD_QUESTION}</button>{/if}
-      {#each view ? [VIEW_QUESTION] : startersFor(judgement) as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
+      {#each view ? viewStarters(view, judgement ?? shownJudgement(assetId, reviewKey, scope)) : startersFor(judgement) as text(text)}<button type="button" onclick={()=>void ask(text)}>{text}</button>{/each}</div>
     {/if}
     {#if pointed&&writable}<p class="pointed">그래프에서 짚은 곳 · <b>{pointed.label}</b>
       {#if onUnpoint}<button type="button" aria-label="짚은 곳 지우기" onclick={onUnpoint}>×</button>{/if}</p>{/if}
