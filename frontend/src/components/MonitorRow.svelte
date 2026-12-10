@@ -1,7 +1,7 @@
 <script lang="ts">
   import {untrack} from "svelte";
   import {clockText, dayText, yearText} from "../date-format";
-  import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead} from "../fleet-observation";
+  import {ongoing, pointInBucket, visibleSeries, SERIES_COLORS, type FleetChange, type FleetGroup, type FleetRead, type FleetSeries} from "../fleet-observation";
   import {measure} from "../chart-axis";
   import {lastJump, quantityName, rise, subject, vibrationDirection} from "../change-story";
   import {flowLabel} from "../monitor";
@@ -63,6 +63,14 @@
   const changeName = $derived(lead ? lead.label : null);
   const changedPhase = $derived(phases ? /^([RST])상\s*전압$/u.exec(changeName ?? "")?.[1] : undefined);
   const plotGroup = $derived({...group, label: plotName});
+  // 재생 중 세로축은 기록 전체 범위로 고정한다. 그린 값만으로 잡으면 재생 초반의 작은 흔들림(0.57 → 0.76 g)이
+  // 급상승처럼 보여 '변화 없음'이라는 카드 글과 어긋났다.
+  function valueRange(rows: FleetSeries[]): {low: number; high: number} | null {
+    let low = Infinity, high = -Infinity;
+    for (const row of rows) for (const point of row.points) { low = Math.min(low, point.value); high = Math.max(high, point.value); }
+    return low <= high ? {low, high} : null;
+  }
+  const frame = $derived(replaying ? valueRange(group.series) : null);
   const plotSeries = $derived(series.map(row => {
     const direction = rms ? vibrationDirection(row.label) : null;
     return {...row, label: direction ? direction + " 진동" : row.label};
@@ -124,6 +132,7 @@
   // 부하 신호(전류): 전압 그래프 바로 아래 같은 시간축에. 모니터링 중이면 같은 시점까지만 그린다.
   // 부하를 알면 전류 평균선 대신 부하 띠를 그린다. 두 수준을 오가는 칸의 평균은 실제로 돌지 않은 값이다.
   const companion = $derived(read.companion);
+  const loadFrame = $derived(replaying && companion ? valueRange(companion.series) : null);
   const operation = $derived(read.operation ?? null);
   const operated = $derived(lead?.kind === "operation" ? lead : lead?.during ?? null);
   // 띠 위에 표시하는 운전 방식 변화: 기록 전체를 볼 때는 모두, 재생 중에는 지금 카드의 것만.
@@ -266,7 +275,7 @@
       </div>
       <!-- 그래프에 카드와 같은 특이사항 구간을 표시한다. -->
       <TrendChart weekends limit={rated} ahead={reachShown ? {from: {x: reachShown.last, value: reachShown.lastValue}, to: {x: reachShown.at, value: reachShown.value}, label: reachShown.place + " 도달"} : null}
-        group={plotGroup} series={plotSeries} {lo} hi={shownHi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} live={replaying && playing}
+        group={plotGroup} series={plotSeries} {lo} hi={shownHi} changes={lead ? [lead] : []} others={otherPeriods} selectedRange={selected} reference={shownBefore} {frame} live={replaying && playing}
         height={mainHeight} axis={!companion && !showLane} guide={cursor} guideSamples {distinctLines} {onsetLink} endLabel
         formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {#if operation && showLane}
@@ -277,7 +286,7 @@
           marks={operationMarks} onHover={at => hovered = at} onPick={pick}/>
       {:else if companion}
         <p class="load-label">{companion.label}</p>
-        <TrendChart weekends group={companion} series={load} {lo} hi={shownHi} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
+        <TrendChart weekends group={companion} series={load} {lo} hi={shownHi} frame={loadFrame} changes={lead ? [{...lead, key: "load:" + lead.key}] : []}
           height={loadHeight} colors={["var(--color-ink-muted)"]} selectedRange={selected} endLabel guide={cursor} guideSamples live={replaying && playing}
           formatValue={short} onHover={at => hovered = at} bind:picked={() => picked, pick}/>
       {/if}

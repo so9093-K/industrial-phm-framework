@@ -1,3 +1,4 @@
+import {measure} from "./chart-axis.ts";
 import {clockText as kstTime, dateTimeRange, kstInput, kstInstant} from "./date-format.ts";
 import {currentPlayback, scopedUrl} from "./record-playback.ts";
 /** Load, voltage/current unbalance and the reference-pattern score of a 3-phase asset, for a
@@ -170,11 +171,11 @@ export const EXCLUDED_TEXT:Record<string,string>={
 };
 
 
-/** 화면의 수치는 네 자리까지 읽는다('212.8 V', '0.47%'). 다섯 자리 전압('212.75 V')은 1 V 단위의 불평형을 읽는 데 남는다. */
+/** 화면의 수치는 다른 화면과 같이 유효 숫자 세 자리로 읽는다('213 V', '249 A', '2.43%').
+ * 네 자리('76.92 → 249.2 A')로 두었더니 같은 전류가 요약·신호 관계의 '98.8 → 189 A'와 다른 자릿수로 보였다. */
 export function measured(value:number|null,unit=""):string{
   if(value===null)return "분석값 없음";
-  const shown=Math.abs(value)>=1000?Math.round(value):Number(value.toPrecision(4));
-  return shown.toLocaleString("ko-KR",{maximumFractionDigits:2})+unit;
+  return measure(value,unit.trim()||null,3);
 }
 
 /** Runs of consecutive values to draw as one line; a missing value or a time gap longer than
