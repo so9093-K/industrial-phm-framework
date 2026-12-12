@@ -166,8 +166,8 @@ Importer는 2,000개 단위 commit을 사용합니다. 동일 입력/설정의 �
 예시 binding의 Asia/Seoul은 명시적인 개발용 가정입니다.
 
 ```bash
-python3 -m tools.aihub.cli download 239 --preset boiler
-python3 -m tools.aihub.cli verify 239 --preset boiler
+uv run --no-project python -m tools.aihub.cli download 239 --preset boiler
+uv run --no-project python -m tools.aihub.cli verify 239 --preset boiler
 uv sync --locked --extra operations --extra aihub --inexact
 uv run --no-sync industrial-phm operations init artifacts/operations-boiler-condition
 uv run --no-sync python -m tools.aihub.history \

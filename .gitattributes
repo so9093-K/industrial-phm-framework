@@ -1,0 +1,2 @@
+# git archive writes the archived commit into this file (see the file docstring).
+src/industrial_phm/_archive.py export-subst

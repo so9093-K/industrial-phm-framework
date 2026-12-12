@@ -284,5 +284,15 @@ def _checkout_revision() -> str | None:
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
         ).stdout.strip()
     except OSError, subprocess.CalledProcessError:
-        return None
+        # Git 기록 없이 받은 소스(git archive 압축본, 그 소스로 만든 컨테이너)는
+        # 압축할 때 적힌 커밋을 쓴다.
+        return _archive_revision()
     return None if dirty or len(head) != 40 else head
+
+
+def _archive_revision() -> str | None:
+    import re
+
+    from industrial_phm import _archive
+
+    return _archive.REVISION if re.fullmatch(r"[0-9a-f]{40}", _archive.REVISION) else None
