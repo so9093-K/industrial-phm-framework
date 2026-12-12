@@ -16,6 +16,8 @@ README의 베어링 1-1과 공기압축기 5650은 아래 파일을 이 폴더�
 - 베어링 1-1을 처음 가져올 때 나머지 베어링으로 이상 탐지 모델을 준비하므로 XJTU-SY는 전체가 필요합니다.
 - 검증용 라벨에는 설비 명판(정격 용량·전압)이 있습니다. 없으면 5650을 가져와도 정격 전류(약 300 A)를 몰라
   '정격의 86%'와 정격을 넘는 때가 나오지 않습니다.
+- 받는 명령은 저장소 폴더에서 실행하며 [uv](https://docs.astral.sh/uv/)가 필요합니다. uv가 필요한 Python(3.14)을
+  함께 받으므로 macOS 기본 `python3`(3.9)와 상관없이 실행됩니다.
 
 **1. XJTU-SY** · 공식 Google Drive에서 받아 첫 번째 part로 한 번 풉니다. 자세한 내용은 [XJTU-SY](#xjtu-sy)를 봅니다.
 
@@ -33,8 +35,8 @@ unar -o data/interim/xjtu-sy data/raw/xjtu-sy/Data/XJTU-SY_Bearing_Datasets.part
 
 ```bash
 cp .env.example .env  # AIHUB_APIKEY에 발급받은 키를 넣습니다
-python3 -m tools.aihub.cli download 239 --preset air-compressor
-python3 -m tools.aihub.cli download 239 --preset air-compressor-validation-label
+uv run --no-project python -m tools.aihub.cli download 239 --preset air-compressor
+uv run --no-project python -m tools.aihub.cli download 239 --preset air-compressor-validation-label
 ```
 
 **3. 웹에서 가져오기** · `make up` 뒤 **데이터 연결 › 공개 실측 데이터**에서 설비 이름이나 번호로 찾아
