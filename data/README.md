@@ -19,22 +19,24 @@ README의 베어링 1-1과 공기압축기 5650은 아래 파일을 이 폴더�
 - 받는 명령은 저장소 폴더에서 실행하며 [uv](https://docs.astral.sh/uv/)가 필요합니다. uv가 필요한 Python(3.14)을
   함께 받으므로 macOS 기본 `python3`(3.9)와 상관없이 실행됩니다.
 
-**1. XJTU-SY** · 공식 Google Drive에서 받아 첫 번째 part로 한 번 풉니다. 자세한 내용은 [XJTU-SY](#xjtu-sy)를 봅니다.
+**1. XJTU-SY** · 공식 Google Drive에서 받아 첫 번째 part로 한 번 풉니다. 여러 part로 나뉜 RAR는 `unar`로
+풉니다(Linux는 배포판의 unar 패키지). 자세한 내용은 [XJTU-SY](#xjtu-sy)를 봅니다.
 
 ```bash
 mkdir -p data/raw/xjtu-sy data/interim/xjtu-sy
 uvx --from gdown==6.2.0 gdown --folder 1_ycmG46PARiykt82ShfnFfyQsaXv3_VK --continue -O data/raw/xjtu-sy
-brew install unar  # Linux는 multipart RAR를 푸는 도구(예: unar 패키지)
+brew install unar
 unar -o data/interim/xjtu-sy data/raw/xjtu-sy/Data/XJTU-SY_Bearing_Datasets.part01.rar
 ```
 
 **2. AI-Hub 239** · AI-Hub 계정으로 [데이터셋 239](https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=239)
 이용 승인을 받고 API 키를 발급받습니다. [AI-Hub Shell](https://www.aihub.or.kr/devsport/apishell/list.do)의
 `aihubshell`을 `PATH` 또는 `~/aihubshell`에 둡니다. macOS 기본 Bash에서는 한글 파일 이름 문제로 빈 파일이
-받아질 수 있습니다([우회 방법](../tools/aihub/README.md#observed-macos-vendor-shell-issue)).
+받아질 수 있습니다([우회 방법](../tools/aihub/README.md#observed-macos-vendor-shell-issue)). 키는
+`.env.example`을 `.env`로 복사한 뒤 `AIHUB_APIKEY`에 넣습니다.
 
 ```bash
-cp .env.example .env  # AIHUB_APIKEY에 발급받은 키를 넣습니다
+cp .env.example .env
 uv run --no-project python -m tools.aihub.cli download 239 --preset air-compressor
 uv run --no-project python -m tools.aihub.cli download 239 --preset air-compressor-validation-label
 ```
@@ -42,7 +44,8 @@ uv run --no-project python -m tools.aihub.cli download 239 --preset air-compress
 **3. 웹에서 가져오기** · `make up` 뒤 **데이터 연결 › 공개 실측 데이터**에서 설비 이름이나 번호로 찾아
 **가져오기**를 누릅니다. 한 번에 한 기록씩 가져옵니다.
 
-- `5650` · 같은 번호가 학습용과 검증용으로 두 줄 보입니다. README 예시는 **학습용**입니다(약 2분).
+- `5650` · 공기압축기 5650(약 3분). 검증용 원천(`air-compressor-validation` 프리셋)까지 받았다면 같은 번호가
+  학습용·검증용 두 줄로 보이며, README 예시는 **학습용**입니다.
 - `1-1` · 베어링 1-1(처음에는 모델 준비를 포함해 약 3분).
 
 ## 디렉터리 역할
